@@ -165,6 +165,12 @@ function hosting_capacity(result)
                            for load in values(ntw["load"]))
 end
 
+mkpath(joinpath(@__DIR__, "output"))
+csv = joinpath(@__DIR__, "output", "rte1888_instance_$(instance)_h$(hmax).csv")
+open(csv, "w") do io
+    println(io, "principle,status,objective,hosting_capacity_pu,time_s")
+end
+
 table = []
 for principle in principles
     data["principle"] = principle
@@ -191,9 +197,16 @@ for principle in principles
                     objective   = ok ? result["objective"] : NaN,
                     capacity    = ok ? hosting_capacity(result) : NaN,
                     time        = time))
+
+    # write each row as soon as its principle is solved
+    row = last(table)
+    open(csv, "a") do io
+        println(io, "$(row.principle),$(row.status),$(row.objective),$(row.capacity),$(row.time)")
+    end
+    @printf("%-30s %-16s %12.2f %12.2f %12.1f\n", row.principle, row.status, row.objective, row.capacity, row.time)
 end
 
-# print the table and write it to output/
+# print the table (the rows are already in output/)
 println()
 println("RTE 1888-bus, instance ($instance), harmonics 2 to $hmax, $soc_solver")
 @printf("%-30s %-16s %12s %12s %12s\n", "fairness principle", "status", "objective", "Ξ [pu]", "time [s]")
@@ -201,10 +214,3 @@ for row in table
     @printf("%-30s %-16s %12.2f %12.2f %12.1f\n", row.principle, row.status, row.objective, row.capacity, row.time)
 end
 
-mkpath(joinpath(@__DIR__, "output"))
-open(joinpath(@__DIR__, "output", "rte1888_instance_$(instance)_h$(hmax).csv"), "w") do io
-    println(io, "principle,status,objective,hosting_capacity_pu,time_s")
-    for row in table
-        println(io, "$(row.principle),$(row.status),$(row.objective),$(row.capacity),$(row.time)")
-    end
-end

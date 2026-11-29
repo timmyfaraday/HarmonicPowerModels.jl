@@ -22,7 +22,8 @@ function update_hdata_with_fairness_principle_data!(hdata, model_type::Type, hhc
         hdata_temp["principle"] = "maximum efficiency"
 
         # instantiate with all loads
-        pm = _PMs.instantiate_model(hdata_temp, model_type, build_hhc)
+        pm = _PMs.instantiate_model(hdata_temp, model_type, build_hhc;
+                                    ref_extensions=[ref_add_filter!, ref_add_xfmr!])
     
         # solve the maximum efficiency harmonic hosting capacity problem for 
         # each individual load

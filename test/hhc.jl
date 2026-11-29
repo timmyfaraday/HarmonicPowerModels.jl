@@ -475,4 +475,23 @@
             @test isapprox(results_hhc_nlp["objective"], results_hhc_soc["objective"], atol=1e-4)
         end
     end
+    @testset "SOC - Kalai-Smorodinsky bargaining with transformers" begin
+        # regression: the per-unit pre-solve of the Kalai-Smorodinsky bargaining
+        # principle must build the transformer reference (xfmr_arcs)
+        path = joinpath(HPM.BASE_DIR,"test/data/matpower/industrial_network_hhc.m")
+        data = HPM.parse_file(path)
+        data["principle"] = "Kalai-Smorodinsky bargaining"
+
+        H = [1, 3, 5, 7]
+        hdata = HPM.replicate(data, H=H)
+
+        results_hhc = HPM.solve_hhc(hdata, dHHC_SOC, solver_soc, solver_nlp)
+
+        @test results_hhc["termination_status"] in (OPTIMAL, ALMOST_OPTIMAL)
+        @test haskey(hdata["nw"]["1"], "xfmr") && !isempty(hdata["nw"]["1"]["xfmr"])
+        for nh in setdiff(H, 1), load in values(hdata["nw"]["$nh"]["load"])
+            @test haskey(load, "cmdmax")
+            @test load["cmdmax"] >= 0.0
+        end
+    end
 end
