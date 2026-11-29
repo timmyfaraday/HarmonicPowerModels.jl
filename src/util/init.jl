@@ -26,28 +26,32 @@ function update_hdata_with_fairness_principle_data!(hdata, model_type::Type, hhc
                                     ref_extensions=[ref_add_filter!, ref_add_xfmr!])
     
         # solve the maximum efficiency harmonic hosting capacity problem for 
-        # each individual load
+        # each individual load: the harmonic networks are keyed by Int in the
+        # model and by String in the data, and the fundamental network carries
+        # no unit currents to bound
+        nws = [n for n in _PMs.nw_ids(pm) if n ≠ fundamental(pm)]
         for (l,load) in hdata["nw"]["1"]["load"]
-            for (nw,ntw) in hdata_temp["nw"], (nl,load) in ntw["load"] 
-                c_rating = load["c_rating"]
+            for n in nws, (nl,ld) in hdata_temp["nw"]["$n"]["load"]
+                c_rating = ld["c_rating"]
+                i = parse(Int, nl)
                 if nl ≠ l
-                    JuMP.set_lower_bound(_PMs.var(pm, nw, :crd, nl), 0.0)
-                    JuMP.set_upper_bound(_PMs.var(pm, nw, :crd, nl), 0.0)
-                    JuMP.set_lower_bound(_PMs.var(pm, nw, :cid, nl), 0.0)
-                    JuMP.set_upper_bound(_PMs.var(pm, nw, :cid, nl), 0.0)
-                    JuMP.set_lower_bound(_PMs.var(pm, nw, :cmd, nl), 0.0)
-                    JuMP.set_upper_bound(_PMs.var(pm, nw, :cmd, nl), 0.0)
+                    JuMP.set_lower_bound(_PMs.var(pm, n, :crd, i), 0.0)
+                    JuMP.set_upper_bound(_PMs.var(pm, n, :crd, i), 0.0)
+                    JuMP.set_lower_bound(_PMs.var(pm, n, :cid, i), 0.0)
+                    JuMP.set_upper_bound(_PMs.var(pm, n, :cid, i), 0.0)
+                    JuMP.set_lower_bound(_PMs.var(pm, n, :cmd, i), 0.0)
+                    JuMP.set_upper_bound(_PMs.var(pm, n, :cmd, i), 0.0)
                 else 
-                    JuMP.set_lower_bound(_PMs.var(pm, nw, :crd, nl), -c_rating)
-                    JuMP.set_upper_bound(_PMs.var(pm, nw, :crd, nl),  c_rating)
-                    JuMP.set_lower_bound(_PMs.var(pm, nw, :cid, nl), -c_rating)
-                    JuMP.set_upper_bound(_PMs.var(pm, nw, :cid, nl),  c_rating)
-                    JuMP.set_lower_bound(_PMs.var(pm, nw, :cmd, nl),  0.0)
-                    JuMP.set_upper_bound(_PMs.var(pm, nw, :cmd, nl),  c_rating)
+                    JuMP.set_lower_bound(_PMs.var(pm, n, :crd, i), -c_rating)
+                    JuMP.set_upper_bound(_PMs.var(pm, n, :crd, i),  c_rating)
+                    JuMP.set_lower_bound(_PMs.var(pm, n, :cid, i), -c_rating)
+                    JuMP.set_upper_bound(_PMs.var(pm, n, :cid, i),  c_rating)
+                    JuMP.set_lower_bound(_PMs.var(pm, n, :cmd, i),  0.0)
+                    JuMP.set_upper_bound(_PMs.var(pm, n, :cmd, i),  c_rating)
             end end
 
             # solve the harmonic hosting capacity problem for the single load
-            results_hhc_temp = optimize_model!(pm, hhc_optimizer)
+            results_hhc_temp = _PMs.optimize_model!(pm, optimizer=hhc_optimizer)
 
             # write away the solution for each network
             for (nw,ntw) in results_hhc_temp["solution"]["nw"] if nw ≠ "1"
