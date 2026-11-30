@@ -494,4 +494,34 @@
             @test load["cmdmax"] >= 0.0
         end
     end
+    @testset "SOC - Lossless delta winding in the zero sequence" begin
+        # regression: a delta winding with r = 0 must hold its internal zero
+        # sequence voltage at zero, rather than leave it free
+        path = joinpath(HPM.BASE_DIR,"test/data/matpower/industrial_network_hhc.m")
+        data = HPM.parse_file(path)
+        data["principle"] = "maximum efficiency"
+        for xfmr in values(data["xfmr"])
+            xfmr["r1"] = 0.0
+            xfmr["r2"] = 0.0
+        end
+
+        hdata = HPM.replicate(data, H=[1, 3, 5])
+        HPM.update_hdata_with_fundamental_hpf_results!(hdata, dHHC_SOC, solver_nlp)
+
+        pm = PMs.instantiate_model(hdata, dHHC_SOC, HPM.build_hhc;
+                                   ref_extensions=[HPM.ref_add_filter!, HPM.ref_add_xfmr!])
+        results_hhc = PMs.optimize_model!(pm, optimizer=solver_soc)
+        @test results_hhc["termination_status"] in (OPTIMAL, ALMOST_OPTIMAL)
+        ndelta = 0
+        for (x, xfmr) in PMs.ref(pm, 3, :xfmr)
+            w_idx = [(x, xfmr["f_bus"], xfmr["t_bus"]), (x, xfmr["t_bus"], xfmr["f_bus"])]
+            for (w, cnf) in enumerate([xfmr["cnf1"], xfmr["cnf2"]]) if cnf == 'D'
+                ndelta += 1
+                @test isapprox(JuMP.value(PMs.var(pm, 3, :vrx, w_idx[w])), 0.0, atol=1e-8)
+                @test isapprox(JuMP.value(PMs.var(pm, 3, :vix, w_idx[w])), 0.0, atol=1e-8)
+            end end
+        end
+        @test ndelta > 0
+    end
+
 end

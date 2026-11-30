@@ -778,13 +778,15 @@ function constraint_xfmr_winding_current_balance_pce(pm::sHHC_QCQP, x::Int;
                     cix_pce[idx,k] == csix_pce[idx,k] - gw*vix_pce[idx,k] - bw*vrx_pce[idx,k])
             end
 
-            if is_zero_sequence(nw) && cw in ['D'] && rw != 0.0
+            # multiplied by rw so that a lossless delta (rw = 0) holds its
+            # internal voltage at zero
+            if is_zero_sequence(nw) && cw in ['D']
                 JuMP.@constraint(pm.model,
-                    crx_pce[idx,k] == csrx_pce[idx,k] - gw*vrx_pce[idx,k] + bw*vix_pce[idx,k]
-                                      - vrx_pce[idx,k] / rw)
+                    vrx_pce[idx,k] == rw * (csrx_pce[idx,k] - gw*vrx_pce[idx,k]
+                                            + bw*vix_pce[idx,k] - crx_pce[idx,k]))
                 JuMP.@constraint(pm.model,
-                    cix_pce[idx,k] == csix_pce[idx,k] - gw*vix_pce[idx,k] - bw*vrx_pce[idx,k]
-                                      - vix_pce[idx,k] / rw)
+                    vix_pce[idx,k] == rw * (csix_pce[idx,k] - gw*vix_pce[idx,k]
+                                            - bw*vrx_pce[idx,k] - cix_pce[idx,k]))
             end
         end
     end

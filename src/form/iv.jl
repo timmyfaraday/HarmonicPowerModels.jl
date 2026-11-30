@@ -529,10 +529,12 @@ function constraint_xfmr_winding_current_balance(pm::_PMs.AbstractIVRModel, n::I
         JuMP.@constraint(pm.model, cix == csix - g_sh * vix - b_sh * vrx)
     end
 
-    # h ∈ 𝓗⁰, cnf ∈ {D}
-    if is_zero_sequence(n) && cnf in ['D'] && r ≠ 0.0
-        JuMP.@constraint(pm.model, crx == csrx - g_sh * vrx + b_sh * vix - vrx / r)
-        JuMP.@constraint(pm.model, cix == csix - g_sh * vix - b_sh * vrx - vix / r)
+    # h ∈ 𝓗⁰, cnf ∈ {D}: the zero sequence current circulates in the delta
+    # through the winding resistance r, written multiplied by r so that a
+    # lossless delta (r = 0) holds its internal voltage at zero
+    if is_zero_sequence(n) && cnf in ['D']
+        JuMP.@constraint(pm.model, vrx == r * (csrx - g_sh * vrx + b_sh * vix - crx))
+        JuMP.@constraint(pm.model, vix == r * (csix - g_sh * vix - b_sh * vrx - cix))
     end
 end
 ""
