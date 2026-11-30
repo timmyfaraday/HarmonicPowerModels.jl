@@ -27,38 +27,39 @@
 # Differences from the published results                                       #
 #                                                                              #
 # Instance (i), H = {2, ..., 50}, objective / Ξ [pu] / time [s]:               #
-#   fairness crit.   paper (Gurobi)             this script (Clarabel)         #
+#   fairness crit.   paper (Gurobi)             earlier version (Clarabel)     #
 #   abs. eq.         13.07 / 13.07 / 307.5      11.96 / 11.96 / 3132.6         #
-#   max. eff.        630.02 / 630.02 / 142.7    pending                        #
+#   max. eff.        630.02 / 630.02 / 142.7    462.53 / 462.53 / 2416.5       #
 #   maximin          0.04 / 305.91 / 101.07     pending                        #
 #   KS barg.         0.31 / 24.61 / 131.9       pending                        #
+# The earlier version used the secondary voltage for the vector group, see 1). #
+# This script, with the vector groups of the paper, has not been rerun yet.    #
 #                                                                              #
-# The objective and Ξ are lower than in the paper. The known differences are   #
-# listed below. Their individual contributions at H = {2, ..., 50} were not    #
-# separated, except where a number is given.                                   #
+# The known differences with the code used for the paper are listed below.     #
+# Their individual contributions at H = {2, ..., 50} were not separated,       #
+# except where a number is given.                                              #
 #                                                                              #
-# 1) Vector groups. The paper assigns a YNyn0 vector group when the primary    #
-#    voltage is at least 30 kV and a YNd11 otherwise, which on this case gives #
-#    YNyn0 for all 551 transformers, as in the script used for the paper. This #
-#    script uses the secondary voltage instead, which gives 298 YNd11.         #
-# 2) Lossless delta windings in the zero sequence. A delta winding with zero   #
+# 1) Lossless delta windings in the zero sequence. A delta winding with zero   #
 #    resistance got no zero sequence equation, so its internal voltage, and    #
-#    through the core the zero sequence voltages of the grid, were free. The   #
-#    solver chose them to its advantage, which overstated the hosting          #
-#    capacity. The model now holds that internal voltage at zero, i.e., an     #
-#    ideal zero sequence short (v0.3.0). This concerns the 248 YNd11 of item   #
-#    1 derived from branches with br_r = 0, not the results of the paper.      #
-#    For H = {2, ..., 7} with Clarabel, the correction lowers Ξ from 5.18 to   #
-#    4.45 (abs. eq.), from 136.64 to 87.33 (max. eff.) and from 73.44 to       #
-#    45.77 (maximin).                                                          #
-# 3) Generators. The code used for the paper set the harmonic admittance to    #
+#    through the core the zero sequence voltages of the grid, were free, and   #
+#    the solver chose them to its advantage. The model now holds that internal #
+#    voltage at zero, i.e., an ideal zero sequence short (v0.3.0). Following   #
+#    the paper, all transformers of this case are YNyn0, so this correction    #
+#    does not change the results here, nor did the error affect the paper.     #
+#    It did affect an earlier version of this script, which used the           #
+#    secondary voltage for the vector group and so had 298 YNd11, 248 of them  #
+#    lossless. There, for H = {2, ..., 7} with Clarabel, the correction        #
+#    lowered Ξ from 5.18 to 4.45 (abs. eq.), from 136.64 to 87.33 (max. eff.)  #
+#    and from 73.44 to 45.77 (maximin).                                        #
+# 2) Generators. The paper does not state a harmonic generator model. The code #
+#    used for the paper set the harmonic admittance to                         #
 #    g = sqrt(1 + xr^2) / (Snom sqrt(h)) and b = sqrt(1 + 1/xr^2) / (Snom h),  #
 #    with xr the reactance to resistance ratio. This script uses the           #
 #    subtransient impedance j x h with x = 1 / Snom on the system base.        #
-# 4) Kalai-Smorodinsky bargaining. The maximum current of each unit is now the #
+# 3) Kalai-Smorodinsky bargaining. The maximum current of each unit is now the #
 #    exact single-unit maximum over the ihd limits of all buses, rather than   #
 #    the limit at the unit's own bus, which was an upper bound.                #
-# 5) Solver. The current values were computed with Clarabel, which explains    #
+# 4) Solver. The current values were computed with Clarabel, which explains    #
 #    the longer computation times. With Gurobi this case needs Presolve = 0,   #
 #    and Gurobi then returned points with equality residuals up to 5e-4.       #
 #                                                                              #
@@ -172,16 +173,16 @@ for (ng, gen) in data["gen"]
 end
 
 # transformers: every branch between two voltage levels becomes a transformer.
-# The source file does not give the vector group, so a YNyn0 is assumed when the
-# secondary voltage is at least 30 kV and a YNd11 otherwise. The paper uses the
-# primary voltage instead, see the differences from the published results above.
+# The source file does not give the vector group, so, following the paper, a
+# YNyn0 is assumed when the primary voltage is at least 30 kV and a YNd11
+# otherwise. On this case every primary is at least 30 kV, i.e., all are YNyn0.
 data["xfmr"] = Dict{String, Any}()
 for (nb, branch) in data["branch"]
     f_kv = data["bus"]["$(branch["f_bus"])"]["base_kv"]
     t_kv = data["bus"]["$(branch["t_bus"])"]["base_kv"]
     f_kv == t_kv && continue
 
-    secondary_star = min(f_kv, t_kv) >= 30.0
+    primary_star = max(f_kv, t_kv) >= 30.0
 
     data["xfmr"][nb] = Dict{String, Any}(
         "index"     => parse(Int, nb),
@@ -191,9 +192,9 @@ for (nb, branch) in data["branch"]
         "gsh"       => 0.0,
         "r1"        => branch["br_r"] / 2,
         "r2"        => branch["br_r"] / 2,
-        "vg"        => secondary_star ? "Yy0" : "Yd11",
+        "vg"        => primary_star ? "Yy0" : "Yd11",
         "gnd1"      => 1,
-        "gnd2"      => secondary_star ? 1 : 0,
+        "gnd2"      => primary_star ? 1 : 0,
         "re1"       => 0.0,
         "xe1"       => 0.0,
         "re2"       => 0.0,

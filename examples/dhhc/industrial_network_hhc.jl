@@ -123,7 +123,7 @@ data    = vcat( hcat("u₁", [Im(3,1), Ia(3,1), Im(5,1), Ia(5,1), Im(7,1), Ia(7,
                 hcat("u₃", [Im(3,3), Ia(3,3), Im(5,3), Ia(5,3), Im(7,3), Ia(7,3)]'),
                 hcat("u₄", [Im(3,4), Ia(3,4), Im(5,4), Ia(5,4), Im(7,4), Ia(7,4)]'));
 
-pretty_table(data, header=header)
+pretty_table(data, column_labels=header)
 
 # FIGURE: The bus and excitation voltage phasors throughout the industrial
 # power system for (a) zero, (b) negative, and (c) positive sequence,
@@ -161,4 +161,4 @@ data    = vcat( ["abs. eq." "nl" results_hhc_nlp_ae["objective"] results_hhc_nlp
                 ["KS barg." "nl" results_hhc_nlp_ks["objective"] results_hhc_nlp_ks["solve_time"]],
                 ["KS barg." "soc" results_hhc_soc_ks["objective"] results_hhc_soc_ks["solve_time"]]);
 
-pretty_table(data, header=header)
+pretty_table(data, column_labels=header)
