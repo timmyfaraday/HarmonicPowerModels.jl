@@ -53,8 +53,12 @@ PMs.silence()
 instance    = get(ENV, "HPM_RTE_INSTANCE", "i")             # "i" or "ii"
 soc_solver  = lowercase(get(ENV, "HPM_SOC_SOLVER", "gurobi"))   # "gurobi" or "clarabel"
 hmax        = parse(Int, get(ENV, "HPM_RTE_HMAX", "50"))    # highest harmonic
-principles  = [ "absolute equality", "maximum efficiency",
-                "maximin", "Kalai-Smorodinsky bargaining"]
+all_principles = Dict("ae" => "absolute equality", "me" => "maximum efficiency",
+                      "mm" => "maximin", "ks" => "Kalai-Smorodinsky bargaining")
+# HPM_RTE_PRINCIPLES selects a subset, e.g., "ae,me,mm". Kalai-Smorodinsky runs
+# one maximum efficiency solve per unit first (about 1000 here), which takes hours.
+principles  = [all_principles[strip(p)] for p in 
+                split(get(ENV, "HPM_RTE_PRINCIPLES", "ae,me,mm,ks"), ",")]
 
 # solvers
 solver_nlp = JuMP.optimizer_with_attributes(Ipopt.Optimizer, "print_level" => 0)
