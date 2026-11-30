@@ -81,7 +81,10 @@ function update_hdata_with_fundamental_hpf_results!(hdata, model_type::Type, opt
 
     # update hdata with the results of the hpf problem
     for (i, bus) in hdata["nw"]["1"]["bus"]
-        bus["vm"] = floor(hpf_results["solution"]["nw"]["1"]["bus"][i]["vm"], digits=10)
+        # cap at vmax: a power flow that ends a hair above vmax would otherwise
+        # make the rms headroom sqrt(vmaxrms^2 - vm^2) imaginary
+        vm = floor(hpf_results["solution"]["nw"]["1"]["bus"][i]["vm"], digits=10)
+        bus["vm"] = haskey(bus, "vmax") ? min(vm, bus["vmax"]) : vm
         bus["va"] = hpf_results["solution"]["nw"]["1"]["bus"][i]["va"]
     end
     update_hdata_with_angle_offsets!(hdata)

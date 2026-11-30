@@ -62,6 +62,7 @@ if soc_solver == "gurobi"
     using Gurobi
     solver_soc = JuMP.optimizer_with_attributes(Gurobi.Optimizer,
                                                 "BarConvTol" => 1e-4,
+                                                "Presolve" => 0,    # presolve stalls the barrier on this case
                                                 "OutputFlag" => 0)
 elseif soc_solver == "clarabel"
     using Clarabel
