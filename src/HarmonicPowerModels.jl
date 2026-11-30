@@ -30,6 +30,7 @@ module HarmonicPowerModels
     import Random
     import Statistics
     import LinearAlgebra
+    import SparseArrays
 
     # import function to overwrite
     import InfrastructureModels: replicate
@@ -42,6 +43,8 @@ module HarmonicPowerModels
     const _PMs = PowerModels
     const _IMs = InfrastructureModels
     
+    const _SPA = SparseArrays
+
     const _SDC = SignalDecomposition
     const _INT = Interpolations
 

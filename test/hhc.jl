@@ -508,6 +508,12 @@
         hdata = HPM.replicate(data, H=[1, 3, 5])
         HPM.update_hdata_with_fundamental_hpf_results!(hdata, dHHC_SOC, solver_nlp)
 
+        # the zero sequence network is fully determined: the impedance method,
+        # which refuses an underdetermined network, runs through
+        hdata_imp = deepcopy(hdata)
+        HPM.update_hdata_with_impedance_cmdmax!(hdata_imp, dHHC_SOC)
+        @test all(haskey(load, "cmdmax") for load in values(hdata_imp["nw"]["3"]["load"]))
+
         pm = PMs.instantiate_model(hdata, dHHC_SOC, HPM.build_hhc;
                                    ref_extensions=[HPM.ref_add_filter!, HPM.ref_add_xfmr!])
         results_hhc = PMs.optimize_model!(pm, optimizer=solver_soc)
@@ -524,4 +530,37 @@
         @test ndelta > 0
     end
 
+    @testset "SOC - Kalai-Smorodinsky bargaining, impedance cmdmax" begin
+        # with only the individual harmonic voltage limits binding, the
+        # impedance method must reproduce the exact per-unit pre-solve
+        path = joinpath(HPM.BASE_DIR,"test/data/matpower/industrial_network_hhc.m")
+        data = HPM.parse_file(path)
+        data["principle"] = "Kalai-Smorodinsky bargaining"
+
+        hdata = HPM.replicate(data, H=[1, 3, 5, 7, 9])
+        for bus in values(hdata["nw"]["1"]["bus"])
+            bus["thdmax"]  = 1e3
+            bus["vmaxrms"] = 1e3
+        end
+        for branch in values(hdata["nw"]["1"]["branch"])
+            branch["c_rating"] = 1e3
+        end
+        HPM.update_hdata_with_fundamental_hpf_results!(hdata, dHHC_SOC, solver_nlp)
+
+        hdata_exact = deepcopy(hdata)
+        HPM.update_hdata_with_exact_cmdmax!(hdata_exact, dHHC_SOC, solver_soc)
+        hdata_imp = deepcopy(hdata)
+        HPM.update_hdata_with_impedance_cmdmax!(hdata_imp, dHHC_SOC)
+
+        for (nw, ntw) in hdata["nw"], l in keys(ntw["load"]) if nw ≠ "1"
+            cmax_exact = hdata_exact["nw"][nw]["load"][l]["cmdmax"]
+            cmax_imp   = hdata_imp["nw"][nw]["load"][l]["cmdmax"]
+            @test isapprox(cmax_imp, cmax_exact, rtol=1e-4, atol=1e-8)
+        end end
+
+        # the full solve skips the pre-solve when cmdmax is given
+        hdata_imp["ks_cmdmax"] = "impedance"
+        results_hhc = HPM.solve_hhc(hdata_imp, dHHC_SOC, solver_soc, solver_nlp)
+        @test results_hhc["termination_status"] in (OPTIMAL, ALMOST_OPTIMAL)
+    end
 end

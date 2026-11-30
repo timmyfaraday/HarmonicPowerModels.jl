@@ -55,8 +55,10 @@ soc_solver  = lowercase(get(ENV, "HPM_SOC_SOLVER", "gurobi"))   # "gurobi" or "c
 hmax        = parse(Int, get(ENV, "HPM_RTE_HMAX", "50"))    # highest harmonic
 all_principles = Dict("ae" => "absolute equality", "me" => "maximum efficiency",
                       "mm" => "maximin", "ks" => "Kalai-Smorodinsky bargaining")
-# HPM_RTE_PRINCIPLES selects a subset, e.g., "ae,me,mm". Kalai-Smorodinsky runs
-# one maximum efficiency solve per unit first (about 1000 here), which takes hours.
+# HPM_RTE_PRINCIPLES selects a subset, e.g., "ae,me,mm". Kalai-Smorodinsky needs
+# the maximum current of every unit on its own. As in the paper, it is computed
+# from the harmonic transfer impedance (ks_cmdmax = "impedance", about a minute)
+# rather than with one maximum efficiency solve per unit (about 1000 here, hours).
 principles  = [all_principles[strip(p)] for p in 
                 split(get(ENV, "HPM_RTE_PRINCIPLES", "ae,me,mm,ks"), ",")]
 
@@ -181,6 +183,7 @@ for principle in principles
     data["principle"] = principle
 
     hdata = HPM.replicate(data, H=H)
+    hdata["ks_cmdmax"] = "impedance"
 
     # instance (i): relax the thd and rms limits so only the ihd limits bind
     if instance == "i"
