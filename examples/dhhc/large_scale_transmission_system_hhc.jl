@@ -24,6 +24,48 @@
 # Data: pglib_opf_case1888_rte (PGLib-OPF v23.07), C. Josz, S. Fliscounakis,   #
 # J. Maeght and P. Panciatici, licensed under CC BY 4.0, see data/.            #
 ################################################################################
+# Differences from the published results                                       #
+#                                                                              #
+# Instance (i), H = {2, ..., 50}, objective / Ξ [pu] / time [s]:               #
+#   fairness crit.   paper (Gurobi)             this script (Clarabel)         #
+#   abs. eq.         13.07 / 13.07 / 307.5      11.96 / 11.96 / 3132.6         #
+#   max. eff.        630.02 / 630.02 / 142.7    pending                        #
+#   maximin          0.04 / 305.91 / 101.07     pending                        #
+#   KS barg.         0.31 / 24.61 / 131.9       pending                        #
+#                                                                              #
+# The objective and Ξ are lower than in the paper. The known differences are   #
+# listed below. Their individual contributions at H = {2, ..., 50} were not    #
+# separated, except where a number is given.                                   #
+#                                                                              #
+# 1) Vector groups. The paper assigns a YNyn0 vector group when the primary    #
+#    voltage is at least 30 kV and a YNd11 otherwise, which on this case gives #
+#    YNyn0 for all 551 transformers, as in the script used for the paper. This #
+#    script uses the secondary voltage instead, which gives 298 YNd11.         #
+# 2) Lossless delta windings in the zero sequence. A delta winding with zero   #
+#    resistance got no zero sequence equation, so its internal voltage, and    #
+#    through the core the zero sequence voltages of the grid, were free. The   #
+#    solver chose them to its advantage, which overstated the hosting          #
+#    capacity. The model now holds that internal voltage at zero, i.e., an     #
+#    ideal zero sequence short (v0.3.0). This concerns the 248 YNd11 of item   #
+#    1 derived from branches with br_r = 0, not the results of the paper.      #
+#    For H = {2, ..., 7} with Clarabel, the correction lowers Ξ from 5.18 to   #
+#    4.45 (abs. eq.), from 136.64 to 87.33 (max. eff.) and from 73.44 to       #
+#    45.77 (maximin).                                                          #
+# 3) Generators. The code used for the paper set the harmonic admittance to    #
+#    g = sqrt(1 + xr^2) / (Snom sqrt(h)) and b = sqrt(1 + 1/xr^2) / (Snom h),  #
+#    with xr the reactance to resistance ratio. This script uses the           #
+#    subtransient impedance j x h with x = 1 / Snom on the system base.        #
+# 4) Kalai-Smorodinsky bargaining. The maximum current of each unit is now the #
+#    exact single-unit maximum over the ihd limits of all buses, rather than   #
+#    the limit at the unit's own bus, which was an upper bound.                #
+# 5) Solver. The current values were computed with Clarabel, which explains    #
+#    the longer computation times. With Gurobi this case needs Presolve = 0,   #
+#    and Gurobi then returned points with equality residuals up to 5e-4.       #
+#                                                                              #
+# The package changed in other respects since the paper as well, e.g., the     #
+# harmonic angles are now relative to each unit's own fundamental voltage.     #
+# Their effect on this case was not separated.                                 #
+################################################################################
 # Changelog:                                                                   #
 # v0.3.0 - ported from the large-case-journal branch (January to February      #
 #          2025) onto the current data model                                   #
@@ -130,9 +172,9 @@ for (ng, gen) in data["gen"]
 end
 
 # transformers: every branch between two voltage levels becomes a transformer.
-# The source file does not give the vector group, so, following the paper, a
-# YNyn0 is assumed when the secondary voltage is at least 30 kV and a YNd11
-# otherwise.
+# The source file does not give the vector group, so a YNyn0 is assumed when the
+# secondary voltage is at least 30 kV and a YNd11 otherwise. The paper uses the
+# primary voltage instead, see the differences from the published results above.
 data["xfmr"] = Dict{String, Any}()
 for (nb, branch) in data["branch"]
     f_kv = data["bus"]["$(branch["f_bus"])"]["base_kv"]

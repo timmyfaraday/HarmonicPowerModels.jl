@@ -18,6 +18,23 @@
 # non-convex quadratic form using the appropriate MATHOPTINTERFACE constraint  #
 # bridge.                                                                      #
 ################################################################################
+# Differences from the published results                                       #
+#                                                                              #
+# The delta windings of this network have a nonzero resistance, so the         #
+# correction of the zero sequence model of lossless delta windings (v0.3.0)    #
+# does not change its results.                                                 #
+#                                                                              #
+# The current results do differ from Table IV of the paper, objective value:   #
+#   fairness crit.   paper nl / soc              this script nl / soc          #
+#   abs. eq.         0.003956251 / 0.003956251   0.003961865 / 0.004303278     #
+#   max. eff.        0.097045032 / 0.097045032   0.097178942 / 0.121214345     #
+#   maximin          0.000989063 / 0.000989063   0.000990463 / 0.001195049     #
+#   KS barg.         1.344028870 / 1.344028862   1.524294426 / 2.079720329     #
+# so the non-linear and second-order cone models no longer give the same       #
+# objective. These values were the same before the v0.3.0 corrections of the   #
+# zero sequence model and of the Kalai-Smorodinsky maximum current. The cause  #
+# has not been identified yet.                                                 #
+################################################################################
 # Authors: Tom Van Acker, Hakan Ergun                                          #
 ################################################################################
 # Changelog:                                                                   #
