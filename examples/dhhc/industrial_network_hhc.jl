@@ -24,16 +24,21 @@
 # correction of the zero sequence model of lossless delta windings (v0.3.0)    #
 # does not change its results.                                                 #
 #                                                                              #
-# The current results do differ from Table IV of the paper, objective value:   #
-#   fairness crit.   paper nl / soc              this script nl / soc          #
-#   abs. eq.         0.003956251 / 0.003956251   0.003961865 / 0.004303278     #
-#   max. eff.        0.097045032 / 0.097045032   0.097178942 / 0.121214345     #
-#   maximin          0.000989063 / 0.000989063   0.000990463 / 0.001195049     #
-#   KS barg.         1.344028870 / 1.344028862   1.524294426 / 2.079720329     #
-# so the non-linear and second-order cone models no longer give the same       #
-# objective. These values were the same before the v0.3.0 corrections of the   #
-# zero sequence model and of the Kalai-Smorodinsky maximum current. The cause  #
-# has not been identified yet.                                                 #
+# Harmonic angle reference. After the paper, the package default changed to    #
+# the local reference, i.e., harmonic angles relative to each unit's own       #
+# fundamental voltage (commit 033997c). The joint non-linear solve of this     #
+# script cannot apply it, so the two models then solved different problems     #
+# and their objectives differed. This script pins the global reference used in #
+# the paper. With the data read as below, this gives the objective values of   #
+# Table IV for absolute equality, maximum efficiency and maximin for both      #
+# models, within 2e-10.                                                        #
+#                                                                              #
+# Data. The script reads the data with HarmonicPowerModels' parse_file, which  #
+# maps bus_type 4 to a clean bus. PowerModels' own parse_file, used before,    #
+# took the infinite grid bus as inactive, which changed every result.          #
+#                                                                              #
+# Kalai-Smorodinsky bargaining gives 1.524168 for both models, against         #
+# 1.344029 in Table IV. The cause has not been identified yet.                 #
 ################################################################################
 # Authors: Tom Van Acker, Hakan Ergun                                          #
 ################################################################################
@@ -56,7 +61,12 @@ solver_nlp = Ipopt.Optimizer
 
 # read-in data 
 path = joinpath(HPM.BASE_DIR,"test/data/matpower/industrial_network_hhc.m")
-data = PMs.parse_file(path)
+data = HPM.parse_file(path)    # maps bus_type 4 to a clean bus, see parse_file
+
+# harmonic angle reference: the joint non-linear solve below (solve_hhc without
+# an hpf_optimizer) cannot apply the default local reference, so both models use
+# the deprecated global reference, as in the paper, to keep them equivalent
+data["angle_reference"] = "global"
 
 # define the set of considered harmonics
 H = [1, 3, 5, 7]
@@ -123,7 +133,7 @@ data    = vcat( hcat("u₁", [Im(3,1), Ia(3,1), Im(5,1), Ia(5,1), Im(7,1), Ia(7,
                 hcat("u₃", [Im(3,3), Ia(3,3), Im(5,3), Ia(5,3), Im(7,3), Ia(7,3)]'),
                 hcat("u₄", [Im(3,4), Ia(3,4), Im(5,4), Ia(5,4), Im(7,4), Ia(7,4)]'));
 
-pretty_table(data, column_labels=header)
+pretty_table(data, column_labels=collect(header))
 
 # FIGURE: The bus and excitation voltage phasors throughout the industrial
 # power system for (a) zero, (b) negative, and (c) positive sequence,
@@ -161,4 +171,4 @@ data    = vcat( ["abs. eq." "nl" results_hhc_nlp_ae["objective"] results_hhc_nlp
                 ["KS barg." "nl" results_hhc_nlp_ks["objective"] results_hhc_nlp_ks["solve_time"]],
                 ["KS barg." "soc" results_hhc_soc_ks["objective"] results_hhc_soc_ks["solve_time"]]);
 
-pretty_table(data, column_labels=header)
+pretty_table(data, column_labels=collect(header))
