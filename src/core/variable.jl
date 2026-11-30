@@ -409,6 +409,18 @@ function variable_gen_current_imaginary(pm::_PMs.AbstractPowerModel; nw::Int=fun
 end
 
 # load 
+"""
+    _bound_unit_current(pm, nw, bounded)
+
+Return whether the harmonic current of the units in network `nw` is bounded by
+their rating `load["c_rating"]`. The deterministic hosting capacity models
+(`dHHC_NLP`, `dHHC_SOC`) do not bound the units at the harmonics: only the bus
+voltages and the edge currents limit them, since a unit bound would defeat the
+purpose of a hosting capacity problem. The fundamental network and the other
+models keep the bound.
+"""
+_bound_unit_current(pm, nw::Int, bounded::Bool) =
+    bounded && !(pm isa Union{dHHC_NLP, dHHC_SOC} && nw ≠ fundamental(pm))
 ""
 function variable_load_current_real(pm::_PMs.AbstractPowerModel; nw::Int=fundamental(pm), bounded::Bool=true, report::Bool=true)
     crd = _PMs.var(pm, nw)[:crd] = JuMP.@variable(pm.model,
@@ -416,7 +428,7 @@ function variable_load_current_real(pm::_PMs.AbstractPowerModel; nw::Int=fundame
             start = _PMs.comp_start_value(_PMs.ref(pm, nw, :load, d), "crd_start", 0.0)
     )
 
-    if bounded
+    if _bound_unit_current(pm, nw, bounded)
         for (d, load) in _PMs.ref(pm, nw, :load)
             c_rating = load["c_rating"]
             JuMP.set_lower_bound(crd[d], -c_rating)
@@ -433,7 +445,7 @@ function variable_load_current_imaginary(pm::_PMs.AbstractPowerModel; nw::Int=fu
             start = _PMs.comp_start_value(_PMs.ref(pm, nw, :load, d), "cid_start", 0.0)
     )
 
-    if bounded
+    if _bound_unit_current(pm, nw, bounded)
         for (d, load) in _PMs.ref(pm, nw, :load)
             c_rating = load["c_rating"]
             JuMP.set_lower_bound(cid[d], -c_rating)
@@ -452,9 +464,9 @@ function variable_load_current_magnitude(pm::_PMs.AbstractPowerModel; nw::Int=fu
 
     if bounded
         for (d, load) in _PMs.ref(pm, nw, :load)
-            c_rating = load["c_rating"]
             JuMP.set_lower_bound(cmd[d], 0.0)
-            JuMP.set_upper_bound(cmd[d], c_rating)
+            _bound_unit_current(pm, nw, bounded) &&
+                JuMP.set_upper_bound(cmd[d], load["c_rating"])
         end
     end
 

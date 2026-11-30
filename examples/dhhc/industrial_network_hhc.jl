@@ -37,8 +37,14 @@
 # maps bus_type 4 to a clean bus. PowerModels' own parse_file, used before,    #
 # took the infinite grid bus as inactive, which changed every result.          #
 #                                                                              #
-# Kalai-Smorodinsky bargaining gives 1.524168 for both models, against         #
-# 1.344029 in Table IV. The cause has not been identified yet.                 #
+# Unit ratings. The harmonic units of the deterministic models have no         #
+# current rating, only the bus voltages and edge currents bound them (v0.3.0). #
+# A rating |S| / vmin had been added after the paper and capped, e.g., unit 4  #
+# at h = 3 at 7.115e-4 pu, where Table III gives 1.5689e-3 pu.                 #
+#                                                                              #
+# Kalai-Smorodinsky bargaining gives 1.458331 for both models, against         #
+# 1.344029 in Table IV, and unit 4 at h = 3 now injects 1.5689e-3 pu as in     #
+# Table III. The remaining gap of about 8.5 % has not been identified yet.     #
 ################################################################################
 # Authors: Tom Van Acker, Hakan Ergun                                          #
 ################################################################################

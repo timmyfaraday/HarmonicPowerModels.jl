@@ -530,6 +530,24 @@
         @test ndelta > 0
     end
 
+    @testset "dHHC - harmonic units have no current rating" begin
+        # the deterministic hosting capacity models bound the units only through
+        # the bus voltages and edge currents: under Kalai-Smorodinsky bargaining,
+        # unit 4 injects more at h = 3 than its former rating |S| / vmin
+        path = joinpath(HPM.BASE_DIR,"test/data/matpower/industrial_network_hhc.m")
+        data = HPM.parse_file(path)
+        data["principle"] = "Kalai-Smorodinsky bargaining"
+        data["angle_reference"] = "global"
+
+        hdata = HPM.replicate(data, H=[1, 3, 5, 7])
+        c_rating = hdata["nw"]["3"]["load"]["4"]["c_rating"]
+        @test isapprox(c_rating, 7.115e-4, atol=1e-6)
+
+        results_hhc = HPM.solve_hhc(hdata, dHHC_SOC, solver_soc, solver_nlp)
+        @test results_hhc["termination_status"] in (OPTIMAL, ALMOST_OPTIMAL)
+        @test results_hhc["solution"]["nw"]["3"]["load"]["4"]["cmd"] > 2 * c_rating
+    end
+
     @testset "SOC - Kalai-Smorodinsky bargaining, impedance cmdmax" begin
         # with only the individual harmonic voltage limits binding, the
         # impedance method must reproduce the exact per-unit pre-solve

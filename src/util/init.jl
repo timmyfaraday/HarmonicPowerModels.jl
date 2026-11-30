@@ -57,8 +57,10 @@ end
 Set `load["cmdmax"]` for every unit and harmonic network of `hdata` to the
 maximum harmonic current of that unit when it is the only unit injecting, i.e.,
 the maximum efficiency solution of `model_type` with all other units fixed at
-zero. The model is built once and only the bounds on the unit currents change
-between the solves, one per unit.
+zero. The units have no rating, so only the bus voltage and edge current limits
+bound that maximum, and an error is thrown when none does. The model is built
+once and only the bounds on the unit currents change between the solves, one
+per unit.
 """
 function update_hdata_with_exact_cmdmax!(hdata, model_type::Type, hhc_optimizer;
                                         units = collect(keys(hdata["nw"]["1"]["load"])))
@@ -76,19 +78,31 @@ function update_hdata_with_exact_cmdmax!(hdata, model_type::Type, hhc_optimizer;
     # currents to bound
     nws = [n for n in _PMs.nw_ids(pm) if n ≠ fundamental(pm)]
     for l in units
-        for n in nws, (nl, ld) in hdata_temp["nw"]["$n"]["load"]
-            c_rating = nl == l ? ld["c_rating"] : 0.0
+        # all other units are fixed at zero, the unit itself has no rating:
+        # only the bus voltage and edge current limits bound it
+        for n in nws, nl in keys(hdata_temp["nw"]["$n"]["load"])
             i = parse(Int, nl)
-            JuMP.set_lower_bound(_PMs.var(pm, n, :crd, i), -c_rating)
-            JuMP.set_upper_bound(_PMs.var(pm, n, :crd, i),  c_rating)
-            JuMP.set_lower_bound(_PMs.var(pm, n, :cid, i), -c_rating)
-            JuMP.set_upper_bound(_PMs.var(pm, n, :cid, i),  c_rating)
-            JuMP.set_lower_bound(_PMs.var(pm, n, :cmd, i),  0.0)
-            JuMP.set_upper_bound(_PMs.var(pm, n, :cmd, i),  c_rating)
+            for s in (:crd, :cid, :cmd)
+                v = _PMs.var(pm, n, s, i)
+                if nl == l
+                    JuMP.has_upper_bound(v) && JuMP.delete_upper_bound(v)
+                    s == :cmd ? JuMP.set_lower_bound(v, 0.0) :
+                        JuMP.has_lower_bound(v) && JuMP.delete_lower_bound(v)
+                else
+                    JuMP.set_lower_bound(v, 0.0)
+                    JuMP.set_upper_bound(v, 0.0)
+                end
+            end
         end
 
         # solve the harmonic hosting capacity problem for the single load
         results_hhc_temp = _PMs.optimize_model!(pm, optimizer=hhc_optimizer)
+        status = results_hhc_temp["termination_status"]
+        status in (_MOI.OPTIMAL, _MOI.ALMOST_OPTIMAL, _MOI.LOCALLY_SOLVED,
+                   _MOI.ALMOST_LOCALLY_SOLVED) || error(
+            "update_hdata_with_exact_cmdmax!: the maximum current of unit $l did " *
+            "not solve (termination status $status). An unbounded maximum means " *
+            "that no bus voltage or edge current limit binds that unit.")
 
         # write away the solution for each network
         for (nw, ntw) in results_hhc_temp["solution"]["nw"] if nw ≠ "1"
@@ -113,13 +127,16 @@ factorisation per harmonic gives `a` for all units at once. The maximum
 current of unit `u` at harmonic `h` is then the largest `c` that satisfies,
 within that harmonic network,
 
-- every variable bound, e.g., the unit rating and the branch, transformer and
-  generator current bounds,
+- every variable bound, e.g., the branch, transformer and generator current
+  bounds (the units themselves have no rating),
 - every second-order cone constraint, e.g., the individual harmonic voltage
   limit `|V_{b,h}| <= ihdmax_{b,h} * vm_b`, i.e.,
   `c <= ihdmax_{b,h} * vm_b / |Z_{b,u,h}|` with `Z_{b,u,h}` the transfer
   impedance between the bus of unit `u` and bus `b`,
 - every linear inequality constraint.
+
+An error is thrown when none of these binds a unit, i.e., when its maximum is
+unbounded.
 
 The method needs the equalities to fix the network state, which they do for a
 well-posed network. It throws an error for a harmonic network where they do
@@ -229,6 +246,9 @@ function update_hdata_with_impedance_cmdmax!(hdata, model_type::Type)
         end
 
         for (k, u) in enumerate(units)
+            isfinite(cmax[k]) || error("update_hdata_with_impedance_cmdmax!: " *
+                "the maximum current of unit $u at harmonic $n is unbounded, i.e., " *
+                "no bus voltage or edge current limit binds it.")
             ntw["load"]["$u"]["cmdmax"] = max(cmax[k], 0.0)
         end
     end
