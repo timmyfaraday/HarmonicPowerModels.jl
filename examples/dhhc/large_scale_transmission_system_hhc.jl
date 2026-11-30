@@ -21,37 +21,46 @@
 #                                                                              #
 # Set HPM_RTE_HMAX to a small number, e.g., 7, for a quick check of the set-up.#
 #                                                                              #
+# HPM_RTE_VECTOR_GROUP selects the transformer vector groups: "paper" for the  #
+# set-up of the paper and "secondary" for its extension, see below. By default #
+# both run one after the other, and the results are printed next to the        #
+# published values.                                                            #
+#                                                                              #
 # Data: pglib_opf_case1888_rte (PGLib-OPF v23.07), C. Josz, S. Fliscounakis,   #
 # J. Maeght and P. Panciatici, licensed under CC BY 4.0, see data/.            #
 ################################################################################
 # Differences from the published results                                       #
 #                                                                              #
-# Instance (i), H = {2, ..., 50}, objective / Ξ [pu] / time [s]:               #
-#   fairness crit.   paper (Gurobi)             this script (Clarabel)         #
-#   abs. eq.         13.07 / 13.07 / 307.5      11.96 / 11.96 / 3132.6         #
-#   max. eff.        630.02 / 630.02 / 142.7    462.53 / 462.53 / 2416.5       #
-#   maximin          0.04 / 305.91 / 101.07     0.03 / 276.64 / 2813.5 (*)     #
-#   KS barg.         0.31 / 24.61 / 131.9       pending                        #
-#   (*) Clarabel reported ALMOST_OPTIMAL.                                      #
-#                                                                              #
-# The known differences with the code used for the paper are listed below.     #
-# Their individual contributions at H = {2, ..., 50} were not separated,       #
-# except where a number is given.                                              #
+# Instance (i), H = {2, ..., 50}, objective / Ξ [pu] / time [s], Clarabel:     #
+#   fairness crit.   published (Gurobi)       rule "paper"                     #
+#   abs. eq.         13.07 / 13.07 / 307.5    pending                          #
+#   max. eff.        630.02 / 630.02 / 142.7  pending                          #
+#   maximin          0.04 / 305.91 / 101.07   pending                          #
+#   KS barg.         0.31 / 24.61 / 131.9     pending                          #
+#   fairness crit.   rule "secondary"                                          #
+#   abs. eq.         11.96 / 11.96 / 3132.6                                    #
+#   max. eff.        462.53 / 462.53 / 2416.5                                  #
+#   maximin          0.03 / 276.64 / 2813.5, Clarabel reported ALMOST_OPTIMAL  #
+#   KS barg.         pending                                                   #
 #                                                                              #
 # 1) Vector groups. The paper assigns YNyn0 when the primary voltage is at     #
 #    least 30 kV and YNd11 otherwise, which on this case gives YNyn0 for all   #
-#    551 transformers. This script deliberately uses the secondary voltage     #
-#    instead, as more realistic, which gives 298 YNd11 transformers.           #
-# 2) Lossless delta windings in the zero sequence. Of the YNd11 of item 1,     #
-#    248 are derived from branches with br_r = 0. A delta winding with zero    #
-#    resistance got no zero sequence equation, so its internal voltage, and    #
-#    through the core the zero sequence voltages of the grid, were free, and   #
-#    the solver chose them to its advantage. The model now holds that          #
-#    internal voltage at zero, i.e., an ideal zero sequence short (v0.3.0),    #
-#    so these transformers are only modelled correctly since then. For         #
-#    H = {2, ..., 7} with Clarabel, the correction lowers Ξ from 5.18 to 4.45  #
-#    (abs. eq.), from 136.64 to 87.33 (max. eff.) and from 73.44 to 45.77      #
-#    (maximin). The paper itself had no delta windings on this case.           #
+#    551 transformers. Rule "paper" reproduces this set-up. Rule "secondary"   #
+#    extends the paper with the arguably more realistic secondary voltage,     #
+#    which gives 298 YNd11 transformers.                                       #
+# 2) Lossless delta windings in the zero sequence. Of the YNd11 of rule        #
+#    "secondary", 248 are derived from branches with br_r = 0. A delta winding #
+#    with zero resistance got no zero sequence equation, so its internal       #
+#    voltage, and through the core the zero sequence voltages of the grid,     #
+#    were free, and the solver chose them to its advantage. The model now      #
+#    holds that internal voltage at zero, i.e., an ideal zero sequence short   #
+#    (v0.3.0), so these transformers are only modelled correctly since then.   #
+#    For H = {2, ..., 7} with Clarabel, the correction lowers Ξ from 5.18 to   #
+#    4.45 (abs. eq.), from 136.64 to 87.33 (max. eff.) and from 73.44 to 45.77 #
+#    (maximin). Rule "paper" has no delta windings, so it is not affected.     #
+#                                                                              #
+# The other known differences with the code used for the paper apply to both   #
+# rules. Their individual contributions were not separated.                    #
 # 3) Generators. The paper does not state a harmonic generator model. The code #
 #    used for the paper set the harmonic admittance to                         #
 #    g = sqrt(1 + xr^2) / (Snom sqrt(h)) and b = sqrt(1 + 1/xr^2) / (Snom h),  #
@@ -97,6 +106,13 @@ PMs.silence()
 instance    = get(ENV, "HPM_RTE_INSTANCE", "i")             # "i" or "ii"
 soc_solver  = lowercase(get(ENV, "HPM_SOC_SOLVER", "gurobi"))   # "gurobi" or "clarabel"
 hmax        = parse(Int, get(ENV, "HPM_RTE_HMAX", "50"))    # highest harmonic
+# HPM_RTE_VECTOR_GROUP selects the vector group rule(s), run one after the other:
+# "paper" reproduces the set-up of the paper, "secondary" extends it, see the
+# differences from the published results above
+rules       = [strip(r) for r in
+                split(get(ENV, "HPM_RTE_VECTOR_GROUP", "paper,secondary"), ",")]
+all(r -> r in ("paper", "secondary"), rules) ||
+    error("HPM_RTE_VECTOR_GROUP must list paper and/or secondary, got $rules.")
 all_principles = Dict("ae" => "absolute equality", "me" => "maximum efficiency",
                       "mm" => "maximin", "ks" => "Kalai-Smorodinsky bargaining")
 # HPM_RTE_PRINCIPLES selects a subset, e.g., "ae,me,mm". Kalai-Smorodinsky needs
@@ -174,36 +190,41 @@ for (ng, gen) in data["gen"]
 end
 
 # transformers: every branch between two voltage levels becomes a transformer.
-# The source file does not give the vector group, so a YNyn0 is assumed when the
-# secondary voltage is at least 30 kV and a YNd11 otherwise, i.e., 298 YNd11.
-# The paper uses the primary voltage instead, see the differences from the
-# published results above.
-data["xfmr"] = Dict{String, Any}()
-for (nb, branch) in data["branch"]
-    f_kv = data["bus"]["$(branch["f_bus"])"]["base_kv"]
-    t_kv = data["bus"]["$(branch["t_bus"])"]["base_kv"]
-    f_kv == t_kv && continue
+# The source file does not give the vector group. A YNyn0 is assumed when the
+# rule's voltage is at least 30 kV and a YNd11 otherwise, with
+#   "paper":     the primary voltage, as in the paper, i.e., all 551 YNyn0,
+#   "secondary": the secondary voltage, an extension, i.e., 298 YNd11.
+function add_transformers(data, rule)
+    data = deepcopy(data)
+    data["xfmr"] = Dict{String, Any}()
+    for (nb, branch) in data["branch"]
+        f_kv = data["bus"]["$(branch["f_bus"])"]["base_kv"]
+        t_kv = data["bus"]["$(branch["t_bus"])"]["base_kv"]
+        f_kv == t_kv && continue
 
-    secondary_star = min(f_kv, t_kv) >= 30.0
+        v_rule = rule == "paper" ? max(f_kv, t_kv) : min(f_kv, t_kv)
+        star   = v_rule >= 30.0
 
-    data["xfmr"][nb] = Dict{String, Any}(
-        "index"     => parse(Int, nb),
-        "f_bus"     => branch["f_bus"],
-        "t_bus"     => branch["t_bus"],
-        "xsc"       => branch["br_x"],
-        "gsh"       => 0.0,
-        "r1"        => branch["br_r"] / 2,
-        "r2"        => branch["br_r"] / 2,
-        "vg"        => secondary_star ? "Yy0" : "Yd11",
-        "gnd1"      => 1,
-        "gnd2"      => secondary_star ? 1 : 0,
-        "re1"       => 0.0,
-        "xe1"       => 0.0,
-        "re2"       => 0.0,
-        "xe2"       => 0.0,
-        "rateA"     => branch["rate_a"] * data["baseMVA"]  # replicate divides by baseMVA
-    )
-    delete!(data["branch"], nb)
+        data["xfmr"][nb] = Dict{String, Any}(
+            "index"     => parse(Int, nb),
+            "f_bus"     => branch["f_bus"],
+            "t_bus"     => branch["t_bus"],
+            "xsc"       => branch["br_x"],
+            "gsh"       => 0.0,
+            "r1"        => branch["br_r"] / 2,
+            "r2"        => branch["br_r"] / 2,
+            "vg"        => star ? "Yy0" : "Yd11",
+            "gnd1"      => 1,
+            "gnd2"      => star ? 1 : 0,
+            "re1"       => 0.0,
+            "xe1"       => 0.0,
+            "re2"       => 0.0,
+            "xe2"       => 0.0,
+            "rateA"     => branch["rate_a"] * data["baseMVA"]  # replicate divides by baseMVA
+        )
+        delete!(data["branch"], nb)
+    end
+    return data
 end
 
 # harmonic set
@@ -218,52 +239,79 @@ function hosting_capacity(result)
 end
 
 mkpath(joinpath(@__DIR__, "output"))
-csv = joinpath(@__DIR__, "output", "rte1888_instance_$(instance)_h$(hmax).csv")
-open(csv, "w") do io
-    println(io, "principle,status,objective,hosting_capacity_pu,time_s")
-end
 
-table = []
-for principle in principles
-    data["principle"] = principle
+tables = Dict{String, Vector{Any}}()
+for rule in rules
+    rdata = add_transformers(data, rule)
+    nyd   = count(x -> x["vg"] == "Yd11", values(rdata["xfmr"]))
+    println("vector group rule $rule: $(length(rdata["xfmr"])) transformers, $nyd YNd11")
 
-    hdata = HPM.replicate(data, H=H)
-    hdata["ks_cmdmax"] = "impedance"
-
-    # instance (i): relax the thd and rms limits so only the ihd limits bind
-    if instance == "i"
-        for bus in values(hdata["nw"]["1"]["bus"])
-            bus["thdmax"]   = 1e3
-            bus["vmaxrms"]  = 1e3
-        end
-        for branch in values(hdata["nw"]["1"]["branch"])
-            branch["c_rating"] = 1e3
-        end
+    csv = joinpath(@__DIR__, "output", "rte1888_instance_$(instance)_$(rule)_h$(hmax).csv")
+    open(csv, "w") do io
+        println(io, "principle,status,objective,hosting_capacity_pu,time_s")
     end
 
-    time = @elapsed result = HPM.solve_hhc(hdata, dHHC_SOC, solver_soc, solver_nlp)
+    table = tables[rule] = []
+    for principle in principles
+        rdata["principle"] = principle
 
-    status = result["termination_status"]
-    ok     = status in (PMs.OPTIMAL, PMs.ALMOST_OPTIMAL, PMs.LOCALLY_SOLVED)
-    push!(table, (  principle   = principle,
-                    status      = string(status),
-                    objective   = ok ? result["objective"] : NaN,
-                    capacity    = ok ? hosting_capacity(result) : NaN,
-                    time        = time))
+        hdata = HPM.replicate(rdata, H=H)
+        hdata["ks_cmdmax"] = "impedance"
 
-    # write each row as soon as its principle is solved
-    row = last(table)
-    open(csv, "a") do io
-        println(io, "$(row.principle),$(row.status),$(row.objective),$(row.capacity),$(row.time)")
+        # instance (i): relax the thd and rms limits so only the ihd limits bind
+        if instance == "i"
+            for bus in values(hdata["nw"]["1"]["bus"])
+                bus["thdmax"]   = 1e3
+                bus["vmaxrms"]  = 1e3
+            end
+            for branch in values(hdata["nw"]["1"]["branch"])
+                branch["c_rating"] = 1e3
+            end
+        end
+
+        time = @elapsed result = HPM.solve_hhc(hdata, dHHC_SOC, solver_soc, solver_nlp)
+
+        status = result["termination_status"]
+        ok     = status in (PMs.OPTIMAL, PMs.ALMOST_OPTIMAL, PMs.LOCALLY_SOLVED)
+        push!(table, (  principle   = principle,
+                        status      = string(status),
+                        objective   = ok ? result["objective"] : NaN,
+                        capacity    = ok ? hosting_capacity(result) : NaN,
+                        time        = time))
+
+        # write each row as soon as its principle is solved
+        row = last(table)
+        open(csv, "a") do io
+            println(io, "$(row.principle),$(row.status),$(row.objective),$(row.capacity),$(row.time)")
+        end
+        @printf("%-10s %-30s %-16s %12.2f %12.2f %12.1f\n", rule, row.principle,
+                row.status, row.objective, row.capacity, row.time)
     end
-    @printf("%-30s %-16s %12.2f %12.2f %12.1f\n", row.principle, row.status, row.objective, row.capacity, row.time)
 end
 
-# print the table (the rows are already in output/)
+# print the published values next to those of each rule (the rows are already
+# in output/), objective / Ξ [pu] / time, in s for instance (i) and h for (ii)
+published = Dict(
+    ("i",  "absolute equality")            => (13.07,  13.07,  307.5),
+    ("i",  "maximum efficiency")           => (630.02, 630.02, 142.7),
+    ("i",  "maximin")                      => (0.04,   305.91, 101.07),
+    ("i",  "Kalai-Smorodinsky bargaining") => (0.31,   24.61,  131.9),
+    ("ii", "absolute equality")            => (3.59,   3.59,   85.3),
+    ("ii", "maximum efficiency")           => (575.70, 575.70, 4.6))
+cell(v) = @sprintf("%8.2f /%8.2f /%8.1f", v...)
 println()
 println("RTE 1888-bus, instance ($instance), harmonics 2 to $hmax, $soc_solver")
-@printf("%-30s %-16s %12s %12s %12s\n", "fairness principle", "status", "objective", "Ξ [pu]", "time [s]")
-for row in table
-    @printf("%-30s %-16s %12.2f %12.2f %12.1f\n", row.principle, row.status, row.objective, row.capacity, row.time)
+println("objective / Ξ [pu] / time [s], published values for H = {2, ..., 50}")
+@printf("%-30s %-28s", "fairness principle", "published")
+for rule in rules; @printf(" %-28s", "rule $rule"); end
+println()
+for principle in principles
+    pub = get(published, (instance, principle), (NaN, NaN, NaN))
+    @printf("%-30s %-28s", principle, cell(pub))
+    for rule in rules
+        i = findfirst(row -> row.principle == principle, tables[rule])
+        row = tables[rule][i]
+        @printf(" %-28s", cell((row.objective, row.capacity, row.time)))
+    end
+    println()
 end
-
