@@ -113,7 +113,9 @@
 #    leaves equality residuals of 1e-4 to 3e-3 and objectives about 1% off     #
 #    Clarabel's. With its default presolve it fails on maximin, and with       #
 #    presolve off it fails on abs. eq. and KS barg., so the script switches    #
-#    presolve off for maximin only.                                            #
+#    presolve off for maximin only. Even so, Gurobi is not reliable on this    #
+#    case: with H = {2, ..., 7} it fails on abs. eq. and KS barg., which it    #
+#    solves with H = {2, ..., 50}.                                             #
 # 7) Bus couplers. Ten lines have a series impedance below 1e-4 pu, i.e.,      #
 #    bus couplers, against up to 0.73 pu elsewhere. That spread of more than   #
 #    four orders of magnitude makes the model badly scaled, so their buses     #
