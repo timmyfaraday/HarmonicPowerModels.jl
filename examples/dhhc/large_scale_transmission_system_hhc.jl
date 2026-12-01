@@ -42,8 +42,9 @@
 # c) Bus couplers. The 10 lines below 1e-4 pu are removed and their buses      #
 #    merged, see difference 7 below (HPM_RTE_COUPLER_ZMAX=0 skips this).       #
 # d) Generators. The 7 generators out of service are switched on, every        #
-#    minimum active power is set to 0 (295 were non-zero), and the 8 load      #
-#    buses with a generator become generator buses.                            #
+#    minimum active power is set to 0 (295 were non-zero), and the 4 load      #
+#    buses whose generator was out of service become generator buses           #
+#    (PowerModels' parser already does this for the other 4).                  #
 # e) Operating point. The bus voltages and the generator set-points are        #
 #    replaced by the solution of a current-voltage optimal power flow.         #
 # f) Generator harmonic model. The source has no short-circuit data, so each   #
@@ -55,6 +56,8 @@
 #    rule, see difference 1 below. These branches have no line charging.       #
 # h) Harmonic data. replicate derives the harmonic networks. Instance (i)      #
 #    does not build the thd, rms voltage and rms current limits.               #
+# Every load (1000) is a harmonic unit. As in the paper, the units have no     #
+# current rating in the hosting capacity model.                                #
 #                                                                              #
 ################################################################################
 # Differences from the published results                                       #
