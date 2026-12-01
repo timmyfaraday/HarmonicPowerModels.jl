@@ -556,13 +556,8 @@
         data["principle"] = "Kalai-Smorodinsky bargaining"
 
         hdata = HPM.replicate(data, H=[1, 3, 5, 7, 9])
-        for bus in values(hdata["nw"]["1"]["bus"])
-            bus["thdmax"]  = 1e3
-            bus["vmaxrms"] = 1e3
-        end
-        for branch in values(hdata["nw"]["1"]["branch"])
-            branch["c_rating"] = 1e3
-        end
+        hdata["hhc_limits"] = Dict("voltage_rms" => false, "voltage_thd" => false,
+                                   "current_rms" => false)
         HPM.update_hdata_with_fundamental_hpf_results!(hdata, dHHC_SOC, solver_nlp)
 
         hdata_exact = deepcopy(hdata)
@@ -580,5 +575,46 @@
         hdata_imp["ks_cmdmax"] = "impedance"
         results_hhc = HPM.solve_hhc(hdata_imp, dHHC_SOC, solver_soc, solver_nlp)
         @test results_hhc["termination_status"] in (OPTIMAL, ALMOST_OPTIMAL)
+    end
+
+    @testset "SOC - switched-off limits are not built" begin
+        # instance (i) of the dHHC paper: only the individual harmonic voltage
+        # limits. Switching the cross-harmonic limits off must leave them out
+        # of the model and give the same optimum as relaxing them.
+        path = joinpath(HPM.BASE_DIR,"test/data/matpower/industrial_network_hhc.m")
+        data = HPM.parse_file(path)
+        data["principle"] = "maximum efficiency"
+        data["angle_reference"] = "global"
+
+        hdata = HPM.replicate(data, H=[1, 3, 5, 7])
+        HPM.update_hdata_with_fundamental_hpf_results!(hdata, dHHC_SOC, solver_nlp)
+
+        hdata_off = deepcopy(hdata)
+        hdata_off["hhc_limits"] = Dict("voltage_rms" => false, "voltage_thd" => false,
+                                       "current_rms" => false)
+        hdata_rel = deepcopy(hdata)
+        for bus in values(hdata_rel["nw"]["1"]["bus"])
+            bus["thdmax"]  = 1e3
+            bus["vmaxrms"] = 1e3
+        end
+        for branch in values(hdata_rel["nw"]["1"]["branch"])
+            branch["c_rating"] = 1e3
+        end
+
+        ncones(pm) = JuMP.num_constraints(pm.model, Vector{JuMP.AffExpr}, JuMP.MOI.SecondOrderCone) +
+                     JuMP.num_constraints(pm.model, Vector{JuMP.VariableRef}, JuMP.MOI.SecondOrderCone)
+        build(hd) = PMs.instantiate_model(hd, dHHC_SOC, HPM.build_hhc;
+                        ref_extensions=[HPM.ref_add_filter!, HPM.ref_add_xfmr!])
+        pm_off, pm_rel = build(hdata_off), build(hdata_rel)
+
+        # one rms and one thd cone per bus and one rms cone per branch end are gone
+        nbus    = length(PMs.ref(pm_rel, 1, :bus))
+        nbranch = length(PMs.ref(pm_rel, 1, :branch))
+        @test ncones(pm_rel) - ncones(pm_off) == 2 * nbus + 2 * nbranch
+
+        res_off = PMs.optimize_model!(pm_off, optimizer=solver_soc)
+        res_rel = PMs.optimize_model!(pm_rel, optimizer=solver_soc)
+        @test res_off["termination_status"] in (OPTIMAL, ALMOST_OPTIMAL)
+        @test isapprox(res_off["objective"], res_rel["objective"], rtol=1e-5)
     end
 end

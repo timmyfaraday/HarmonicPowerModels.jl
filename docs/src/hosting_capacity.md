@@ -8,3 +8,19 @@ technical limits not to be exceeded:
 - individual harmonic voltage distortion limits
 - total harmonic voltage distortion limits
 - rms voltage limits
+- rms current limits of the branches and transformers
+
+## Selecting the Limits
+
+The individual harmonic voltage distortion limits are always enforced. The
+cross-harmonic limits can be switched off in the harmonic data, e.g., to keep
+only the individual harmonic voltage distortion limits:
+
+```julia
+hdata["hhc_limits"] = Dict("voltage_rms" => false,
+                           "voltage_thd" => false,
+                           "current_rms" => false)
+```
+
+A limit that is switched off is not built at all, which keeps the model small
+and well scaled. Every limit is on by default.

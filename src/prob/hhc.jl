@@ -11,6 +11,27 @@
 # v0.2.1 - reviewed TVA                                                        #
 ################################################################################
 
+"""
+    hhc_limit_active(pm, limit::String)
+
+Return whether the cross-harmonic `limit` is built in the harmonic hosting
+capacity model. `limit` is one of
+
+- `"voltage_rms"`: the root-mean-square bus voltage limit,
+- `"voltage_thd"`: the total harmonic voltage distortion limit,
+- `"current_rms"`: the root-mean-square current limit of the edges (branches
+  and transformers) and, in the non-linear model, of the generators.
+
+The limits are set in `hdata["hhc_limits"]`, e.g.,
+`hdata["hhc_limits"] = Dict("voltage_rms" => false, "voltage_thd" => false,
+"current_rms" => false)` keeps only the individual harmonic voltage limits,
+i.e., instance (i) of the dHHC paper. A limit that is switched off is not
+built at all, rather than relaxed with a large value, which keeps the model
+small and well scaled. Every limit is on by default.
+"""
+hhc_limit_active(pm::_PMs.AbstractPowerModel, limit::String) =
+    get(get(pm.data, "hhc_limits", Dict{String,Any}()), limit, true)
+
 ""
 function solve_hhc(hdata, model_type::Type, optimizer; kwargs...)
     # without the fundamental power flow no angle offsets are computed, so the
@@ -77,16 +98,16 @@ function build_hhc(pm::dHHC_NLP)
     ## overall or fundamental constraints
     ### node 
     for i in ids(pm, :bus)
-        constraint_voltage_rms_limit(pm, i)
-        constraint_voltage_thd_limit(pm, i)
+        hhc_limit_active(pm, "voltage_rms") && constraint_voltage_rms_limit(pm, i)
+        hhc_limit_active(pm, "voltage_thd") && constraint_voltage_thd_limit(pm, i)
     end
     ### branch
     for b in ids(pm, :branch)
-        constraint_current_rms_limit(pm, b)
+        hhc_limit_active(pm, "current_rms") && constraint_current_rms_limit(pm, b)
     end
     ### generator
     for g in ids(pm, :gen)
-        constraint_gen_current_rms_limit(pm, g)
+        hhc_limit_active(pm, "current_rms") && constraint_gen_current_rms_limit(pm, g)
 
         _PMs.constraint_gen_active_bounds(pm, g, nw=fundamental(pm))
         _PMs.constraint_gen_reactive_bounds(pm, g, nw=fundamental(pm))
@@ -94,7 +115,7 @@ function build_hhc(pm::dHHC_NLP)
     end
     ### xfmr
     for x in ids(pm, :xfmr)
-        constraint_xfmr_current_rms_limit(pm, x)
+        hhc_limit_active(pm, "current_rms") && constraint_xfmr_current_rms_limit(pm, x)
     end
 
     ## harmonic constraints
@@ -188,12 +209,12 @@ function build_hhc(pm::dHHC_SOC)
     ## overall constraints (cross-harmonic RMS / THD voltage and RMS current)
     ### node
     for i in ids(pm, :bus)
-        constraint_voltage_rms_limit(pm, i)
-        constraint_voltage_thd_limit(pm, i)
+        hhc_limit_active(pm, "voltage_rms") && constraint_voltage_rms_limit(pm, i)
+        hhc_limit_active(pm, "voltage_thd") && constraint_voltage_thd_limit(pm, i)
     end
     ### branch
     for b in ids(pm, :branch)
-        constraint_current_rms_limit(pm, b)
+        hhc_limit_active(pm, "current_rms") && constraint_current_rms_limit(pm, b)
     end
     ### xfmr
     for x in ids(pm, :xfmr)

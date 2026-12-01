@@ -258,15 +258,12 @@ for rule in rules
         hdata = HPM.replicate(rdata, H=H)
         hdata["ks_cmdmax"] = "impedance"
 
-        # instance (i): relax the thd and rms limits so only the ihd limits bind
+        # instance (i): only the individual harmonic voltage limits (49). The
+        # thd, rms voltage and rms current limits are not built at all.
         if instance == "i"
-            for bus in values(hdata["nw"]["1"]["bus"])
-                bus["thdmax"]   = 1e3
-                bus["vmaxrms"]  = 1e3
-            end
-            for branch in values(hdata["nw"]["1"]["branch"])
-                branch["c_rating"] = 1e3
-            end
+            hdata["hhc_limits"] = Dict("voltage_rms" => false,
+                                       "voltage_thd" => false,
+                                       "current_rms" => false)
         end
 
         time = @elapsed result = HPM.solve_hhc(hdata, dHHC_SOC, solver_soc, solver_nlp)
