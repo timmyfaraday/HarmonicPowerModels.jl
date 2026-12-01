@@ -29,6 +29,34 @@
 # Data: pglib_opf_case1888_rte (PGLib-OPF v23.07), C. Josz, S. Fliscounakis,   #
 # J. Maeght and P. Panciatici, licensed under CC BY 4.0, see data/.            #
 ################################################################################
+# Changes to the input data                                                    #
+#                                                                              #
+# The script changes the source file as follows, in this order. Everything     #
+# else, e.g., the loads, the line impedances and charging, the 45 bus shunts   #
+# and the ratings, is used as given.                                           #
+# a) Buses. Every bus gets the IEC 61000-3-6:2008 harmonic voltage limits, a   #
+#    reference angle of 0 and a voltage band of [0.9, 1.1] pu, replacing the   #
+#    per-bus bands of the source, which range from 0.66 to 1.5 pu.             #
+# b) Branches. The 405 off-nominal transformer taps (0.74 to 1.14) are set to  #
+#    1, and the phase shifts of the 4 lines that have one are set to 0.        #
+# c) Bus couplers. The 10 lines below 1e-4 pu are removed and their buses      #
+#    merged, see difference 7 below (HPM_RTE_COUPLER_ZMAX=0 skips this).       #
+# d) Generators. The 7 generators out of service are switched on, every        #
+#    minimum active power is set to 0 (295 were non-zero), and the 8 load      #
+#    buses with a generator become generator buses.                            #
+# e) Operating point. The bus voltages and the generator set-points are        #
+#    replaced by the solution of a current-voltage optimal power flow.         #
+# f) Generator harmonic model. The source has no short-circuit data, so each   #
+#    generator gets rsc = 0 and xsc = 1 / Snom, see difference 3 below.        #
+# g) Transformers. The 551 branches between two voltage levels become          #
+#    transformers, with the branch reactance as short-circuit reactance, the   #
+#    branch resistance split equally over both windings, no magnetising        #
+#    branch, solidly earthed star points and the vector group of the chosen    #
+#    rule, see difference 1 below. These branches have no line charging.       #
+# h) Harmonic data. replicate derives the harmonic networks. Instance (i)      #
+#    does not build the thd, rms voltage and rms current limits.               #
+#                                                                              #
+################################################################################
 # Differences from the published results                                       #
 #                                                                              #
 # Instance (i), H = {2, ..., 50}, objective / Ξ [pu] / time [s], Clarabel:     #
@@ -148,7 +176,7 @@ end
 path = joinpath(@__DIR__, "data", "case1888_rte.m")
 data = PMs.parse_file(path)
 
-## bus: IEC 61000-3-6:2008 limits and a [0.9, 1.1] pu voltage band
+## bus: IEC 61000-3-6:2008 limits and a [0.9, 1.1] pu voltage band, change a)
 for bus in values(data["bus"])
     bus["standard"]     = "IEC61000-3-6:2008"
     bus["ref_angle"]    = 0.0
@@ -156,21 +184,21 @@ for bus in values(data["bus"])
     bus["vmin"]         = 0.9
 end
 
-## branch: no tap ratio or phase shift
+## branch: no tap ratio or phase shift, change b)
 for branch in values(data["branch"])
     branch["tap"]       = 1.0
     branch["shift"]     = 0.0
 end
 
-## bus couplers: merge the buses joined by a near-zero impedance line, see the
-## differences from the published results above
+## bus couplers, change c): merge the buses joined by a near-zero impedance
+## line, see the differences from the published results above
 zmax_coupler = parse(Float64, get(ENV, "HPM_RTE_COUPLER_ZMAX", "1e-4"))
 if zmax_coupler > 0.0
     merged = HPM.merge_bus_couplers!(data; zmax=zmax_coupler)
     println("bus couplers below $zmax_coupler pu: $(length(merged)) buses merged")
 end
 
-## gen: switch on all generators, allow them to go down to zero output
+## gen: switch on all generators, allow them to go down to zero output, change d)
 for gen in values(data["gen"])
     gen["gen_status"]   = 1
     gen["pmin"]         = 0.0
@@ -178,8 +206,9 @@ for gen in values(data["gen"])
     gen_bus["bus_type"] == 1 && (gen_bus["bus_type"] = 2)   # keep the slack bus
 end
 
-# fundamental operating point: a current-voltage optimal power flow gives a
-# feasible operating point, which is then fixed as the generator set-points
+# fundamental operating point, change e): a current-voltage optimal power flow
+# gives a feasible operating point, which is then fixed as the generator
+# set-points
 result_opf = PMs.solve_opf_iv(data, PMs.IVRPowerModel, solver_nlp)
 result_opf["termination_status"] in (PMs.LOCALLY_SOLVED, PMs.ALMOST_LOCALLY_SOLVED) ||
     error("The fundamental optimal power flow did not solve: $(result_opf["termination_status"]).")
@@ -196,15 +225,16 @@ for (ng, gen) in data["gen"]
     gen["qg"]   = sol_opf["gen"][ng]["qg"]
     gen["vg"]   = data["bus"]["$(gen["gen_bus"])"]["vm"]
 
-    # subtransient reactance: 1 pu on the machine base (empirical value,
-    # Heuck, Dettmann and Schulz / Oswald and Oeding), i.e., Sbase / Snom on
+    # subtransient reactance, change f): 1 pu on the machine base (empirical
+    # value, Heuck, Dettmann and Schulz / Oswald and Oeding), i.e., Sbase / Snom on
     # the system base. At harmonic h it is scaled to h * xsc by replicate.
     snom = hypot(gen["pmax"], gen["qmax"])
     gen["rsc"]  = 0.0
     gen["xsc"]  = snom > 0.0 ? 1.0 / snom : 0.0
 end
 
-# transformers: every branch between two voltage levels becomes a transformer.
+# transformers, change g): every branch between two voltage levels becomes a
+# transformer.
 # The source file does not give the vector group. A YNyn0 is assumed when the
 # rule's voltage is at least 30 kV and a YNd11 otherwise, with
 #   "paper":     the primary voltage, as in the paper, i.e., all 551 YNyn0,
