@@ -15,9 +15,10 @@
 #   (i)  individual harmonic voltage (ihd) limits only (default), and          #
 #   (ii) ihd, thd and rms limits (set HPM_RTE_INSTANCE=ii, takes hours).       #
 #                                                                              #
-# The paper solves the second-order cone model with Gurobi v11.0.3. Gurobi     #
-# needs a licence. Set HPM_SOC_SOLVER=clarabel to use Clarabel instead, which  #
-# is open source but much slower on this case.                                 #
+# The paper solves the second-order cone model with Gurobi v11.0.3. This       #
+# script uses the open-source Clarabel by default, which solves every case     #
+# below to residuals of about 1e-12. Set HPM_SOC_SOLVER=gurobi to use Gurobi,  #
+# which needs a licence, see difference 6 below.                               #
 #                                                                              #
 # Set HPM_RTE_HMAX to a small number, e.g., 7, for a quick check of the set-up.#
 #                                                                              #
@@ -62,17 +63,19 @@
 ################################################################################
 # Differences from the published results                                       #
 #                                                                              #
-# Instance (i), H = {2, ..., 50}, objective / Ξ [pu] / time [s], Clarabel:     #
-#   fairness crit.   published (Gurobi)       rule "paper"                     #
-#   abs. eq.         13.07 / 13.07 / 307.5    pending                          #
-#   max. eff.        630.02 / 630.02 / 142.7  pending                          #
-#   maximin          0.04 / 305.91 / 101.07   pending                          #
-#   KS barg.         0.31 / 24.61 / 131.9     pending                          #
-#   fairness crit.   rule "secondary"                                          #
-#   abs. eq.         11.96 / 11.96 / 3132.6                                    #
-#   max. eff.        462.53 / 462.53 / 2416.5                                  #
-#   maximin          0.03 / 276.64 / 2813.5, Clarabel reported ALMOST_OPTIMAL  #
-#   KS barg.         pending                                                   #
+# Instance (i), H = {2, ..., 50}, objective / Ξ [pu] / time [s]:               #
+#   fairness crit.   published (Gurobi)       Clarabel, rule "paper"           #
+#   abs. eq.         13.07 / 13.07 / 307.5    12.04 / 12.04 / 171.9            #
+#   max. eff.        630.02 / 630.02 / 142.7  436.02 / 436.02 / 83.8           #
+#   maximin          0.04 / 305.91 / 101.07   0.04 / 269.84 / 125.5            #
+#   KS barg.         0.31 / 24.61 / 131.9     2.09 / 41.26 / 370.0             #
+#   fairness crit.   Clarabel, rule "secondary"                                #
+#   abs. eq.         12.17 / 12.17 / 114.9                                     #
+#   max. eff.        487.17 / 487.17 / 99.3                                    #
+#   maximin          0.04 / 291.34 / 116.2                                     #
+#   KS barg.         2.14 / 43.73 / 347.9                                      #
+# Times include building the model, and for KS barg. about 250 s for the       #
+# maximum current of each unit. Computed on 1 December 2026, Apple M5.         #
 #                                                                              #
 # 1) Vector groups. The paper assigns YNyn0 when the primary voltage is at     #
 #    least 30 kV and YNd11 otherwise, which on this case gives YNyn0 for all   #
@@ -103,9 +106,14 @@
 # 5) Harmonic angle reference. Since the paper, harmonic angles are by default #
 #    relative to each unit's own fundamental voltage (local reference), rather #
 #    than to the reference bus (global reference, used in the paper).          #
-# 6) Solver. The values above were computed with Clarabel, which explains the  #
-#    longer computation times. With Gurobi this case needs Presolve = 0, and   #
-#    Gurobi then returned points with equality residuals up to 5e-4.           #
+# 6) Solver. The values above were computed with Clarabel. It needs a          #
+#    reduced-accuracy gap tolerance of 1e-3, otherwise it reports a numerical  #
+#    error on abs. eq. and maximin, although these converge to a relative gap  #
+#    below 3e-6. Gurobi (BarConvTol 1e-4) is 1.5 to 3 times faster, but        #
+#    leaves equality residuals of 1e-4 to 3e-3 and objectives about 1% off     #
+#    Clarabel's. With its default presolve it fails on maximin, and with       #
+#    presolve off it fails on abs. eq. and KS barg., so the script switches    #
+#    presolve off for maximin only.                                            #
 # 7) Bus couplers. Ten lines have a series impedance below 1e-4 pu, i.e.,      #
 #    bus couplers, against up to 0.73 pu elsewhere. That spread of more than   #
 #    four orders of magnitude makes the model badly scaled, so their buses     #
@@ -142,7 +150,7 @@ PMs.silence()
 
 # settings
 instance    = get(ENV, "HPM_RTE_INSTANCE", "i")             # "i" or "ii"
-soc_solver  = lowercase(get(ENV, "HPM_SOC_SOLVER", "gurobi"))   # "gurobi" or "clarabel"
+soc_solver  = lowercase(get(ENV, "HPM_SOC_SOLVER", "clarabel")) # "clarabel" or "gurobi"
 hmax        = parse(Int, get(ENV, "HPM_RTE_HMAX", "50"))    # highest harmonic
 # HPM_RTE_VECTOR_GROUP selects the vector group rule(s), run one after the other:
 # "paper" reproduces the set-up of the paper, "secondary" extends it, see the
@@ -162,15 +170,19 @@ principles  = [all_principles[strip(p)] for p in
 
 # solvers
 solver_nlp = JuMP.optimizer_with_attributes(Ipopt.Optimizer, "print_level" => 0)
+## the second-order cone solver per fairness principle, see difference 6
 if soc_solver == "gurobi"
     using Gurobi
-    solver_soc = JuMP.optimizer_with_attributes(Gurobi.Optimizer,
-                                                "BarConvTol" => 1e-4,
-                                                "Presolve" => 0,    # presolve stalls the barrier on this case
-                                                "OutputFlag" => 0)
+    solver_soc(principle) = JuMP.optimizer_with_attributes(Gurobi.Optimizer,
+                                "BarConvTol" => 1e-4,
+                                "Presolve" => principle == "maximin" ? 0 : -1,
+                                "OutputFlag" => 0)
 elseif soc_solver == "clarabel"
     using Clarabel
-    solver_soc = JuMP.optimizer_with_attributes(Clarabel.Optimizer, "verbose" => false)
+    solver_soc(principle) = JuMP.optimizer_with_attributes(Clarabel.Optimizer,
+                                "verbose" => false,
+                                "reduced_tol_gap_rel" => 1e-3,
+                                "reduced_tol_gap_abs" => 1e-3)
 else
     error("HPM_SOC_SOLVER must be gurobi or clarabel, got $soc_solver.")
 end
@@ -314,7 +326,7 @@ for rule in rules
                                        "current_rms" => false)
         end
 
-        time = @elapsed result = HPM.solve_hhc(hdata, dHHC_SOC, solver_soc, solver_nlp)
+        time = @elapsed result = HPM.solve_hhc(hdata, dHHC_SOC, solver_soc(principle), solver_nlp)
 
         status = result["termination_status"]
         ok     = status in (PMs.OPTIMAL, PMs.ALMOST_OPTIMAL, PMs.LOCALLY_SOLVED)
