@@ -75,6 +75,13 @@
 # 6) Solver. The values above were computed with Clarabel, which explains the  #
 #    longer computation times. With Gurobi this case needs Presolve = 0, and   #
 #    Gurobi then returned points with equality residuals up to 5e-4.           #
+# 7) Bus couplers. Ten lines have a series impedance below 1e-4 pu, i.e.,      #
+#    bus couplers, against up to 0.73 pu elsewhere. That spread of more than   #
+#    four orders of magnitude makes the model badly scaled, so their buses     #
+#    are merged (HPM.merge_bus_couplers!) before the fundamental power flow.   #
+#    The voltage error is at most 1e-4 pu times the coupler current, which is  #
+#    negligible against the ihd limits. Set HPM_RTE_COUPLER_ZMAX=0 to keep     #
+#    them. The paper did not merge them.                                       #
 #                                                                              #
 ################################################################################
 # Changelog:                                                                   #
@@ -153,6 +160,14 @@ end
 for branch in values(data["branch"])
     branch["tap"]       = 1.0
     branch["shift"]     = 0.0
+end
+
+## bus couplers: merge the buses joined by a near-zero impedance line, see the
+## differences from the published results above
+zmax_coupler = parse(Float64, get(ENV, "HPM_RTE_COUPLER_ZMAX", "1e-4"))
+if zmax_coupler > 0.0
+    merged = HPM.merge_bus_couplers!(data; zmax=zmax_coupler)
+    println("bus couplers below $zmax_coupler pu: $(length(merged)) buses merged")
 end
 
 ## gen: switch on all generators, allow them to go down to zero output

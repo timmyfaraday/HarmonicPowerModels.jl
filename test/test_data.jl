@@ -15,6 +15,7 @@
 #      the stamps in B exist to preserve.                                       #
 #   E. `replicate` derives a load's harmonic current rating from its rated      #
 #      fundamental current, and an explicit rating in the data wins.            #
+#   F. `merge_bus_couplers!` merges the buses of a near-zero impedance branch.  #
 ################################################################################
 
 @testset "Data layer — harmonic scaling and shunt modelling" begin
@@ -192,6 +193,48 @@
         for nw in ("1", "5", "7")
             @test hd_o["nw"][nw]["load"]["1"]["c_rating"] == 0.123
         end
+    end
+
+    @testset "F. merge_bus_couplers! merges the buses of a bus coupler" begin
+        data = HPM.parse_file(joinpath(HPM.BASE_DIR, "test", "data", "matpower",
+                                       "30bus_network_hhc.m"))
+        nbus, nbranch = length(data["bus"]), length(data["branch"])
+
+        # turn the first branch between two load buses of the same voltage
+        # into a bus coupler, and give its buses different voltage bands
+        b, coupler = first(sort([(parse(Int, b), br) for (b, br) in data["branch"]
+                        if data["bus"]["$(br["f_bus"])"]["base_kv"] ==
+                           data["bus"]["$(br["t_bus"])"]["base_kv"] &&
+                           data["bus"]["$(br["f_bus"])"]["bus_type"] == 1 &&
+                           data["bus"]["$(br["t_bus"])"]["bus_type"] == 1], by=first))
+        coupler["br_r"], coupler["br_x"] = 0.0, 1e-6
+        i, j = minmax(coupler["f_bus"], coupler["t_bus"])
+        data["bus"]["$i"]["vmax"], data["bus"]["$j"]["vmax"] = 1.10, 1.05
+        data["bus"]["$i"]["vmin"], data["bus"]["$j"]["vmin"] = 0.90, 0.95
+
+        # the tolerance excludes every other branch of this case
+        @test count(br -> hypot(br["br_r"], br["br_x"]) < 1e-4, values(data["branch"])) == 1
+        merged = HPM.merge_bus_couplers!(data; zmax=1e-4)
+
+        @test merged == Dict(j => i)
+        @test length(data["bus"]) == nbus - 1
+        @test length(data["branch"]) == nbranch - 1
+        @test !haskey(data["branch"], "$b")
+        @test data["bus"]["$i"]["vmax"] == 1.05
+        @test data["bus"]["$i"]["vmin"] == 0.95
+
+        # every component now sits on a bus that exists
+        for (name, key) in (("gen", "gen_bus"), ("load", "load_bus"), ("shunt", "shunt_bus"),
+                            ("branch", "f_bus"), ("branch", "t_bus"))
+            for comp in values(get(data, name, Dict()))
+                @test haskey(data["bus"], "$(comp[key])")
+            end
+        end
+
+        # without a coupler nothing changes, and the merged data replicates
+        @test isempty(HPM.merge_bus_couplers!(data; zmax=1e-4))
+        hdata = HPM.replicate(data, H=[1, 3, 5])
+        @test length(hdata["nw"]["3"]["bus"]) == nbus - 1
     end
 
 end

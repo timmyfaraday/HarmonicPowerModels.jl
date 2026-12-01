@@ -84,6 +84,93 @@ function parse_file(path::String; kwargs...)
     return data
 end
 
+"""
+    merge_bus_couplers!(data::Dict{String,Any}; zmax::Real=1e-4)
+
+Merge the buses joined by a near-zero impedance branch, i.e., a bus coupler,
+into one bus, and remove those branches. A branch is a bus coupler when it is
+in service, joins two buses of the same nominal voltage, and its series
+impedance magnitude `hypot(br_r, br_x)` is below `zmax` (per unit).
+
+Such branches carry no meaningful voltage drop, but their impedance is orders
+of magnitude below that of the other branches, which makes the harmonic
+hosting capacity model badly scaled. Merging them removes that disparity at a
+voltage error of at most `zmax` times the current through the coupler.
+
+The merged bus keeps the identifier of the lowest bus in its group and takes:
+- the tightest voltage band, i.e., the highest `vmin` and the lowest `vmax`,
+- the strongest bus type, i.e., reference, then generator, then load bus,
+- the clean-bus marking if any bus in the group is clean.
+
+Every component on a removed bus, e.g., a generator, load, shunt, branch or
+transformer, is moved onto the merged bus. Branches that only joined buses of
+the same group are removed. Call it on single-network data, before
+[`replicate`](@ref).
+
+Returns a dictionary that maps each removed bus to the bus it was merged into.
+"""
+function merge_bus_couplers!(data::Dict{String,Any}; zmax::Real=1e-4)
+    _IMs.ismultinetwork(data) &&
+        error("merge_bus_couplers! expects single-network data, call it before replicate.")
+
+    # union-find over the bus ids
+    parent = Dict{Int,Int}(bus["index"] => bus["index"] for bus in values(data["bus"]))
+    root(i) = (while parent[i] ≠ i; parent[i] = parent[parent[i]]; i = parent[i]; end; i)
+    function join!(i, j)
+        ri, rj = root(i), root(j)
+        ri == rj && return
+        ri < rj ? (parent[rj] = ri) : (parent[ri] = rj)
+    end
+
+    # find the bus couplers
+    for branch in values(data["branch"])
+        get(branch, "br_status", 1) == 1 || continue
+        f_bus = data["bus"]["$(branch["f_bus"])"]
+        t_bus = data["bus"]["$(branch["t_bus"])"]
+        f_bus["base_kv"] == t_bus["base_kv"] || continue
+        (f_bus["bus_type"] == 4 || t_bus["bus_type"] == 4) && continue
+        hypot(branch["br_r"], branch["br_x"]) < zmax || continue
+        join!(branch["f_bus"], branch["t_bus"])
+    end
+    merged = Dict{Int,Int}(i => root(i) for i in keys(parent) if root(i) ≠ i)
+    isempty(merged) && return merged
+    new_id(i) = get(merged, i, i)
+
+    # merge the bus data into the bus that is kept
+    type_rank = Dict(1 => 1, 2 => 2, 3 => 3)
+    for (i, k) in merged
+        bus  = data["bus"]["$i"]
+        keep = data["bus"]["$k"]
+        keep["vmin"] = max(keep["vmin"], bus["vmin"])
+        keep["vmax"] = min(keep["vmax"], bus["vmax"])
+        if get(type_rank, bus["bus_type"], 0) > get(type_rank, keep["bus_type"], 0)
+            keep["bus_type"] = bus["bus_type"]
+        end
+        keep["is_clean"] = get(keep, "is_clean", false) || get(bus, "is_clean", false)
+        delete!(data["bus"], "$i")
+    end
+
+    # move the components onto the merged buses
+    bus_keys = ("gen_bus", "load_bus", "shunt_bus", "storage_bus", "bus", "f_bus", "t_bus")
+    for (name, comps) in data
+        name == "bus" && continue
+        comps isa Dict || continue
+        for comp in values(comps)
+            comp isa Dict || continue
+            for key in bus_keys
+                haskey(comp, key) && comp[key] isa Integer && (comp[key] = new_id(comp[key]))
+            end
+        end
+    end
+
+    # remove the branches that now start and end at the same bus
+    for edges in ("branch", "xfmr"), (b, edge) in collect(get(data, edges, Dict()))
+        edge["f_bus"] == edge["t_bus"] && delete!(data[edges], b)
+    end
+
+    return merged
+end
+
 ""
 function ihd_current_limit_ieee_519(voltage, i_ratio, harmonic)
     if voltage < 69.0
@@ -781,7 +868,7 @@ function _HPM.replicate(data::Dict{String, Any};
 
         # re-evaluate load power
         for load in values(ntw["load"])
-            bus = ntw["bus"]["$(load["source_id"][2])"]
+            bus = ntw["bus"]["$(get(load, "load_bus", load["source_id"][2]))"]
 
             mult = haskey(bus, "nh_$nh") ? bus["nh_$nh"] : 1.0 ;
 

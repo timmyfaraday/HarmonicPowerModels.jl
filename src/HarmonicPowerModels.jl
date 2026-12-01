@@ -96,7 +96,7 @@ module HarmonicPowerModels
     export dHHC_NLP, dHHC_SOC
     export sHHC_QCQP, sHHC_SOC
 
-    export replicate
+    export replicate, merge_bus_couplers!
     export solve_hpf, solve_hopf, solve_hhc, solve_shhc
     export update_hdata_with_pce_data!, update_hdata_with_angle_offsets!
 
