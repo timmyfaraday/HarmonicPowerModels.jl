@@ -18,6 +18,34 @@
 # non-convex quadratic form using the appropriate MATHOPTINTERFACE constraint  #
 # bridge.                                                                      #
 ################################################################################
+# Differences from the published results                                       #
+#                                                                              #
+# The delta windings of this network have a nonzero resistance, so the         #
+# correction of the zero sequence model of lossless delta windings (v0.3.0)    #
+# does not change its results.                                                 #
+#                                                                              #
+# Harmonic angle reference. After the paper, the package default changed to    #
+# the local reference, i.e., harmonic angles relative to each unit's own       #
+# fundamental voltage (commit 033997c). The joint non-linear solve of this     #
+# script cannot apply it, so the two models then solved different problems     #
+# and their objectives differed. This script pins the global reference used in #
+# the paper. With the data read as below, this gives the objective values of   #
+# Table IV for absolute equality, maximum efficiency and maximin for both      #
+# models, within 2e-10.                                                        #
+#                                                                              #
+# Data. The script reads the data with HarmonicPowerModels' parse_file, which  #
+# maps bus_type 4 to a clean bus. PowerModels' own parse_file, used before,    #
+# took the infinite grid bus as inactive, which changed every result.          #
+#                                                                              #
+# Unit ratings. The harmonic units of the deterministic models have no         #
+# current rating, only the bus voltages and edge currents bound them (v0.3.0). #
+# A rating |S| / vmin had been added after the paper and capped, e.g., unit 4  #
+# at h = 3 at 7.115e-4 pu, where Table III gives 1.5689e-3 pu.                 #
+#                                                                              #
+# Kalai-Smorodinsky bargaining gives 1.458331 for both models, against         #
+# 1.344029 in Table IV, and unit 4 at h = 3 now injects 1.5689e-3 pu as in     #
+# Table III. The remaining gap of about 8.5 % has not been identified yet.     #
+################################################################################
 # Authors: Tom Van Acker, Hakan Ergun                                          #
 ################################################################################
 # Changelog:                                                                   #
@@ -39,7 +67,12 @@ solver_nlp = Ipopt.Optimizer
 
 # read-in data 
 path = joinpath(HPM.BASE_DIR,"test/data/matpower/industrial_network_hhc.m")
-data = PMs.parse_file(path)
+data = HPM.parse_file(path)    # maps bus_type 4 to a clean bus, see parse_file
+
+# harmonic angle reference: the joint non-linear solve below (solve_hhc without
+# an hpf_optimizer) cannot apply the default local reference, so both models use
+# the deprecated global reference, as in the paper, to keep them equivalent
+data["angle_reference"] = "global"
 
 # define the set of considered harmonics
 H = [1, 3, 5, 7]
@@ -106,7 +139,7 @@ data    = vcat( hcat("u₁", [Im(3,1), Ia(3,1), Im(5,1), Ia(5,1), Im(7,1), Ia(7,
                 hcat("u₃", [Im(3,3), Ia(3,3), Im(5,3), Ia(5,3), Im(7,3), Ia(7,3)]'),
                 hcat("u₄", [Im(3,4), Ia(3,4), Im(5,4), Ia(5,4), Im(7,4), Ia(7,4)]'));
 
-pretty_table(data, header=header)
+pretty_table(data, column_labels=collect(header))
 
 # FIGURE: The bus and excitation voltage phasors throughout the industrial
 # power system for (a) zero, (b) negative, and (c) positive sequence,
@@ -144,4 +177,4 @@ data    = vcat( ["abs. eq." "nl" results_hhc_nlp_ae["objective"] results_hhc_nlp
                 ["KS barg." "nl" results_hhc_nlp_ks["objective"] results_hhc_nlp_ks["solve_time"]],
                 ["KS barg." "soc" results_hhc_soc_ks["objective"] results_hhc_soc_ks["solve_time"]]);
 
-pretty_table(data, header=header)
+pretty_table(data, column_labels=collect(header))

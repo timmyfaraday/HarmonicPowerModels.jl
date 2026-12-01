@@ -15,7 +15,7 @@
     @testset "NLP - Industrial Network" begin
         # read-in data 
         path = joinpath(HPM.BASE_DIR,"test/data/matpower/industrial_network_hhc.m")
-        data = PMs.parse_file(path)
+        data = HPM.parse_file(path)
 
         # set the formulation
         form = dHHC_NLP
@@ -227,7 +227,7 @@
     @testset "SOC - Industrial Network" begin
         # read-in data 
         path = joinpath(HPM.BASE_DIR,"test/data/matpower/industrial_network_hhc.m")
-        data = PMs.parse_file(path)
+        data = HPM.parse_file(path)
 
         # set the formulation
         form = dHHC_SOC
@@ -445,7 +445,7 @@
     @testset "Equivalence NLP vs SOC - Industrial Network" begin
         # read-in data 
         path = joinpath(HPM.BASE_DIR,"test/data/matpower/industrial_network_hhc.m")
-        data = PMs.parse_file(path)
+        data = HPM.parse_file(path)
 
         # set the formulation
         form_nlp = dHHC_NLP
@@ -461,6 +461,9 @@
                 bus["angle_range"] = 0.0
             end
         end
+        # the joint NLP solves the fundamental in the model and cannot apply the
+        # local angle reference, so compare both in the (deprecated) network frame
+        hdata["angle_reference"] = "global"
 
         # solve HHC problem
         results_hhc_nlp = HPM.solve_hhc(hdata, form_nlp, solver_nlp)
@@ -471,5 +474,147 @@
             @test results_hhc_soc["termination_status"] == OPTIMAL
             @test isapprox(results_hhc_nlp["objective"], results_hhc_soc["objective"], atol=1e-4)
         end
+    end
+    @testset "SOC - Kalai-Smorodinsky bargaining with transformers" begin
+        # regression: the per-unit pre-solve of the Kalai-Smorodinsky bargaining
+        # principle must build the transformer reference (xfmr_arcs)
+        path = joinpath(HPM.BASE_DIR,"test/data/matpower/industrial_network_hhc.m")
+        data = HPM.parse_file(path)
+        data["principle"] = "Kalai-Smorodinsky bargaining"
+
+        H = [1, 3, 5, 7]
+        hdata = HPM.replicate(data, H=H)
+
+        results_hhc = HPM.solve_hhc(hdata, dHHC_SOC, solver_soc, solver_nlp)
+
+        @test results_hhc["termination_status"] in (OPTIMAL, ALMOST_OPTIMAL)
+        @test haskey(hdata["nw"]["1"], "xfmr") && !isempty(hdata["nw"]["1"]["xfmr"])
+        for nh in setdiff(H, 1), load in values(hdata["nw"]["$nh"]["load"])
+            @test haskey(load, "cmdmax")
+            @test load["cmdmax"] >= 0.0
+        end
+    end
+    @testset "SOC - Lossless delta winding in the zero sequence" begin
+        # regression: a delta winding with r = 0 must hold its internal zero
+        # sequence voltage at zero, rather than leave it free
+        path = joinpath(HPM.BASE_DIR,"test/data/matpower/industrial_network_hhc.m")
+        data = HPM.parse_file(path)
+        data["principle"] = "maximum efficiency"
+        for xfmr in values(data["xfmr"])
+            xfmr["r1"] = 0.0
+            xfmr["r2"] = 0.0
+        end
+
+        hdata = HPM.replicate(data, H=[1, 3, 5])
+        HPM.update_hdata_with_fundamental_hpf_results!(hdata, dHHC_SOC, solver_nlp)
+
+        # the zero sequence network is fully determined: the impedance method,
+        # which refuses an underdetermined network, runs through
+        hdata_imp = deepcopy(hdata)
+        HPM.update_hdata_with_impedance_cmdmax!(hdata_imp, dHHC_SOC)
+        @test all(haskey(load, "cmdmax") for load in values(hdata_imp["nw"]["3"]["load"]))
+
+        pm = PMs.instantiate_model(hdata, dHHC_SOC, HPM.build_hhc;
+                                   ref_extensions=[HPM.ref_add_filter!, HPM.ref_add_xfmr!])
+        results_hhc = PMs.optimize_model!(pm, optimizer=solver_soc)
+        @test results_hhc["termination_status"] in (OPTIMAL, ALMOST_OPTIMAL)
+        ndelta = 0
+        for (x, xfmr) in PMs.ref(pm, 3, :xfmr)
+            w_idx = [(x, xfmr["f_bus"], xfmr["t_bus"]), (x, xfmr["t_bus"], xfmr["f_bus"])]
+            for (w, cnf) in enumerate([xfmr["cnf1"], xfmr["cnf2"]]) if cnf == 'D'
+                ndelta += 1
+                @test isapprox(JuMP.value(PMs.var(pm, 3, :vrx, w_idx[w])), 0.0, atol=1e-8)
+                @test isapprox(JuMP.value(PMs.var(pm, 3, :vix, w_idx[w])), 0.0, atol=1e-8)
+            end end
+        end
+        @test ndelta > 0
+    end
+
+    @testset "dHHC - harmonic units have no current rating" begin
+        # the deterministic hosting capacity models bound the units only through
+        # the bus voltages and edge currents: under Kalai-Smorodinsky bargaining,
+        # unit 4 injects more at h = 3 than its former rating |S| / vmin
+        path = joinpath(HPM.BASE_DIR,"test/data/matpower/industrial_network_hhc.m")
+        data = HPM.parse_file(path)
+        data["principle"] = "Kalai-Smorodinsky bargaining"
+        data["angle_reference"] = "global"
+
+        hdata = HPM.replicate(data, H=[1, 3, 5, 7])
+        c_rating = hdata["nw"]["3"]["load"]["4"]["c_rating"]
+        @test isapprox(c_rating, 7.115e-4, atol=1e-6)
+
+        results_hhc = HPM.solve_hhc(hdata, dHHC_SOC, solver_soc, solver_nlp)
+        @test results_hhc["termination_status"] in (OPTIMAL, ALMOST_OPTIMAL)
+        @test results_hhc["solution"]["nw"]["3"]["load"]["4"]["cmd"] > 2 * c_rating
+    end
+
+    @testset "SOC - Kalai-Smorodinsky bargaining, impedance cmdmax" begin
+        # with only the individual harmonic voltage limits binding, the
+        # impedance method must reproduce the exact per-unit pre-solve
+        path = joinpath(HPM.BASE_DIR,"test/data/matpower/industrial_network_hhc.m")
+        data = HPM.parse_file(path)
+        data["principle"] = "Kalai-Smorodinsky bargaining"
+
+        hdata = HPM.replicate(data, H=[1, 3, 5, 7, 9])
+        hdata["hhc_limits"] = Dict("voltage_rms" => false, "voltage_thd" => false,
+                                   "current_rms" => false)
+        HPM.update_hdata_with_fundamental_hpf_results!(hdata, dHHC_SOC, solver_nlp)
+
+        hdata_exact = deepcopy(hdata)
+        HPM.update_hdata_with_exact_cmdmax!(hdata_exact, dHHC_SOC, solver_soc)
+        hdata_imp = deepcopy(hdata)
+        HPM.update_hdata_with_impedance_cmdmax!(hdata_imp, dHHC_SOC)
+
+        for (nw, ntw) in hdata["nw"], l in keys(ntw["load"]) if nw ≠ "1"
+            cmax_exact = hdata_exact["nw"][nw]["load"][l]["cmdmax"]
+            cmax_imp   = hdata_imp["nw"][nw]["load"][l]["cmdmax"]
+            @test isapprox(cmax_imp, cmax_exact, rtol=1e-4, atol=1e-8)
+        end end
+
+        # the full solve skips the pre-solve when cmdmax is given
+        hdata_imp["ks_cmdmax"] = "impedance"
+        results_hhc = HPM.solve_hhc(hdata_imp, dHHC_SOC, solver_soc, solver_nlp)
+        @test results_hhc["termination_status"] in (OPTIMAL, ALMOST_OPTIMAL)
+    end
+
+    @testset "SOC - switched-off limits are not built" begin
+        # instance (i) of the dHHC paper: only the individual harmonic voltage
+        # limits. Switching the cross-harmonic limits off must leave them out
+        # of the model and give the same optimum as relaxing them.
+        path = joinpath(HPM.BASE_DIR,"test/data/matpower/industrial_network_hhc.m")
+        data = HPM.parse_file(path)
+        data["principle"] = "maximum efficiency"
+        data["angle_reference"] = "global"
+
+        hdata = HPM.replicate(data, H=[1, 3, 5, 7])
+        HPM.update_hdata_with_fundamental_hpf_results!(hdata, dHHC_SOC, solver_nlp)
+
+        hdata_off = deepcopy(hdata)
+        hdata_off["hhc_limits"] = Dict("voltage_rms" => false, "voltage_thd" => false,
+                                       "current_rms" => false)
+        hdata_rel = deepcopy(hdata)
+        for bus in values(hdata_rel["nw"]["1"]["bus"])
+            bus["thdmax"]  = 1e3
+            bus["vmaxrms"] = 1e3
+        end
+        for branch in values(hdata_rel["nw"]["1"]["branch"])
+            branch["c_rating"] = 1e3
+        end
+
+        ncones(pm) = JuMP.num_constraints(pm.model, Vector{JuMP.AffExpr}, JuMP.MOI.SecondOrderCone) +
+                     JuMP.num_constraints(pm.model, Vector{JuMP.VariableRef}, JuMP.MOI.SecondOrderCone)
+        build(hd) = PMs.instantiate_model(hd, dHHC_SOC, HPM.build_hhc;
+                        ref_extensions=[HPM.ref_add_filter!, HPM.ref_add_xfmr!])
+        pm_off, pm_rel = build(hdata_off), build(hdata_rel)
+
+        # one rms and one thd cone per bus and one rms cone per branch end are gone
+        nbus    = length(PMs.ref(pm_rel, 1, :bus))
+        nbranch = length(PMs.ref(pm_rel, 1, :branch))
+        @test ncones(pm_rel) - ncones(pm_off) == 2 * nbus + 2 * nbranch
+
+        res_off = PMs.optimize_model!(pm_off, optimizer=solver_soc)
+        res_rel = PMs.optimize_model!(pm_rel, optimizer=solver_soc)
+        @test res_off["termination_status"] in (OPTIMAL, ALMOST_OPTIMAL)
+        @test isapprox(res_off["objective"], res_rel["objective"], rtol=1e-5)
     end
 end

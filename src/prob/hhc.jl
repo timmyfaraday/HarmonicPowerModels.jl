@@ -11,8 +11,37 @@
 # v0.2.1 - reviewed TVA                                                        #
 ################################################################################
 
+"""
+    hhc_limit_active(pm, limit::String)
+
+Return whether the cross-harmonic `limit` is built in the harmonic hosting
+capacity model. `limit` is one of
+
+- `"voltage_rms"`: the root-mean-square bus voltage limit,
+- `"voltage_thd"`: the total harmonic voltage distortion limit,
+- `"current_rms"`: the root-mean-square current limit of the edges (branches
+  and transformers) and, in the non-linear model, of the generators.
+
+The limits are set in `hdata["hhc_limits"]`, e.g.,
+`hdata["hhc_limits"] = Dict("voltage_rms" => false, "voltage_thd" => false,
+"current_rms" => false)` keeps only the individual harmonic voltage limits,
+i.e., instance (i) of the dHHC paper. A limit that is switched off is not
+built at all, rather than relaxed with a large value, which keeps the model
+small and well scaled. Every limit is on by default.
+"""
+hhc_limit_active(pm::_PMs.AbstractPowerModel, limit::String) =
+    get(get(pm.data, "hhc_limits", Dict{String,Any}()), limit, true)
+
 ""
 function solve_hhc(hdata, model_type::Type, optimizer; kwargs...)
+    # without the fundamental power flow no angle offsets are computed, so the
+    # harmonic angles stay in the network frame (the deprecated "global"
+    # reference); the local reference needs solve_hhc(..., hhc_optimizer, hpf_optimizer)
+    get(hdata, "angle_reference", "local") == "local" &&
+        @warn "solve_hhc without an hpf_optimizer cannot apply the local angle " *
+              "reference (it needs the fundamental bus voltage angles); harmonic " *
+              "angles are taken in the network frame." maxlog=1
+
     # update hdata for chosen fairness principle
     update_hdata_with_fairness_principle_data!(hdata, model_type, optimizer) 
 
@@ -69,23 +98,24 @@ function build_hhc(pm::dHHC_NLP)
     ## overall or fundamental constraints
     ### node 
     for i in ids(pm, :bus)
-        constraint_voltage_rms_limit(pm, i)
-        constraint_voltage_thd_limit(pm, i)
+        hhc_limit_active(pm, "voltage_rms") && constraint_voltage_rms_limit(pm, i)
+        hhc_limit_active(pm, "voltage_thd") && constraint_voltage_thd_limit(pm, i)
     end
     ### branch
     for b in ids(pm, :branch)
-        constraint_current_rms_limit(pm, b)
+        hhc_limit_active(pm, "current_rms") && constraint_current_rms_limit(pm, b)
     end
     ### generator
     for g in ids(pm, :gen)
-        constraint_gen_current_rms_limit(pm, g)
+        hhc_limit_active(pm, "current_rms") && constraint_gen_current_rms_limit(pm, g)
 
         _PMs.constraint_gen_active_bounds(pm, g, nw=fundamental(pm))
         _PMs.constraint_gen_reactive_bounds(pm, g, nw=fundamental(pm))
+        constraint_gen_pv_setpoint(pm, g, nw=fundamental(pm))
     end
-    ### xfmr 
+    ### xfmr
     for x in ids(pm, :xfmr)
-        constraint_xfmr_current_rms_limit(pm, x)
+        hhc_limit_active(pm, "current_rms") && constraint_xfmr_current_rms_limit(pm, x)
     end
 
     ## harmonic constraints
@@ -95,9 +125,18 @@ function build_hhc(pm::dHHC_NLP)
             constraint_fairness_principle(pm, nw=n)
         end
 
-        ### reference node
-        for i in _PMs.ids(pm, :ref_buses, nw=n)
-            constraint_voltage_ref_bus(pm, i, nw=n)
+        ### reference / clean buses — the fundamental slack fixes a voltage; at
+        ### the harmonics only clean buses are forced to V=0 (ideal ground), all
+        ### other buses are grounded through the generator subtransient impedance
+        ### and the line/bus shunts.
+        if n == fundamental(pm)
+            for i in _PMs.ids(pm, :ref_buses, nw=n)
+                constraint_voltage_ref_bus(pm, i, nw=n)
+            end
+        else
+            for i in _PMs.ids(pm, :bus, nw=n)
+                constraint_voltage_clean_bus(pm, i, nw=n)
+            end
         end
 
         ### node
@@ -114,7 +153,7 @@ function build_hhc(pm::dHHC_NLP)
             _PMs.constraint_voltage_drop(pm, b, nw=n)
         end
 
-        ### generator
+        ### generator — harmonic subtransient-impedance shunt to ground
         for g in _PMs.ids(pm, :gen, nw=n)
             constraint_gen_current(pm, g, nw=n)
         end
@@ -166,18 +205,18 @@ function build_hhc(pm::dHHC_SOC)
     # objective 
     objective_maximum_hosting_capacity(pm)
 
-    # constraints 
-    ## overall constraints
+    # constraints
+    ## overall constraints (cross-harmonic RMS / THD voltage and RMS current)
     ### node
     for i in ids(pm, :bus)
-        # constraint_voltage_rms_limit(pm, i)
-        # constraint_voltage_thd_limit(pm, i)
+        hhc_limit_active(pm, "voltage_rms") && constraint_voltage_rms_limit(pm, i)
+        hhc_limit_active(pm, "voltage_thd") && constraint_voltage_thd_limit(pm, i)
     end
     ### branch
     for b in ids(pm, :branch)
-        # constraint_current_rms_limit(pm, b)
+        hhc_limit_active(pm, "current_rms") && constraint_current_rms_limit(pm, b)
     end
-    ### xfmr 
+    ### xfmr
     for x in ids(pm, :xfmr)
         # constraint_xfmr_current_rms_limit(pm, x)
     end
@@ -186,12 +225,12 @@ function build_hhc(pm::dHHC_SOC)
     for n in _PMs.nw_ids(pm) if n ≠ fundamental(pm)
         ### fairness principle
         constraint_fairness_principle(pm, nw=n)
-        
-        ### reference node
-        if !haskey(pm.setting, "fix_refbus_angle") || pm.setting["fix_refbus_angle"] == true 
-            for i in _PMs.ids(pm, :ref_buses, nw=n)
-                constraint_voltage_ref_bus(pm, i, nw=n)
-            end
+
+        ### clean buses — only clean buses are forced to V=0 at the harmonics
+        ### (ideal ground); all other buses are grounded through the generator
+        ### subtransient impedance and the line/bus shunts.
+        for i in _PMs.ids(pm, :bus, nw=n)
+            constraint_voltage_clean_bus(pm, i, nw=n)
         end
 
         ### node
@@ -206,6 +245,11 @@ function build_hhc(pm::dHHC_SOC)
             _PMs.constraint_current_to(pm, b, nw=n)
 
             _PMs.constraint_voltage_drop(pm, b, nw=n)
+        end
+
+        ### generator — harmonic subtransient-impedance shunt to ground
+        for g in _PMs.ids(pm, :gen, nw=n)
+            constraint_gen_current(pm, g, nw=n)
         end
 
         ### xfmr

@@ -1,0 +1,376 @@
+################################################################################
+# HarmonicPowerModels.jl                                                       #
+# Extension package of PowerModels.jl for Steady-State Power System            #
+# Optimization with Power Harmonics.                                           #
+# See http://github.com/timmyfaraday/HarmonicPowerModels.jl                    #
+################################################################################
+# Authors: Tom Van Acker, Hakan Ergun                                          #
+################################################################################
+# Exact Lower Bound for Equitable Harmonic Hosting Capacity                    #
+# Numerical illustration: large-scale transmission system (RTE 1888-bus)       #
+#                                                                              #
+# Reproduces the table "Objective value, harmonic hosting capacity and         #
+# computation time for the Rte 1888 bus test system" for the four fairness     #
+# principles, for                                                              #
+#   (i)  individual harmonic voltage (ihd) limits only (default), and          #
+#   (ii) ihd, thd and rms limits (set HPM_RTE_INSTANCE=ii, takes hours).       #
+#                                                                              #
+# The paper solves the second-order cone model with Gurobi v11.0.3. This       #
+# script uses the open-source Clarabel by default, which solves every case     #
+# below to residuals of about 1e-12. Set HPM_SOC_SOLVER=gurobi to use Gurobi,  #
+# which needs a licence, see difference 6 below.                               #
+#                                                                              #
+# Set HPM_RTE_HMAX to a small number, e.g., 7, for a quick check of the set-up.#
+#                                                                              #
+# HPM_RTE_VECTOR_GROUP selects the transformer vector groups: "paper" for the  #
+# set-up of the paper and "secondary" for its extension, see below. By default #
+# both run one after the other, and the results are printed next to the        #
+# published values.                                                            #
+#                                                                              #
+# Data: pglib_opf_case1888_rte (PGLib-OPF v23.07), C. Josz, S. Fliscounakis,   #
+# J. Maeght and P. Panciatici, licensed under CC BY 4.0, see data/.            #
+################################################################################
+# Changes to the input data                                                    #
+#                                                                              #
+# The script changes the source file as follows, in this order. Everything     #
+# else, e.g., the loads, the line impedances and charging, the 45 bus shunts   #
+# and the ratings, is used as given.                                           #
+# a) Buses. Every bus gets the IEC 61000-3-6:2008 harmonic voltage limits, a   #
+#    reference angle of 0 and a voltage band of [0.9, 1.1] pu, replacing the   #
+#    per-bus bands of the source, which range from 0.66 to 1.5 pu.             #
+# b) Branches. The 405 off-nominal transformer taps (0.74 to 1.14) are set to  #
+#    1, and the phase shifts of the 4 lines that have one are set to 0.        #
+# c) Bus couplers. The 10 lines below 1e-4 pu are removed and their buses      #
+#    merged, see difference 7 below (HPM_RTE_COUPLER_ZMAX=0 skips this).       #
+# d) Generators. The 7 generators out of service are switched on, every        #
+#    minimum active power is set to 0 (295 were non-zero), and the 4 load      #
+#    buses whose generator was out of service become generator buses           #
+#    (PowerModels' parser already does this for the other 4).                  #
+# e) Operating point. The bus voltages and the generator set-points are        #
+#    replaced by the solution of a current-voltage optimal power flow.         #
+# f) Generator harmonic model. The source has no short-circuit data, so each   #
+#    generator gets rsc = 0 and xsc = 1 / Snom, see difference 3 below.        #
+# g) Transformers. The 551 branches between two voltage levels become          #
+#    transformers, with the branch reactance as short-circuit reactance, the   #
+#    branch resistance split equally over both windings, no magnetising        #
+#    branch, solidly earthed star points and the vector group of the chosen    #
+#    rule, see difference 1 below. These branches have no line charging.       #
+# h) Harmonic data. replicate derives the harmonic networks. Instance (i)      #
+#    does not build the thd, rms voltage and rms current limits.               #
+# Every load (1000) is a harmonic unit. As in the paper, the units have no     #
+# current rating in the hosting capacity model.                                #
+#                                                                              #
+################################################################################
+# Differences from the published results                                       #
+#                                                                              #
+# Instance (i), H = {2, ..., 50}, objective / Ξ [pu] / time [s]:               #
+#   fairness crit.   published (Gurobi)       Clarabel, rule "paper"           #
+#   abs. eq.         13.07 / 13.07 / 307.5    12.04 / 12.04 / 171.9            #
+#   max. eff.        630.02 / 630.02 / 142.7  436.02 / 436.02 / 83.8           #
+#   maximin          0.04 / 305.91 / 101.07   0.04 / 269.84 / 125.5            #
+#   KS barg.         0.31 / 24.61 / 131.9     2.09 / 41.26 / 370.0             #
+#   fairness crit.   Clarabel, rule "secondary"                                #
+#   abs. eq.         12.17 / 12.17 / 114.9                                     #
+#   max. eff.        487.17 / 487.17 / 99.3                                    #
+#   maximin          0.04 / 291.34 / 116.2                                     #
+#   KS barg.         2.14 / 43.73 / 347.9                                      #
+# Times include building the model, and for KS barg. about 250 s for the       #
+# maximum current of each unit. Computed on 1 December 2026, Apple M5.         #
+#                                                                              #
+# 1) Vector groups. The paper assigns YNyn0 when the primary voltage is at     #
+#    least 30 kV and YNd11 otherwise, which on this case gives YNyn0 for all   #
+#    551 transformers. Rule "paper" reproduces this set-up. Rule "secondary"   #
+#    extends the paper with the arguably more realistic secondary voltage,     #
+#    which gives 298 YNd11 transformers.                                       #
+# 2) Lossless delta windings in the zero sequence. Of the YNd11 of rule        #
+#    "secondary", 248 are derived from branches with br_r = 0. A delta winding #
+#    with zero resistance got no zero sequence equation, so its internal       #
+#    voltage, and through the core the zero sequence voltages of the grid,     #
+#    were free, and the solver chose them to its advantage. The model now      #
+#    holds that internal voltage at zero, i.e., an ideal zero sequence short   #
+#    (v0.3.0), so these transformers are only modelled correctly since then.   #
+#    For H = {2, ..., 7} with Clarabel, the correction lowers Ξ from 5.18 to   #
+#    4.45 (abs. eq.), from 136.64 to 87.33 (max. eff.) and from 73.44 to 45.77 #
+#    (maximin). Rule "paper" has no delta windings, so it is not affected.     #
+#                                                                              #
+# The other known differences with the code used for the paper apply to both   #
+# rules. Their individual contributions were not separated.                    #
+# 3) Generators. The paper does not state a harmonic generator model. The code #
+#    used for the paper set the harmonic admittance to                         #
+#    g = sqrt(1 + xr^2) / (Snom sqrt(h)) and b = sqrt(1 + 1/xr^2) / (Snom h),  #
+#    with xr the reactance to resistance ratio. This script uses the           #
+#    subtransient impedance j x h with x = 1 / Snom on the system base.        #
+# 4) Kalai-Smorodinsky bargaining. The maximum current of each unit is now the #
+#    exact single-unit maximum over the ihd limits of all buses, rather than   #
+#    the limit at the unit's own bus, which was an upper bound.                #
+# 5) Harmonic angle reference. Since the paper, harmonic angles are by default #
+#    relative to each unit's own fundamental voltage (local reference), rather #
+#    than to the reference bus (global reference, used in the paper).          #
+# 6) Solver. The values above were computed with Clarabel. It needs a          #
+#    reduced-accuracy gap tolerance of 1e-3, otherwise it reports a numerical  #
+#    error on abs. eq. and maximin, although these converge to a relative gap  #
+#    below 3e-6. Gurobi (BarConvTol 1e-4) is 1.5 to 3 times faster, but        #
+#    leaves equality residuals of 1e-4 to 3e-3 and objectives about 1% off     #
+#    Clarabel's. With its default presolve it fails on maximin, and with       #
+#    presolve off it fails on abs. eq. and KS barg., so the script switches    #
+#    presolve off for maximin only. Even so, Gurobi is not reliable on this    #
+#    case: with H = {2, ..., 7} it fails on abs. eq. and KS barg., which it    #
+#    solves with H = {2, ..., 50}.                                             #
+# 7) Bus couplers. Ten lines have a series impedance below 1e-4 pu, i.e.,      #
+#    bus couplers, against up to 0.73 pu elsewhere. That spread of more than   #
+#    four orders of magnitude makes the model badly scaled, so their buses     #
+#    are merged (HPM.merge_bus_couplers!) before the fundamental power flow.   #
+#    The voltage error is at most 1e-4 pu times the coupler current, which is  #
+#    negligible against the ihd limits. Set HPM_RTE_COUPLER_ZMAX=0 to keep     #
+#    them. The paper did not merge them.                                       #
+#                                                                              #
+################################################################################
+# Changelog:                                                                   #
+# v0.3.0 - ported from the large-case-journal branch (January to February      #
+#          2025) onto the current data model                                   #
+################################################################################
+
+# environment: this folder carries its own Project.toml, so the script runs
+# from a base Julia installation
+using Pkg
+Pkg.activate(@__DIR__)
+Pkg.instantiate()
+
+# load pkgs
+using HarmonicPowerModels
+using PowerModels
+using JuMP
+using Ipopt
+using Printf
+
+# pkg const
+const PMs = PowerModels
+const HPM = HarmonicPowerModels
+
+# silence the warnings of PowerModels
+PMs.silence()
+
+# settings
+instance    = get(ENV, "HPM_RTE_INSTANCE", "i")             # "i" or "ii"
+soc_solver  = lowercase(get(ENV, "HPM_SOC_SOLVER", "clarabel")) # "clarabel" or "gurobi"
+hmax        = parse(Int, get(ENV, "HPM_RTE_HMAX", "50"))    # highest harmonic
+# HPM_RTE_VECTOR_GROUP selects the vector group rule(s), run one after the other:
+# "paper" reproduces the set-up of the paper, "secondary" extends it, see the
+# differences from the published results above
+rules       = [strip(r) for r in
+                split(get(ENV, "HPM_RTE_VECTOR_GROUP", "paper,secondary"), ",")]
+all(r -> r in ("paper", "secondary"), rules) ||
+    error("HPM_RTE_VECTOR_GROUP must list paper and/or secondary, got $rules.")
+all_principles = Dict("ae" => "absolute equality", "me" => "maximum efficiency",
+                      "mm" => "maximin", "ks" => "Kalai-Smorodinsky bargaining")
+# HPM_RTE_PRINCIPLES selects a subset, e.g., "ae,me,mm". Kalai-Smorodinsky needs
+# the maximum current of every unit on its own. As in the paper, it is computed
+# from the harmonic transfer impedance (ks_cmdmax = "impedance", about a minute)
+# rather than with one maximum efficiency solve per unit (about 1000 here, hours).
+principles  = [all_principles[strip(p)] for p in 
+                split(get(ENV, "HPM_RTE_PRINCIPLES", "ae,me,mm,ks"), ",")]
+
+# solvers
+solver_nlp = JuMP.optimizer_with_attributes(Ipopt.Optimizer, "print_level" => 0)
+## the second-order cone solver per fairness principle, see difference 6
+if soc_solver == "gurobi"
+    using Gurobi
+    solver_soc(principle) = JuMP.optimizer_with_attributes(Gurobi.Optimizer,
+                                "BarConvTol" => 1e-4,
+                                "Presolve" => principle == "maximin" ? 0 : -1,
+                                "OutputFlag" => 0)
+elseif soc_solver == "clarabel"
+    using Clarabel
+    solver_soc(principle) = JuMP.optimizer_with_attributes(Clarabel.Optimizer,
+                                "verbose" => false,
+                                "reduced_tol_gap_rel" => 1e-3,
+                                "reduced_tol_gap_abs" => 1e-3)
+else
+    error("HPM_SOC_SOLVER must be gurobi or clarabel, got $soc_solver.")
+end
+
+# read-in data
+path = joinpath(@__DIR__, "data", "case1888_rte.m")
+data = PMs.parse_file(path)
+
+## bus: IEC 61000-3-6:2008 limits and a [0.9, 1.1] pu voltage band, change a)
+for bus in values(data["bus"])
+    bus["standard"]     = "IEC61000-3-6:2008"
+    bus["ref_angle"]    = 0.0
+    bus["vmax"]         = 1.1
+    bus["vmin"]         = 0.9
+end
+
+## branch: no tap ratio or phase shift, change b)
+for branch in values(data["branch"])
+    branch["tap"]       = 1.0
+    branch["shift"]     = 0.0
+end
+
+## bus couplers, change c): merge the buses joined by a near-zero impedance
+## line, see the differences from the published results above
+zmax_coupler = parse(Float64, get(ENV, "HPM_RTE_COUPLER_ZMAX", "1e-4"))
+if zmax_coupler > 0.0
+    merged = HPM.merge_bus_couplers!(data; zmax=zmax_coupler)
+    println("bus couplers below $zmax_coupler pu: $(length(merged)) buses merged")
+end
+
+## gen: switch on all generators, allow them to go down to zero output, change d)
+for gen in values(data["gen"])
+    gen["gen_status"]   = 1
+    gen["pmin"]         = 0.0
+    gen_bus = data["bus"]["$(gen["gen_bus"])"]
+    gen_bus["bus_type"] == 1 && (gen_bus["bus_type"] = 2)   # keep the slack bus
+end
+
+# fundamental operating point, change e): a current-voltage optimal power flow
+# gives a feasible operating point, which is then fixed as the generator
+# set-points
+result_opf = PMs.solve_opf_iv(data, PMs.IVRPowerModel, solver_nlp)
+result_opf["termination_status"] in (PMs.LOCALLY_SOLVED, PMs.ALMOST_LOCALLY_SOLVED) ||
+    error("The fundamental optimal power flow did not solve: $(result_opf["termination_status"]).")
+sol_opf = result_opf["solution"]
+
+for (nb, bus) in data["bus"]
+    vr, vi = sol_opf["bus"][nb]["vr"], sol_opf["bus"][nb]["vi"]
+    bus["vm"]   = hypot(vr, vi)
+    bus["va"]   = atan(vi, vr)
+end
+
+for (ng, gen) in data["gen"]
+    gen["pg"]   = sol_opf["gen"][ng]["pg"]
+    gen["qg"]   = sol_opf["gen"][ng]["qg"]
+    gen["vg"]   = data["bus"]["$(gen["gen_bus"])"]["vm"]
+
+    # subtransient reactance, change f): 1 pu on the machine base (empirical
+    # value, Heuck, Dettmann and Schulz / Oswald and Oeding), i.e., Sbase / Snom on
+    # the system base. At harmonic h it is scaled to h * xsc by replicate.
+    snom = hypot(gen["pmax"], gen["qmax"])
+    gen["rsc"]  = 0.0
+    gen["xsc"]  = snom > 0.0 ? 1.0 / snom : 0.0
+end
+
+# transformers, change g): every branch between two voltage levels becomes a
+# transformer.
+# The source file does not give the vector group. A YNyn0 is assumed when the
+# rule's voltage is at least 30 kV and a YNd11 otherwise, with
+#   "paper":     the primary voltage, as in the paper, i.e., all 551 YNyn0,
+#   "secondary": the secondary voltage, an extension, i.e., 298 YNd11.
+function add_transformers(data, rule)
+    data = deepcopy(data)
+    data["xfmr"] = Dict{String, Any}()
+    for (nb, branch) in data["branch"]
+        f_kv = data["bus"]["$(branch["f_bus"])"]["base_kv"]
+        t_kv = data["bus"]["$(branch["t_bus"])"]["base_kv"]
+        f_kv == t_kv && continue
+
+        v_rule = rule == "paper" ? max(f_kv, t_kv) : min(f_kv, t_kv)
+        star   = v_rule >= 30.0
+
+        data["xfmr"][nb] = Dict{String, Any}(
+            "index"     => parse(Int, nb),
+            "f_bus"     => branch["f_bus"],
+            "t_bus"     => branch["t_bus"],
+            "xsc"       => branch["br_x"],
+            "gsh"       => 0.0,
+            "r1"        => branch["br_r"] / 2,
+            "r2"        => branch["br_r"] / 2,
+            "vg"        => star ? "Yy0" : "Yd11",
+            "gnd1"      => 1,
+            "gnd2"      => star ? 1 : 0,
+            "re1"       => 0.0,
+            "xe1"       => 0.0,
+            "re2"       => 0.0,
+            "xe2"       => 0.0,
+            "rateA"     => branch["rate_a"] * data["baseMVA"]  # replicate divides by baseMVA
+        )
+        delete!(data["branch"], nb)
+    end
+    return data
+end
+
+# harmonic set
+H = collect(1:hmax)
+
+# solve the second-order cone harmonic hosting capacity problem per principle
+## hosting capacity lower bound Ξ: the sum of the unit current magnitudes over
+## all units and all harmonics except the fundamental
+function hosting_capacity(result)
+    return sum(load["cmd"] for (nw, ntw) in result["solution"]["nw"] if nw ≠ "1"
+                           for load in values(ntw["load"]))
+end
+
+mkpath(joinpath(@__DIR__, "output"))
+
+tables = Dict{String, Vector{Any}}()
+for rule in rules
+    rdata = add_transformers(data, rule)
+    nyd   = count(x -> x["vg"] == "Yd11", values(rdata["xfmr"]))
+    println("vector group rule $rule: $(length(rdata["xfmr"])) transformers, $nyd YNd11")
+
+    csv = joinpath(@__DIR__, "output", "rte1888_instance_$(instance)_$(rule)_h$(hmax).csv")
+    open(csv, "w") do io
+        println(io, "principle,status,objective,hosting_capacity_pu,time_s")
+    end
+
+    table = tables[rule] = []
+    for principle in principles
+        rdata["principle"] = principle
+
+        hdata = HPM.replicate(rdata, H=H)
+        hdata["ks_cmdmax"] = "impedance"
+
+        # instance (i): only the individual harmonic voltage limits (49). The
+        # thd, rms voltage and rms current limits are not built at all.
+        if instance == "i"
+            hdata["hhc_limits"] = Dict("voltage_rms" => false,
+                                       "voltage_thd" => false,
+                                       "current_rms" => false)
+        end
+
+        time = @elapsed result = HPM.solve_hhc(hdata, dHHC_SOC, solver_soc(principle), solver_nlp)
+
+        status = result["termination_status"]
+        ok     = status in (PMs.OPTIMAL, PMs.ALMOST_OPTIMAL, PMs.LOCALLY_SOLVED)
+        push!(table, (  principle   = principle,
+                        status      = string(status),
+                        objective   = ok ? result["objective"] : NaN,
+                        capacity    = ok ? hosting_capacity(result) : NaN,
+                        time        = time))
+
+        # write each row as soon as its principle is solved
+        row = last(table)
+        open(csv, "a") do io
+            println(io, "$(row.principle),$(row.status),$(row.objective),$(row.capacity),$(row.time)")
+        end
+        @printf("%-10s %-30s %-16s %12.2f %12.2f %12.1f\n", rule, row.principle,
+                row.status, row.objective, row.capacity, row.time)
+    end
+end
+
+# print the published values next to those of each rule (the rows are already
+# in output/), objective / Ξ [pu] / time, in s for instance (i) and h for (ii)
+published = Dict(
+    ("i",  "absolute equality")            => (13.07,  13.07,  307.5),
+    ("i",  "maximum efficiency")           => (630.02, 630.02, 142.7),
+    ("i",  "maximin")                      => (0.04,   305.91, 101.07),
+    ("i",  "Kalai-Smorodinsky bargaining") => (0.31,   24.61,  131.9),
+    ("ii", "absolute equality")            => (3.59,   3.59,   85.3),
+    ("ii", "maximum efficiency")           => (575.70, 575.70, 4.6))
+cell(v) = @sprintf("%8.2f /%8.2f /%8.1f", v...)
+println()
+println("RTE 1888-bus, instance ($instance), harmonics 2 to $hmax, $soc_solver")
+println("objective / Ξ [pu] / time [s], published values for H = {2, ..., 50}")
+@printf("%-30s %-28s", "fairness principle", "published")
+for rule in rules; @printf(" %-28s", "rule $rule"); end
+println()
+for principle in principles
+    pub = get(published, (instance, principle), (NaN, NaN, NaN))
+    @printf("%-30s %-28s", principle, cell(pub))
+    for rule in rules
+        i = findfirst(row -> row.principle == principle, tables[rule])
+        row = tables[rule][i]
+        @printf(" %-28s", cell((row.objective, row.capacity, row.time)))
+    end
+    println()
+end
