@@ -8,6 +8,10 @@
 # from: Harmonic Optimal Power Flow with Transformer Excitation by F. Geth and #
 # T. Van Acker, pg. 7, § IV.A.                                                 #
 ################################################################################
+# Changes to the input data (v0.3.0): the case has no zero-sequence data, so   #
+# zero_sequence_fallback keeps the positive-sequence line and generator data   #
+# at the triplen harmonics, as in the paper.                                   #
+################################################################################
 # Authors: Tom Van Acker, Frederik Geth                                        #
 ################################################################################
 # Changelog:                                                                   #
@@ -32,6 +36,7 @@ solver = Ipopt.Optimizer
 # read-in data
 path = joinpath(HPM.BASE_DIR,"test/data/matpower/two_bus_example_hpf.m")
 data = PMs.parse_file(path)
+data["zero_sequence_fallback"] = true    # no zero-sequence data, see the header
 
 # solve PF problem
 results_fund = PMs.solve_pf_iv(data, PMs.IVRPowerModel, solver)

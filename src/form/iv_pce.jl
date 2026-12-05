@@ -172,9 +172,13 @@ function constraint_current_balance_pce(pm::sHHC_QCQP, i::Int;
         tr = tm*cos(sh); ti = tm*sin(sh)
         # bus_arcs holds (l, i, j) with i the bus itself for both orientations, so
         # the from-side is identified through the branch's own f_bus.
+        # a side that the zero-sequence view earths (`earth_fr`/`earth_to`, a delta
+        # winding) carries no terminal current, so its arc leaves the balance
         if f == br["f_bus"]
+            get(br, "earth_fr", false) == true && continue
             push!(arcs, ((b,f,t), true,  tr, ti, tm^2, get(br,"g_fr",0.0), get(br,"b_fr",0.0)))
         else
+            get(br, "earth_to", false) == true && continue
             push!(arcs, ((b,f,t), false, tr, ti, tm^2, get(br,"g_to",0.0), get(br,"b_to",0.0)))
         end
     end
@@ -219,8 +223,10 @@ the deterministic model:
     vr_pce[t_bus, k] = vr_pce[f_bus, k] − r·cr_pce[f_idx, k] + x·ci_pce[f_idx, k]
     vi_pce[t_bus, k] = vi_pce[f_bus, k] − r·ci_pce[f_idx, k] − x·cr_pce[f_idx, k]
 
-Simplified π-model (tap ratio tm = 1, no branch shunt admittance), consistent
-with the HPM harmonic network convention where branch shunts are zero.
+shown here for tm = 1; the off-nominal complex tap t = tm·e^{jθ} on the from side
+scales the from-bus voltage as in PowerModels' IVR `constraint_voltage_drop`. In the
+zero-sequence view (`ref_add_zero_sequence!`) an open branch (`zs_open`) carries no
+series current and an earthed side (`earth_fr`, `earth_to`) has zero voltage.
 """
 function constraint_voltage_drop_pce(pm::sHHC_QCQP, b::Int;
                                       nw::Int=fundamental(pm), K=0:2)
@@ -241,16 +247,32 @@ function constraint_voltage_drop_pce(pm::sHHC_QCQP, b::Int;
     tm = get(branch, "tap", 1.0); tm == 0.0 && (tm = 1.0)
     sh = get(branch, "shift", 0.0); tr = tm*cos(sh); ti = tm*sin(sh); tm2 = tm^2
 
+    # zero-sequence view (`ref_add_zero_sequence!`): an open branch carries no current
+    # and the voltage of an earthed side (a delta winding) is zero
+    if get(branch, "zs_open", false) == true
+        for k in K
+            JuMP.@constraint(pm.model, cr_pce[f_idx, k] == 0)
+            JuMP.@constraint(pm.model, ci_pce[f_idx, k] == 0)
+        end
+        return
+    end
+    earth_fr = get(branch, "earth_fr", false) == true
+    earth_to = get(branch, "earth_to", false) == true
+    vrf(k) = earth_fr ? JuMP.AffExpr(0.0) : 1.0 * vr_pce[f_bus, k]
+    vif(k) = earth_fr ? JuMP.AffExpr(0.0) : 1.0 * vi_pce[f_bus, k]
+    vrt(k) = earth_to ? JuMP.AffExpr(0.0) : 1.0 * vr_pce[t_bus, k]
+    vit(k) = earth_to ? JuMP.AffExpr(0.0) : 1.0 * vi_pce[t_bus, k]
+
     for k in K
         JuMP.@constraint(pm.model,
-            vr_pce[t_bus, k] == (vr_pce[f_bus, k]*tr + vi_pce[f_bus, k]*ti)/tm2
-                                 - r * cr_pce[f_idx, k]
-                                 + x * ci_pce[f_idx, k]
+            vrt(k) == (vrf(k)*tr + vif(k)*ti)/tm2
+                      - r * cr_pce[f_idx, k]
+                      + x * ci_pce[f_idx, k]
         )
         JuMP.@constraint(pm.model,
-            vi_pce[t_bus, k] == (vi_pce[f_bus, k]*tr - vr_pce[f_bus, k]*ti)/tm2
-                                 - r * ci_pce[f_idx, k]
-                                 - x * cr_pce[f_idx, k]
+            vit(k) == (vif(k)*tr - vrf(k)*ti)/tm2
+                      - r * ci_pce[f_idx, k]
+                      - x * cr_pce[f_idx, k]
         )
     end
 end
@@ -324,6 +346,10 @@ function _terminal_current_pce(pm::sHHC_QCQP, nw::Int, b::Int, side::Symbol, k)
     vi_pce = _PMs.var(pm, nw, :vi_pce)
     cr_pce = _PMs.var(pm, nw, :cr_pce)
     ci_pce = _PMs.var(pm, nw, :ci_pce)
+    # an earthed side of the zero-sequence view (a delta winding) carries no current
+    if get(br, side === :fr ? "earth_fr" : "earth_to", false) == true
+        return JuMP.AffExpr(0.0), JuMP.AffExpr(0.0)
+    end
     if side === :fr
         a  = (b, f_bus, t_bus)
         tm = get(br, "tap", 1.0); tm == 0.0 && (tm = 1.0); sh = get(br, "shift", 0.0)

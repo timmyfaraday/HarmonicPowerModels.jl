@@ -128,10 +128,17 @@ function _branch_terminals(ce, b::Int, p, h::Int, bd = nothing)
            complex(get(br, "g_to", 0.0), get(br, "b_to", 0.0))
 end
 
-# (f, t, c_f, c_t) of the terminal current c_f·V_f + c_t·V_t limited by `:rmsi` constraint c
+# (f, t, c_f, c_t) of the terminal current c_f·V_f + c_t·V_t limited by `:rmsi` constraint c;
+# zero at a side that the zero-sequence view earths (a delta winding carries no current),
+# as `_terminal_coefficients(br, side)` in `shhc_moments`
 function _terminal_map(ce, c::ShhcConstraint, p, h::Int, bd = nothing)
     b, side = c.key
     f, t, tc, ys, yfr, yto = _branch_terminals(ce, b, p, h, bd)
+    if harmonic_sequence(h) === :zero && !(b in ce.nc.unc)
+        br = _zero_branches(ce.nc, h)["$b"]
+        get(br, side === :fr ? "earth_fr" : "earth_to", false) == true &&
+            return f, t, zero(ComplexF64), zero(ComplexF64)
+    end
     cf, ct = _terminal_coefficients(ys, yfr, yto, tc, side)
     return f, t, cf, ct
 end

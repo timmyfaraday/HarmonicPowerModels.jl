@@ -113,6 +113,25 @@ import LinearAlgebra
         ntw = network("Yy0"); delete!(ntw["branch"]["1"], "br_x0")
         ntw["branch"]["1"]["sequence_data"] = :zero
         @test HPM._zero_sequence_view(ntw)["branch"]["1"]["br_x"] == 0.1
+
+        # the opt-in fallback keeps the positive-sequence data where zero-sequence data are missing
+        ntw = network("Yy0"); delete!(ntw["branch"]["1"], "br_x0"); delete!(ntw["gen"]["1"], "gsc0")
+        ntw["zero_sequence_fallback"] = true
+        v = HPM._zero_sequence_view(ntw)
+        @test v["branch"]["1"]["br_x"] == 0.1 && v["branch"]["1"]["b_fr"] == 0.02
+        @test v["gen"]["1"]["gsc"] == 1.0 && v["gen"]["1"]["bsc"] == -10.0
+        @test haskey(v["shunt"], "1")                          # a bank without `earthed` is earthed
+        ntw["shunt"]["1"]["earthed"] = false
+        @test isempty(HPM._zero_sequence_view(ntw)["shunt"])
+        delete!(ntw["branch"]["2"], "gnd2")                    # windings still need their earthing
+        @test_throws ErrorException HPM._zero_sequence_view(ntw)
+
+        # the markers read by the IV formulations
+        @test HPM._zero_sequence_view(network("Yy0"; gnd1 = 0))["branch"]["2"]["zs_open"]
+        v = HPM._zero_sequence_view(network("Yd11"))["branch"]["2"]
+        @test v["earth_to"] && !v["earth_fr"] && !v["zs_open"]
+        ntw = network("Yy0"); ntw["branch"]["1"]["zero_sequence_open"] = true
+        @test HPM._zero_sequence_view(ntw)["branch"]["1"]["zs_open"]
     end
 
     # ── D. parts of the network with no path to earth ───────────────────────
@@ -200,6 +219,50 @@ import LinearAlgebra
         fd = (fast_violation(ce, j, [0.3 + δ], g) - fast_violation(ce, j, [0.3 - δ], g)) / (2δ)
         @test isapprox(gr[1], fd; rtol = 1e-4, atol = 1e-8)
     end
+    # ── E2. the IV formulations read the same zero-sequence network ──────────
+    # At the 3rd harmonic the dHHC voltages solve Y⁰ V = −I_d, with Y⁰ the admittance of
+    # the zero-sequence view used by the second-order cone program; a delta winding
+    # carries no current at its terminal.
+    @testset "IV formulations at a zero-sequence harmonic" begin
+        for vg in (nothing, "Dy11")
+            dat = deepcopy(data)
+            if vg !== nothing           # the source branch as a Dyn11 step-down transformer
+                src = dat["branch"]["1"]
+                src["vg"] = vg; src["gnd1"] = 0; src["gnd2"] = 1
+                delete!(src, "br_r0"); delete!(src, "br_x0")
+            end
+            hd  = HPM.replicate(dat; H = [1, 3, 5])
+            sol = HPM.solve_hhc(hd, dHHC_SOC, solver_soc, solver_nlp)
+            @test sol["termination_status"] == OPTIMAL
+            nw  = hd["nw"]["3"]; s3 = sol["solution"]["nw"]["3"]
+            ids = sort([b["bus_i"] for b in values(nw["bus"])])
+            bi  = Dict(id => i for (i, id) in enumerate(ids))
+            keep = [bi[id] for id in ids if !get(nw["bus"]["$id"], "is_clean", false)]
+            Y = HPM._harmonic_admittance(HPM._zero_sequence_view(nw), bi)[keep, keep]
+            V = [complex(s3["bus"]["$(ids[k])"]["vr"], s3["bus"]["$(ids[k])"]["vi"]) for k in keep]
+            I = zeros(ComplexF64, length(ids))
+            for (d, ld) in nw["load"]
+                I[bi[ld["load_bus"]]] += complex(s3["load"][d]["crd"], s3["load"][d]["cid"])
+            end
+            @test maximum(abs, Y * V .+ I[keep]) <= 1e-6 * max(1.0, maximum(abs, I))
+            @test maximum(abs, I) > 1e-6
+            if vg !== nothing
+                @test abs(complex(s3["branch"]["1"]["cr_fr"], s3["branch"]["1"]["ci_fr"])) <= 1e-6
+                s5 = sol["solution"]["nw"]["5"]
+                @test abs(complex(s5["branch"]["1"]["cr_fr"], s5["branch"]["1"]["ci_fr"])) > 1e-6
+            end
+        end
+
+        # without zero-sequence data the IV formulations raise the same error as the cone program
+        bare = HPM.parse_file(joinpath(HPM.BASE_DIR, "examples", "rhhc", "data", "hello_world.m"))
+        bare["principle"] = "absolute equality"
+        @test_throws ErrorException HPM.solve_hpf(HPM.replicate(deepcopy(bare); H = [1, 3]),
+                                                  PMs.IVRPowerModel, solver_nlp)
+        bare["zero_sequence_fallback"] = true
+        @test HPM.solve_hpf(HPM.replicate(bare; H = [1, 3]), PMs.IVRPowerModel,
+                            solver_nlp)["termination_status"] == LOCALLY_SOLVED
+    end
+
     # ── F. independent phase-domain winding reference ────────────────────────
     # Three single-phase leakage units, with explicit winding connections and
     # neutral nodes. Eliminate the neutrals before the Fortescue transform.

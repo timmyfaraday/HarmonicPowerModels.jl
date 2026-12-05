@@ -42,6 +42,13 @@
 # A rating |S| / vmin had been added after the paper and capped, e.g., unit 4  #
 # at h = 3 at 7.115e-4 pu, where Table III gives 1.5689e-3 pu.                 #
 #                                                                              #
+# Zero sequence. Since v0.3.0 every formulation reads the same zero-sequence  #
+# network at the triplen harmonics, which needs zero-sequence data for lines  #
+# and generators. This case has none, so the script sets                      #
+# zero_sequence_fallback, which keeps their positive-sequence data, as the    #
+# paper did. Its transformers are xfmr records, modelled with their windings  #
+# as before, so the results do not change.                                    #
+#                                                                              #
 # Kalai-Smorodinsky bargaining gives 1.458331 for both models, against         #
 # 1.344029 in Table IV, and unit 4 at h = 3 now injects 1.5689e-3 pu as in     #
 # Table III. The remaining gap of about 8.5 % has not been identified yet.     #
@@ -73,6 +80,10 @@ data = HPM.parse_file(path)    # maps bus_type 4 to a clean bus, see parse_file
 # an hpf_optimizer) cannot apply the default local reference, so both models use
 # the deprecated global reference, as in the paper, to keep them equivalent
 data["angle_reference"] = "global"
+
+# input-data change: no zero-sequence line or generator data, so the positive-
+# sequence data stand in at h = 3, as in the paper (see the header)
+data["zero_sequence_fallback"] = true
 
 # define the set of considered harmonics
 H = [1, 3, 5, 7]

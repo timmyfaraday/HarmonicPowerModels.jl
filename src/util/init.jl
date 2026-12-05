@@ -70,7 +70,7 @@ function update_hdata_with_exact_cmdmax!(hdata, model_type::Type, hhc_optimizer;
 
     # instantiate once with all loads
     pm = _PMs.instantiate_model(hdata_temp, model_type, build_hhc;
-                                ref_extensions=[ref_add_filter!, ref_add_xfmr!])
+                                ref_extensions=[ref_add_filter!, ref_add_xfmr!, ref_add_zero_sequence!])
 
     # solve the maximum efficiency harmonic hosting capacity problem for each
     # individual load: the harmonic networks are keyed by Int in the model and
@@ -158,7 +158,7 @@ function update_hdata_with_impedance_cmdmax!(hdata, model_type::Type)
     hdata_temp = deepcopy(hdata)
     hdata_temp["principle"] = "maximum efficiency"
     pm = _PMs.instantiate_model(hdata_temp, model_type, build_hhc;
-                                ref_extensions=[ref_add_filter!, ref_add_xfmr!])
+                                ref_extensions=[ref_add_filter!, ref_add_xfmr!, ref_add_zero_sequence!])
     model = pm.model
 
     # variables per harmonic network, and the constraints of the model grouped

@@ -57,6 +57,10 @@
 #    rule, see difference 1 below. These branches have no line charging.       #
 # h) Harmonic data. replicate derives the harmonic networks. Instance (i)      #
 #    does not build the thd, rms voltage and rms current limits.               #
+# i) Zero sequence. The source has no zero-sequence data, so the lines, the    #
+#    generators and the 45 bus shunts keep their positive-sequence data at    #
+#    the triplen harmonics (zero_sequence_fallback), as in the paper. The     #
+#    transformers of g) follow their winding rules.                           #
 # Every load (1000) is a harmonic unit. As in the paper, the units have no     #
 # current rating in the hosting capacity model.                                #
 #                                                                              #
@@ -249,6 +253,10 @@ for (ng, gen) in data["gen"]
     gen["rsc"]  = 0.0
     gen["xsc"]  = snom > 0.0 ? 1.0 / snom : 0.0
 end
+
+# zero sequence, change i): no zero-sequence data in the source, so the
+# positive-sequence data of the lines, generators and bus shunts stand in
+data["zero_sequence_fallback"] = true
 
 # transformers, change g): every branch between two voltage levels becomes a
 # transformer.

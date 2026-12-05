@@ -96,6 +96,38 @@ function constraint_current_balance(pm::_PMs.AbstractPowerModel, i::Int; nw::Int
 end
 
 # branch
+"""
+    constraint_branch(pm, b; nw)
+
+Ohm's law and the terminal currents of branch `b`: PowerModels'
+`constraint_current_from`, `constraint_current_to` and `constraint_voltage_drop`, unless the
+zero-sequence view (`ref_add_zero_sequence!`) opens the branch (`zs_open`) or earths one of
+its sides (`earth_fr`, `earth_to`), in which case `constraint_branch_zero_sequence` holds.
+"""
+function constraint_branch(pm::_PMs.AbstractPowerModel, b::Int; nw::Int=fundamental(pm))
+    br = _PMs.ref(pm, nw, :branch, b)
+    open     = get(br, "zs_open", false)  == true
+    earth_fr = get(br, "earth_fr", false) == true
+    earth_to = get(br, "earth_to", false) == true
+    if !(open || earth_fr || earth_to)
+        _PMs.constraint_current_from(pm, b, nw=nw)
+        _PMs.constraint_current_to(pm, b, nw=nw)
+        _PMs.constraint_voltage_drop(pm, b, nw=nw)
+        return
+    end
+
+    f_bus, t_bus = br["f_bus"], br["t_bus"]
+    f_idx, t_idx = (b, f_bus, t_bus), (b, t_bus, f_bus)
+    tm = get(br, "tap", 1.0); tm == 0.0 && (tm = 1.0)
+    sh = get(br, "shift", 0.0); tr, ti = tm * cos(sh), tm * sin(sh)
+
+    constraint_branch_zero_sequence(pm, nw, b, f_bus, t_bus, f_idx, t_idx,
+                                    br["br_r"], br["br_x"], tr, ti, tm,
+                                    get(br, "g_fr", 0.0), get(br, "b_fr", 0.0),
+                                    get(br, "g_to", 0.0), get(br, "b_to", 0.0),
+                                    open, earth_fr, earth_to)
+end
+
 ""
 function constraint_current_rms_limit(pm::_PMs.AbstractPowerModel, b::Int)
     branch = _PMs.ref(pm, fundamental(pm), :branch, b)

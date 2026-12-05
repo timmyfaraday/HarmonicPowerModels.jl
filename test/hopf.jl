@@ -21,6 +21,8 @@ Example considering harmonic optimal power flow for a two-bus example.
         # read-in data
         path = joinpath(HPM.BASE_DIR,"test/data/matpower/two_bus_example_hpf.m")
         data = HPM.parse_file(path)
+        # no zero-sequence line or generator data: the IV models use the positive-sequence data at the triplen harmonics
+        data["zero_sequence_fallback"] = true
 
         # set the formulation
         form = PMs.IVRPowerModel
@@ -46,6 +48,8 @@ Example considering harmonic optimal power flow for a two-bus example.
         # read-in data
         path = joinpath(HPM.BASE_DIR,"test/data/matpower/industrial_network_hopf.m")
         data = HPM.parse_file(path)
+        # no zero-sequence line or generator data: the IV models use the positive-sequence data at the triplen harmonics
+        data["zero_sequence_fallback"] = true
 
         # set the formulation
         form = PMs.IVRPowerModel

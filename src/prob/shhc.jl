@@ -52,7 +52,7 @@ function solve_shhc(hdata::Dict, ::Type{sHHC_QCQP}, optimizer;
     update_hdata_with_fairness_principle_data!(hdata, sHHC_QCQP, optimizer)
 
     return _PMs.solve_model(hdata, sHHC_QCQP, optimizer, build_shhc;
-                            ref_extensions      = [ref_add_filter!, ref_add_xfmr!],
+                            ref_extensions      = [ref_add_filter!, ref_add_xfmr!, ref_add_zero_sequence!],
                             solution_processors = [_HPM.sol_data_model!],
                             multinetwork        = true,
                             kwargs...)
@@ -268,7 +268,9 @@ end
 
 As above, from the (harmonic-scaled, possibly zero-sequence) data of branch `br`. A side
 that is earth in the zero-sequence view (`earth_fr`, `earth_to`) has zero voltage, so its
-coefficient is zero. `nothing` for a branch without series impedance.
+coefficient is zero, and the terminal current at that side is zero (`nothing`), since no
+zero-sequence current leaves a delta winding. `nothing` also for a branch without series
+impedance (open).
 """
 function _terminal_coefficients(br::Dict, side::Symbol)
     r, x = br["br_r"], br["br_x"]
@@ -278,8 +280,11 @@ function _terminal_coefficients(br::Dict, side::Symbol)
     cf, ct = _terminal_coefficients(1.0 / (r + im * x),
                                     complex(get(br, "g_fr", 0.0), get(br, "b_fr", 0.0)),
                                     complex(get(br, "g_to", 0.0), get(br, "b_to", 0.0)), tc, side)
-    get(br, "earth_fr", false) && (cf = zero(cf))
-    get(br, "earth_to", false) && (ct = zero(ct))
+    # a side that the zero-sequence view earths (a delta winding) carries no current, and
+    # the voltage of that side is zero in the current of the other side
+    get(br, side === :fr ? "earth_fr" : "earth_to", false) == true && return nothing
+    get(br, "earth_fr", false) == true && (cf = zero(cf))
+    get(br, "earth_to", false) == true && (ct = zero(ct))
     return cf, ct
 end
 

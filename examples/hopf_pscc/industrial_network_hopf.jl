@@ -4,6 +4,10 @@
 # Optimization with Power Harmonics.                                           #
 # See http://github.com/timmyfaraday/HarmonicPowerModels.jl                    #
 ################################################################################
+# Changes to the input data (v0.3.0): the case has no zero-sequence data, so   #
+# zero_sequence_fallback keeps the positive-sequence line and generator data   #
+# at the triplen harmonics, as in the paper.                                   #
+################################################################################
 # Authors: Tom Van Acker, Frederik Geth                                        #
 ################################################################################
 # Changelog:                                                                   #
@@ -36,6 +40,7 @@ solver = Ipopt.Optimizer
 # read-in data
 path = joinpath(HPM.BASE_DIR,"test/data/matpower/industrial_network_hopf.m")
 data = PowerModels.parse_file(path)
+data["zero_sequence_fallback"] = true    # no zero-sequence data, see the header
 
 # define the set of considered harmonics
 H = [1, 3, 5, 7, 9, 13]

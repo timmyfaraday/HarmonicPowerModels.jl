@@ -12,6 +12,10 @@
 # network based on the three methods. Second, the impact of underground cable  #
 # connections on the harmonic hosting capacity is investigated.                #
 ################################################################################
+# Changes to the input data (v0.3.0): the case has no zero-sequence data, so   #
+# zero_sequence_fallback keeps the positive-sequence data of the lines,        #
+# generators and bus shunts at the triplen harmonics, as in the paper.         #
+################################################################################
 # Authors: Tom Van Acker, Hakan Ergun                                          #
 ################################################################################
 # Changelog:                                                                   #
@@ -63,6 +67,10 @@ end
 # update branch limits in base case to make case feasible
 data["branch"]["22"]["rate_a"] = 0.25 * sqrt(3) / 0.9
 data["branch"]["13"]["rate_a"] = 0.25 * sqrt(3) / 0.9
+
+# no zero-sequence data: the positive-sequence data stand in at the triplen
+# harmonics, see the header
+data["zero_sequence_fallback"] = true
 
 # update the data dictionary with i_load and i_ratio of the buses
 ## nodal three-phase short-circuit current [pu], determined using GDT.jl (private)

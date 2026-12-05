@@ -687,17 +687,18 @@ Scaling an already scaled network (as `harmonic_network` does with the fundament
 replaces `vg_shift` instead of adding the vector-group phase again. Branches without
 `vg` are unchanged.
 Winding earthing (`gnd`, `re`, `xe`) enters the IV formulations through the
-`constraint_xfmr_winding_config` constraints of `xfmr` records, and the second-order cone
-program through the zero-sequence view of the network (`_zero_sequence_view`), for
-`xfmr` records and transformer branches alike. The network is marked with its
+`constraint_xfmr_winding_config` constraints of `xfmr` records and through the
+zero-sequence view (`ref_add_zero_sequence!`) for transformer branches, and the
+second-order cone program through the zero-sequence view of the network
+(`_zero_sequence_view`), for `xfmr` records and transformer branches alike. The network is marked with its
 `harmonic_sequence`; the optional zero-sequence data (`br_r0`, `br_x0`, `b0_fr`, `b0_to`,
 `re1`/`xe1`/`re2`/`xe2` of branches, `rsc0`/`xsc0` of generators) are scaled by the same
 rules, except that lumped earthing resistances `re1`/`re2` remain constant.
 This is the one copy of the scaling rules: [`replicate`](@ref) applies it per harmonic.
 """
 function _scale_network_to_harmonic!(ntw::Dict, nh::Real, sequence::Symbol)
-    # the sequence of this network, read by the zero-sequence view of the second-order
-    # cone program (`_zero_sequence_view`); ignored by the IV formulations
+    # the sequence of this network, read by the zero-sequence view
+    # (`_zero_sequence_view`, `ref_add_zero_sequence!`) of every formulation
     ntw["harmonic_sequence"] = sequence
 
     # re-evaluate the branch data

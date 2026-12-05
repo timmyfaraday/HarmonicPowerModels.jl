@@ -16,7 +16,7 @@
 function solve_hpf(hdata, model_type::Type, optimizer; kwargs...)
     return _PMs.solve_model(hdata, model_type, optimizer, build_hpf; 
                                 ref_extensions=[ref_add_filter!,
-                                                ref_add_xfmr!], 
+                                                ref_add_xfmr!, ref_add_zero_sequence!], 
                                 solution_processors=[_HPM.sol_data_model!], 
                                 multinetwork=true, kwargs...)
 end
@@ -80,10 +80,7 @@ function build_hpf(pm::_PMs.AbstractIVRModel)
 
         ### branch
         for b in _PMs.ids(pm, :branch, nw=n)
-            _PMs.constraint_current_from(pm, b, nw=n)
-            _PMs.constraint_current_to(pm, b, nw=n)
-
-            _PMs.constraint_voltage_drop(pm, b, nw=n)
+            constraint_branch(pm, b, nw=n)
         end
 
         ### generator — harmonic subtransient-impedance shunt to ground

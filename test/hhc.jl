@@ -16,6 +16,8 @@
         # read-in data 
         path = joinpath(HPM.BASE_DIR,"test/data/matpower/industrial_network_hhc.m")
         data = HPM.parse_file(path)
+        # no zero-sequence line or generator data: the IV models use the positive-sequence data at the triplen harmonics
+        data["zero_sequence_fallback"] = true
 
         # set the formulation
         form = dHHC_NLP
@@ -228,6 +230,8 @@
         # read-in data 
         path = joinpath(HPM.BASE_DIR,"test/data/matpower/industrial_network_hhc.m")
         data = HPM.parse_file(path)
+        # no zero-sequence line or generator data: the IV models use the positive-sequence data at the triplen harmonics
+        data["zero_sequence_fallback"] = true
 
         # set the formulation
         form = dHHC_SOC
@@ -446,6 +450,8 @@
         # read-in data 
         path = joinpath(HPM.BASE_DIR,"test/data/matpower/industrial_network_hhc.m")
         data = HPM.parse_file(path)
+        # no zero-sequence line or generator data: the IV models use the positive-sequence data at the triplen harmonics
+        data["zero_sequence_fallback"] = true
 
         # set the formulation
         form_nlp = dHHC_NLP
@@ -480,6 +486,8 @@
         # principle must build the transformer reference (xfmr_arcs)
         path = joinpath(HPM.BASE_DIR,"test/data/matpower/industrial_network_hhc.m")
         data = HPM.parse_file(path)
+        # no zero-sequence line or generator data: the IV models use the positive-sequence data at the triplen harmonics
+        data["zero_sequence_fallback"] = true
         data["principle"] = "Kalai-Smorodinsky bargaining"
 
         H = [1, 3, 5, 7]
@@ -499,6 +507,8 @@
         # sequence voltage at zero, rather than leave it free
         path = joinpath(HPM.BASE_DIR,"test/data/matpower/industrial_network_hhc.m")
         data = HPM.parse_file(path)
+        # no zero-sequence line or generator data: the IV models use the positive-sequence data at the triplen harmonics
+        data["zero_sequence_fallback"] = true
         data["principle"] = "maximum efficiency"
         for xfmr in values(data["xfmr"])
             xfmr["r1"] = 0.0
@@ -515,7 +525,7 @@
         @test all(haskey(load, "cmdmax") for load in values(hdata_imp["nw"]["3"]["load"]))
 
         pm = PMs.instantiate_model(hdata, dHHC_SOC, HPM.build_hhc;
-                                   ref_extensions=[HPM.ref_add_filter!, HPM.ref_add_xfmr!])
+                                   ref_extensions=[HPM.ref_add_filter!, HPM.ref_add_xfmr!, HPM.ref_add_zero_sequence!])
         results_hhc = PMs.optimize_model!(pm, optimizer=solver_soc)
         @test results_hhc["termination_status"] in (OPTIMAL, ALMOST_OPTIMAL)
         ndelta = 0
@@ -536,6 +546,8 @@
         # unit 4 injects more at h = 3 than its former rating |S| / vmin
         path = joinpath(HPM.BASE_DIR,"test/data/matpower/industrial_network_hhc.m")
         data = HPM.parse_file(path)
+        # no zero-sequence line or generator data: the IV models use the positive-sequence data at the triplen harmonics
+        data["zero_sequence_fallback"] = true
         data["principle"] = "Kalai-Smorodinsky bargaining"
         data["angle_reference"] = "global"
 
@@ -553,6 +565,8 @@
         # impedance method must reproduce the exact per-unit pre-solve
         path = joinpath(HPM.BASE_DIR,"test/data/matpower/industrial_network_hhc.m")
         data = HPM.parse_file(path)
+        # no zero-sequence line or generator data: the IV models use the positive-sequence data at the triplen harmonics
+        data["zero_sequence_fallback"] = true
         data["principle"] = "Kalai-Smorodinsky bargaining"
 
         hdata = HPM.replicate(data, H=[1, 3, 5, 7, 9])
@@ -583,6 +597,8 @@
         # of the model and give the same optimum as relaxing them.
         path = joinpath(HPM.BASE_DIR,"test/data/matpower/industrial_network_hhc.m")
         data = HPM.parse_file(path)
+        # no zero-sequence line or generator data: the IV models use the positive-sequence data at the triplen harmonics
+        data["zero_sequence_fallback"] = true
         data["principle"] = "maximum efficiency"
         data["angle_reference"] = "global"
 
@@ -604,7 +620,7 @@
         ncones(pm) = JuMP.num_constraints(pm.model, Vector{JuMP.AffExpr}, JuMP.MOI.SecondOrderCone) +
                      JuMP.num_constraints(pm.model, Vector{JuMP.VariableRef}, JuMP.MOI.SecondOrderCone)
         build(hd) = PMs.instantiate_model(hd, dHHC_SOC, HPM.build_hhc;
-                        ref_extensions=[HPM.ref_add_filter!, HPM.ref_add_xfmr!])
+                        ref_extensions=[HPM.ref_add_filter!, HPM.ref_add_xfmr!, HPM.ref_add_zero_sequence!])
         pm_off, pm_rel = build(hdata_off), build(hdata_rel)
 
         # one rms and one thd cone per bus and one rms cone per branch end are gone
@@ -624,6 +640,8 @@
         # limited), each with the fundamental current subtracted from the rating
         path = joinpath(HPM.BASE_DIR,"test/data/matpower/industrial_network_hhc.m")
         data = HPM.parse_file(path)
+        # no zero-sequence line or generator data: the IV models use the positive-sequence data at the triplen harmonics
+        data["zero_sequence_fallback"] = true
         data["principle"] = "maximum efficiency"
         data["angle_reference"] = "global"
 
@@ -634,7 +652,7 @@
         ncones(pm) = JuMP.num_constraints(pm.model, Vector{JuMP.AffExpr}, JuMP.MOI.SecondOrderCone) +
                      JuMP.num_constraints(pm.model, Vector{JuMP.VariableRef}, JuMP.MOI.SecondOrderCone)
         build(hd) = PMs.instantiate_model(hd, dHHC_SOC, HPM.build_hhc;
-                        ref_extensions=[HPM.ref_add_filter!, HPM.ref_add_xfmr!])
+                        ref_extensions=[HPM.ref_add_filter!, HPM.ref_add_xfmr!, HPM.ref_add_zero_sequence!])
 
         hd_on = deepcopy(hdata)
         hd_on["hhc_limits"] = Dict("unit_current_rms" => true, "gen_current_rms" => true)

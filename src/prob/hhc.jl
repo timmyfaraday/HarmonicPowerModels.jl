@@ -68,7 +68,7 @@ function solve_hhc(hdata, model_type::Type, optimizer; kwargs...)
     # solve non-linear harmonic hosting capacity problem
     return _PMs.solve_model(hdata, model_type, optimizer, build_hhc; 
                                 ref_extensions=[ref_add_filter!,
-                                                ref_add_xfmr!], 
+                                                ref_add_xfmr!, ref_add_zero_sequence!], 
                                 solution_processors=[ _HPM.sol_data_model!], 
                                 multinetwork=true, kwargs...)
 end
@@ -83,7 +83,7 @@ function solve_hhc(hdata, model_type::Type, hhc_optimizer, hpf_optimizer; kwargs
     # solve second order cone harmonic hosting capacity problem
     return _PMs.solve_model(hdata, model_type, hhc_optimizer, build_hhc; 
                                 ref_extensions=[ref_add_filter!,
-                                                ref_add_xfmr!], 
+                                                ref_add_xfmr!, ref_add_zero_sequence!], 
                                 solution_processors=[ _HPM.sol_data_model!], 
                                 multinetwork=true, kwargs...)
 end
@@ -174,10 +174,7 @@ function build_hhc(pm::dHHC_NLP)
 
         ### branch
         for b in _PMs.ids(pm, :branch, nw=n)
-            _PMs.constraint_current_from(pm, b, nw=n)
-            _PMs.constraint_current_to(pm, b, nw=n)
-
-            _PMs.constraint_voltage_drop(pm, b, nw=n)
+            constraint_branch(pm, b, nw=n)
         end
 
         ### generator — harmonic subtransient-impedance shunt to ground
@@ -278,10 +275,7 @@ function build_hhc(pm::dHHC_SOC)
 
         ### branch
         for b in _PMs.ids(pm, :branch, nw=n)
-            _PMs.constraint_current_from(pm, b, nw=n)
-            _PMs.constraint_current_to(pm, b, nw=n)
-
-            _PMs.constraint_voltage_drop(pm, b, nw=n)
+            constraint_branch(pm, b, nw=n)
         end
 
         ### generator — harmonic subtransient-impedance shunt to ground

@@ -1,6 +1,6 @@
 ################################################################################
 # HarmonicPowerModels.jl                                                       #
-# Zero-sequence network of the second-order cone program (sHHC_SOC, RHHC).    #
+# Zero-sequence network of every formulation (IV, sHHC_SOC, RHHC).             #
 #                                                                               #
 # At a zero-sequence harmonic (h ≡ 0 mod 3) the network of the reduced         #
 # program is not the positive-sequence one: transformers pass, earth or block  #
@@ -10,8 +10,9 @@
 # taken as unearthed stars. `_zero_sequence_view` converts a harmonic network  #
 # into an equivalent network in the keys the positive-sequence code reads, so  #
 # the admittance, the transfer impedances and the branch currents need no      #
-# separate zero-sequence path. The IV formulations are not affected: they      #
-# model the windings in their own constraints.                                  #
+# separate zero-sequence path. The IV formulations read the same view of their #
+# branches, generators and bus shunts (`ref_add_zero_sequence!`) and model the  #
+# windings of `xfmr` records in their own constraints.                          #
 #                                                                               #
 # Transformer windings (`vg` = "<side 1><side 2><clock>", e.g., "Yd11";        #
 # `gnd1`/`gnd2` = 1 for an earthed star, neutral impedance re + j xe):          #
@@ -75,6 +76,7 @@ function _zs_transformer_branch!(br::Dict, ntw::Dict, id)
     zn2 = 3 * complex(get(br, "re2", 0.0), get(br, "xe2", 0.0))
     kind, zeq = _zs_combination(s1, s2, z, zn1, zn2)
     br["br_r"], br["br_x"] = kind === :open ? (0.0, 0.0) : (real(zeq), imag(zeq))
+    br["zs_open"]  = kind === :open
     for k in ("g_fr", "b_fr", "g_to", "b_to"); br[k] = 0.0; end
     br["earth_fr"] = kind === :shunt_to          # the from side is earth (a delta winding)
     br["earth_to"] = kind === :shunt_fr
@@ -85,19 +87,22 @@ function _zs_transformer_branch!(br::Dict, ntw::Dict, id)
     return br
 end
 
-function _zs_plain_branch!(br::Dict, id)
+function _zs_plain_branch!(br::Dict, id, fallback::Bool)
     get(br, "sequence_data", nothing) === :zero && return br     # a network model's own data
     if get(br, "zero_sequence_open", false)
         br["br_r"], br["br_x"] = 0.0, 0.0
         for k in ("g_fr", "b_fr", "g_to", "b_to"); br[k] = 0.0; end
+        br["zs_open"] = true
     elseif haskey(br, "br_x0")
         br["br_r"] = get(br, "br_r0", 0.0); br["br_x"] = br["br_x0"]
         br["g_fr"] = get(br, "g0_fr", 0.0); br["b_fr"] = get(br, "b0_fr", 0.0)
         br["g_to"] = get(br, "g0_to", 0.0); br["b_to"] = get(br, "b0_to", 0.0)
-    else
+    elseif !fallback
         error("zero sequence: branch $id has no zero-sequence data; give br_r0, br_x0 " *
               "(and b0_fr, b0_to), model it with a network model that serves the zero " *
-              "sequence, or set zero_sequence_open = true")
+              "sequence, set zero_sequence_open = true, or set " *
+              "data[\"zero_sequence_fallback\"] = true before `replicate` to use its " *
+              "positive-sequence data")
     end
     return br
 end
@@ -119,18 +124,31 @@ to positive-sequence values.
   with `zero_sequence_open` or without a positive-sequence earth path, else an error.
 - Bus shunts: unearthed stars (dropped) unless `earthed = true`.
 - `xfmr` records: the winding rules, from `cnf1`/`cnf2`, `gnd1`/`gnd2`, `re`/`xe`, with
-  a shunt added as an earthed bus shunt.
+  a shunt added as an earthed bus shunt. With `xfmr = false` they are left as they are,
+  for the IV formulations, which model their windings in their own constraints.
+
+A branch that the view opens carries `zs_open = true`; a winding pair that earths one
+side carries `earth_fr` or `earth_to`.
+
+With `ntw["zero_sequence_fallback"] = true` (set by `replicate` from
+`data["zero_sequence_fallback"]`), missing zero-sequence data fall back to the
+positive-sequence data instead of raising an error: a branch without `br_x0` keeps its
+positive-sequence impedance and shunts, a generator without `rsc0`/`xsc0` keeps its
+positive-sequence admittance and a bus shunt without `earthed` is taken as earthed.
+Transformer branches still need their `gnd` data.
 """
-function _zero_sequence_view(ntw::Dict)
+function _zero_sequence_view(ntw::Dict; xfmr::Bool = true)
     get(ntw, "harmonic_sequence", :positive) === :zero || return ntw
     get(ntw, "zero_sequence_view", false) && return ntw
+    fallback = get(ntw, "zero_sequence_fallback", false) == true
     out = copy(ntw)
     out["zero_sequence_view"] = true
 
     out["branch"] = Dict{String,Any}()
     for (id, br0) in ntw["branch"]
         br = copy(br0)
-        haskey(br, "vg") ? _zs_transformer_branch!(br, ntw, id) : _zs_plain_branch!(br, id)
+        haskey(br, "vg") ? _zs_transformer_branch!(br, ntw, id) :
+                           _zs_plain_branch!(br, id, fallback)
         out["branch"][id] = br
     end
 
@@ -144,17 +162,20 @@ function _zero_sequence_view(ntw::Dict)
         elseif get(g, "zero_sequence_open", false) ||
                (iszero(get(g, "gsc", 0.0)) && iszero(get(g, "bsc", 0.0)))
             g["gsc"], g["bsc"] = 0.0, 0.0
+        elseif fallback
+            # the positive-sequence admittance stands in for the zero-sequence one
         else
             error("zero sequence: generator $id has no zero-sequence impedance; give rsc0, " *
-                  "xsc0 (e.g., the leakage of its YNd step-up) or set zero_sequence_open = true")
+                  "xsc0 (e.g., the leakage of its YNd step-up), set zero_sequence_open = true, " *
+                  "or set data[\"zero_sequence_fallback\"] = true before `replicate`")
         end
         out["gen"][id] = g
     end
 
     out["shunt"] = Dict{String,Any}(id => s for (id, s) in get(ntw, "shunt", Dict{String,Any}())
-                                    if get(s, "earthed", false))
+                                    if get(s, "earthed", fallback) == true)
 
-    if haskey(ntw, "xfmr")
+    if xfmr && haskey(ntw, "xfmr")
         out["xfmr"] = Dict{String,Any}()
         for (id, x0) in ntw["xfmr"]
             x  = copy(x0)

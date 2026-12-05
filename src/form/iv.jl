@@ -218,6 +218,64 @@ function constraint_current_balance(pm::_PMs.AbstractIVRModel, n::Int, i, bus_ar
 end
 
 # branch
+"""
+    constraint_branch_zero_sequence(pm, nw, b, f_bus, t_bus, f_idx, t_idx, r, x, tr, ti,
+                                    tm, g_fr, b_fr, g_to, b_to, open, earth_fr, earth_to)
+
+Branch `b` in the zero-sequence view of the network. An open branch carries no current.
+A winding pair that earths one side (a delta winding) is a shunt through the leakage
+impedance at the other side: the voltage of the earthed side is zero in Ohm's law and
+the terminal current there is zero, since no zero-sequence current leaves a delta
+winding. The other side follows PowerModels' `constraint_current_from`/`_to`.
+"""
+function constraint_branch_zero_sequence(pm::_PMs.AbstractIVRModel, n::Int, b, f_bus, t_bus,
+                                         f_idx, t_idx, r, x, tr, ti, tm,
+                                         g_fr, b_fr, g_to, b_to,
+                                         open::Bool, earth_fr::Bool, earth_to::Bool)
+    vr  = _PMs.var(pm, n, :vr)
+    vi  = _PMs.var(pm, n, :vi)
+    cr  = _PMs.var(pm, n, :cr)
+    ci  = _PMs.var(pm, n, :ci)
+    csr = _PMs.var(pm, n, :csr)
+    csi = _PMs.var(pm, n, :csi)
+
+    if open
+        for a in (f_idx, t_idx)
+            JuMP.@constraint(pm.model, cr[a] == 0)
+            JuMP.@constraint(pm.model, ci[a] == 0)
+        end
+        JuMP.@constraint(pm.model, csr[b] == 0)
+        JuMP.@constraint(pm.model, csi[b] == 0)
+        return
+    end
+
+    # the voltage of an earthed side is zero
+    vr_fr = earth_fr ? JuMP.AffExpr(0.0) : 1.0 * vr[f_bus]
+    vi_fr = earth_fr ? JuMP.AffExpr(0.0) : 1.0 * vi[f_bus]
+    vr_to = earth_to ? JuMP.AffExpr(0.0) : 1.0 * vr[t_bus]
+    vi_to = earth_to ? JuMP.AffExpr(0.0) : 1.0 * vi[t_bus]
+
+    # Ohm's law (PowerModels' constraint_voltage_drop)
+    JuMP.@constraint(pm.model, vr_to == (vr_fr * tr + vi_fr * ti) / tm^2 - r * csr[b] + x * csi[b])
+    JuMP.@constraint(pm.model, vi_to == (vi_fr * tr - vr_fr * ti) / tm^2 - r * csi[b] - x * csr[b])
+
+    # terminal currents, zero at an earthed side
+    if earth_fr
+        JuMP.@constraint(pm.model, cr[f_idx] == 0)
+        JuMP.@constraint(pm.model, ci[f_idx] == 0)
+    else
+        JuMP.@constraint(pm.model, cr[f_idx] == (tr * csr[b] - ti * csi[b] + g_fr * vr_fr - b_fr * vi_fr) / tm^2)
+        JuMP.@constraint(pm.model, ci[f_idx] == (tr * csi[b] + ti * csr[b] + g_fr * vi_fr + b_fr * vr_fr) / tm^2)
+    end
+    if earth_to
+        JuMP.@constraint(pm.model, cr[t_idx] == 0)
+        JuMP.@constraint(pm.model, ci[t_idx] == 0)
+    else
+        JuMP.@constraint(pm.model, cr[t_idx] == -csr[b] + g_to * vr_to - b_to * vi_to)
+        JuMP.@constraint(pm.model, ci[t_idx] == -csi[b] + g_to * vi_to + b_to * vr_to)
+    end
+end
+
 ""
 function constraint_current_rms_limit(pm::_PMs.AbstractIVRModel, f_idx, t_idx, c_rating)
     crf =  [_PMs.var(pm, n, :cr, f_idx) for n in sorted_nw_ids(pm)]
