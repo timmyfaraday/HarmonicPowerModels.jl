@@ -237,4 +237,83 @@
         @test length(hdata["nw"]["3"]["bus"]) == nbus - 1
     end
 
+    # ── G. passive tuned shunt filters in every formulation ───────────────────
+    @testset "G. passive tuned shunt filter" begin
+        base = HPM.parse_file(joinpath(HPM.BASE_DIR, "test", "data", "matpower",
+                                       "two_bus_example_hpf.m"))
+        for (_, b) in base["bus"]; b["ref_angle"] = 0.0; end
+        base["principle"] = "absolute equality"
+        # a filter tuned to the 4.7th: xc / xl = 4.7²
+        xl = 0.02; xc = 4.7^2 * xl; r = 0.005
+        base["shunt_filter"] = Dict{String,Any}(
+            "1" => Dict{String,Any}("index" => 1, "bus" => 2, "r" => r, "xl" => xl, "xc" => xc),
+            "2" => Dict{String,Any}("index" => 2, "bus" => 2, "r" => r, "xl" => xl, "xc" => xc,
+                                    "status" => 0))
+        hd = HPM.replicate(deepcopy(base); H = [1, 5, 7])
+        for h in (1, 5, 7)
+            sh = [s for s in values(hd["nw"]["$h"]["shunt"]) if haskey(s, "filter_xl")]
+            @test length(sh) == 1                              # the filter out of service is dropped
+            @test complex(sh[1]["gs"], sh[1]["bs"]) ≈ 1 / complex(r, h * xl - xc / h)
+            @test sh[1]["earthed"] == false
+        end
+        # rescaling the fundamental gives the same admittance (robust program)
+        ntw = HPM.harmonic_network(hd, 5; sequence = :negative)
+        f5  = only(s for s in values(ntw["shunt"]) if haskey(s, "filter_xl"))
+        @test complex(f5["gs"], f5["bs"]) ≈ 1 / complex(r, 5xl - xc / 5)
+        # the kernel path stamps the filter too
+        _, bi = HPM._bus_id_map(base)
+        nof = deepcopy(base); delete!(nof, "shunt_filter")
+        @test HPM.build_harmonic_Ybus(base, 5) - HPM.build_harmonic_Ybus(nof, 5) ≈
+              (y = zeros(ComplexF64, length(bi), length(bi)); y[bi[2], bi[2]] = 1 / complex(r, 5xl - xc / 5); y)
+
+        # dHHC_SOC ≡ sHHC_SOC with the filter, and the filter matters
+        α̂, β̂ = 4.0414, 4.7762
+        Eω   = α̂ / (α̂ + β̂)
+        d2r  = π / 180
+        θ    = Dict(5 => 4.75d2r + (40.05d2r - 4.75d2r) * Eω,
+                    7 => -22.77d2r + (27.51d2r + 22.77d2r) * Eω)
+        pce_params = Dict{String,Any}(
+            "alpha_hat" => α̂, "beta_hat" => β̂, "delta" => 2, "epsilon" => 0.10,
+            "harmonics" => Dict(h => (v, v) for (h, v) in θ))
+        hd_det = HPM.replicate(deepcopy(base); H = [1, 5, 7])
+        for (nw, ntw) in hd_det["nw"]
+            nh = parse(Int, nw); nh == 1 && continue
+            for (_, ld) in ntw["load"]; ld["ref_angle"] = rad2deg(θ[nh]); end
+        end
+        sol_det = HPM.solve_hhc(hd_det, dHHC_SOC, solver_soc, solver_nlp)
+        soc(d)  = HPM.solve_shhc(HPM.replicate(deepcopy(d); H = [1, 5, 7]), sHHC_SOC,
+                                 solver_soc; pce_params = deepcopy(pce_params),
+                                 hpf_optimizer = solver_nlp)
+        sol_soc = soc(base)
+        @test sol_det["termination_status"] == OPTIMAL
+        @test sol_soc["termination_status"] == OPTIMAL
+        @test isapprox(sol_soc["objective_value"], sol_det["objective"]; rtol = 1e-6)
+        @test !isapprox(soc(nof)["objective_value"], sol_soc["objective_value"]; rtol = 1e-2)
+    end
+
+    # ── H. out-of-service elements are removed for every formulation ──────────
+    @testset "H. element status" begin
+        data = HPM.parse_file(joinpath(HPM.BASE_DIR, "examples", "rhhc", "data", "hello_world.m"))
+        # a parallel line and a capacitor bank, both switched off
+        extra = deepcopy(data["branch"]["4"]); extra["index"] = 5; extra["br_status"] = 0
+        data["branch"]["5"] = extra
+        data["shunt"] = Dict{String,Any}("1" => Dict{String,Any}("index" => 1, "shunt_bus" => 4,
+            "gs" => 0.0, "bs" => 0.3, "status" => 0))
+        data["load"]["1"]["status"] = 0
+        hd = HPM.replicate(deepcopy(data); H = [1, 5, 7])
+        for (_, ntw) in hd["nw"]
+            @test !haskey(ntw["branch"], "5")
+            @test isempty(ntw["shunt"])
+            @test !haskey(ntw["load"], "1")
+        end
+        @test haskey(data["branch"], "5")                     # the input is not modified
+        ref = deepcopy(data)
+        delete!(ref["branch"], "5"); empty!(ref["shunt"]); delete!(ref["load"], "1")
+        hr = HPM.replicate(ref; H = [1, 5, 7])
+        _, bi = HPM._bus_id_map(data)
+        for h in (5, 7)
+            @test HPM._harmonic_admittance(hd["nw"]["$h"], bi) ≈ HPM._harmonic_admittance(hr["nw"]["$h"], bi)
+        end
+    end
+
 end

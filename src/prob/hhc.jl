@@ -248,7 +248,7 @@ function build_hhc(pm::dHHC_SOC)
     end
     ### xfmr
     for x in ids(pm, :xfmr)
-        # constraint_xfmr_current_rms_limit(pm, x)
+        hhc_limit_active(pm, "current_rms") && constraint_xfmr_current_rms_limit(pm, x)
     end
     ### harmonic unit
     for l in ids(pm, :load)

@@ -59,7 +59,8 @@ function build_harmonic_Ybus(data::Dict, h::Int)
 
     sequence = harmonic_sequence(h)
     if sequence === :zero
-        ntw = _scale_network_to_harmonic!(deepcopy(data), h, sequence)
+        ntw = _scale_network_to_harmonic!(
+                  _add_shunt_filters!(_drop_out_of_service!(deepcopy(data))), h, sequence)
         return _harmonic_admittance(_zero_sequence_view(ntw), bus_idx)
     end
     Y = zeros(ComplexF64, n_bus, n_bus)
@@ -104,10 +105,17 @@ function build_harmonic_Ybus(data::Dict, h::Int)
         bs_h = bs >= 0.0 ? bs * h : bs / h
         Y[s, s] += get(shunt, "gs", 0.0) + im * bs_h
     end
+    # passive tuned shunt filters (`_add_shunt_filters!`)
+    for (id, f) in get(data, "shunt_filter", Dict{String,Any}())
+        get(f, "status", 1) == 0 && continue
+        s = bus_idx[f["bus"]]
+        Y[s, s] += _shunt_filter_admittance(f["r"], f["xl"], f["xc"], h)
+    end
 
     # ── transformers ──────────────────────────────────────────────────────────
     if haskey(data, "xfmr")
         for xfmr in values(data["xfmr"])
+            get(xfmr, "status", 1) == 0 && continue
             fr = bus_idx[xfmr["f_bus"]]
             to = bus_idx[xfmr["t_bus"]]
 

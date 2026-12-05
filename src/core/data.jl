@@ -738,6 +738,14 @@ function _scale_network_to_harmonic!(ntw::Dict, nh::Real, sequence::Symbol)
     # understates a capacitor bank by a factor h and overstates a reactor by
     # the same factor, which is exactly where harmonic resonances live.
     for shunt in values(get(ntw, "shunt", Dict{String,Any}()))
+        if haskey(shunt, "filter_xl")
+            # a passive tuned shunt filter (`_add_shunt_filters!`): its admittance at nh,
+            # from its fundamental data, so rescaling gives the same value
+            y = _shunt_filter_admittance(shunt["filter_r"], shunt["filter_xl"],
+                                         shunt["filter_xc"], nh)
+            shunt["gs"], shunt["bs"] = real(y), imag(y)
+            continue
+        end
         haskey(shunt, "bs") || continue
         shunt["bs"] = shunt["bs"] >= 0.0 ? shunt["bs"] * nh : shunt["bs"] / nh
     end
@@ -806,6 +814,84 @@ function _vector_group_angle(vg::AbstractString, sequence::Symbol)
 end
 
 """
+    _drop_out_of_service!(ntw) -> ntw
+
+Remove the elements of network `ntw` that are out of service, with PowerModels' rules
+(`ref_add_core!`), so that the IV formulations, which PowerModels filters, and the
+second-order cone and robust programs, which read the data, see the same network:
+buses with `bus_type` 4, and branches (`br_status`), generators (`gen_status`), loads,
+bus shunts, `xfmr` records, active filters and passive shunt filters (`status`) that are
+switched off or connected to a removed bus.
+"""
+function _drop_out_of_service!(ntw::Dict)
+    buses = get(ntw, "bus", Dict{String,Any}())
+    for (i, bus) in collect(buses)
+        get(bus, "bus_type", 1) == 4 && delete!(buses, i)
+    end
+    live(id) = haskey(buses, string(id))
+    for (key, status, bus_keys) in (("branch", "br_status", ("f_bus", "t_bus")),
+                                    ("gen",    "gen_status", ("gen_bus",)),
+                                    ("load",   "status", ("load_bus",)),
+                                    ("shunt",  "status", ("shunt_bus",)),
+                                    ("xfmr",   "status", ("f_bus", "t_bus")),
+                                    ("filter", "status", ("bus",)),
+                                    ("shunt_filter", "status", ("bus",)))
+        haskey(ntw, key) || continue
+        items = ntw[key]
+        for (id, item) in collect(items)
+            (get(item, status, 1) == 0 || !all(live(item[k]) for k in bus_keys if haskey(item, k))) &&
+                delete!(items, id)
+        end
+    end
+    return ntw
+end
+
+"""
+    _shunt_filter_admittance(r, xl, xc, nh) -> ComplexF64
+
+Admittance at harmonic order `nh` of a passive tuned shunt filter, a series RLC branch
+to earth with resistance `r`, and inductive and capacitive reactances `xl` and `xc` at
+the fundamental: `1 / (r + j(nh·xl − xc/nh))`. The resistance is taken as frequency
+independent, so the quality factor of the filter is set by `r`. The filter is tuned to
+the order `sqrt(xc/xl)`.
+"""
+_shunt_filter_admittance(r, xl, xc, nh) = 1 / complex(r, nh * xl - xc / nh)
+
+"""
+    _add_shunt_filters!(ntw) -> ntw
+
+Add every passive tuned shunt filter of `ntw["shunt_filter"]` (columns `bus`, `r`, `xl`,
+`xc` in pu at the fundamental, optional `status` and `earthed`) to `ntw["shunt"]` as a bus
+shunt carrying `filter_r`, `filter_xl` and `filter_xc`. `_scale_network_to_harmonic!` sets
+its `gs` and `bs` to the filter admittance at each harmonic, so every formulation models
+it as a bus shunt. In the zero sequence the filter is an unearthed star, i.e., blocked,
+unless `earthed = 1`, also with `zero_sequence_fallback`. Calling it twice adds nothing.
+"""
+function _add_shunt_filters!(ntw::Dict)
+    haskey(ntw, "shunt_filter") || return ntw
+    shunts = get!(ntw, "shunt", Dict{String,Any}())
+    next = maximum((parse(Int, k) for k in keys(shunts)); init = 0)
+    for id in sort(collect(keys(ntw["shunt_filter"])), by = k -> parse(Int, k))
+        f = ntw["shunt_filter"][id]
+        any(get(s, "filter_id", nothing) == id for s in values(shunts)) && continue
+        get(f, "status", 1) == 0 && continue
+        xl, xc = Float64(f["xl"]), Float64(f["xc"])
+        xl > 0.0 && xc > 0.0 ||
+            error("shunt filter $id: xl and xc must be positive, got xl = $xl, xc = $xc")
+        y = _shunt_filter_admittance(Float64(f["r"]), xl, xc, 1)
+        next += 1
+        shunt = Dict{String,Any}("index" => next, "shunt_bus" => f["bus"], "status" => 1,
+            "gs" => real(y), "bs" => imag(y), "filter_id" => id,
+            "filter_r" => Float64(f["r"]), "filter_xl" => xl, "filter_xc" => xc,
+            "source_id" => Any["shunt_filter", parse(Int, id)])
+        # an unearthed star unless stated, also with `zero_sequence_fallback`
+        shunt["earthed"] = get(f, "earthed", 0) == 1 || get(f, "earthed", false) == true
+        shunts["$next"] = shunt
+    end
+    return ntw
+end
+
+"""
     HarmonicPowerModels.replicate
 """
 function _HPM.replicate(data::Dict{String, Any};
@@ -847,6 +933,13 @@ function _HPM.replicate(data::Dict{String, Any};
     ### create multi-network data structure, only keep ntws in H ###############
     hdata = _PMs.replicate(data, last(H))
     for nh in 1:last(H) if nh ∉ H delete!(hdata["nw"],"$nh") end end
+
+    # every formulation sees the same network: out-of-service elements are removed
+    # and passive tuned shunt filters become bus shunts (scaled per harmonic below)
+    for ntw in values(hdata["nw"])
+        _drop_out_of_service!(ntw)
+        _add_shunt_filters!(ntw)
+    end
 
     # add bus_id
     hdata["bus_id"] = bus_id

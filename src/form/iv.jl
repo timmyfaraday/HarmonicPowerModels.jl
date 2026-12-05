@@ -640,5 +640,6 @@ function constraint_xfmr_current_rms_limit(pm::dHHC_SOC, idx, c_rating, cm_fund)
     crx =  [_PMs.var(pm, n, :crx, idx) for n in sorted_nw_ids(pm) if n ≠ fundamental(pm)]
     cix =  [_PMs.var(pm, n, :cix, idx) for n in sorted_nw_ids(pm) if n ≠ fundamental(pm)]
 
-    JuMP.@constraint(pm.model, [sqrt(c_rating^2 - cm_fund^2); vcat(crx, cix)] in JuMP.SecondOrderCone())
+    JuMP.@constraint(pm.model, [_rms_headroom(c_rating, cm_fund, "transformer winding $idx");
+                                vcat(crx, cix)] in JuMP.SecondOrderCone())
 end
