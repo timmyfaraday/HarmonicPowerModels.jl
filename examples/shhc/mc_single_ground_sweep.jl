@@ -21,6 +21,11 @@ mosek_soc  = optimizer_with_attributes(Mosek.Optimizer,"QUIET"=>true,
                 "MSK_DPAR_OPTIMIZER_MAX_TIME"=>TLIM)
 
 data = PowerModels.parse_file(joinpath(@__DIR__,"data","30bus_network_shhc.m"))
+# Input-data change: with bus 1 the only slack, branch 1→2 carries 1.778 pu at the
+# fundamental, above its current rating of 1.468 pu (138 MVA / 0.94 pu), which leaves no
+# headroom for harmonic current and no solution. Its rating is raised to 200 MVA
+# (2.128 pu), so the sweep compares the grounding models rather than this overload.
+data["branch"]["1"]["rate_a"] = 2.0
 H=[1,5,7,11,13]; harm=[5,7,11,13]
 outdir = joinpath(@__DIR__,"output"); mkpath(outdir)
 all_units = sort(parse.(Int, collect(keys(data["load"]))))

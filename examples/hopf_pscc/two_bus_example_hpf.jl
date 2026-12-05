@@ -67,7 +67,7 @@ data    = vcat( hcat("i",   "h=1",  Um(1,1),    Ua(3,1),    RMS(1),     THD(1)),
                 hcat("",    "h=3",  Um(3,1),    Ua(3,1),    "",         ""),
                 hcat("j",   "h=1",  Um(1,2),    Ua(3,2),    RMS(2),     THD(2)),
                 hcat("",    "h=3",  Um(3,2),    Ua(3,2),    "",         ""));
-pretty_table(data, header=header)
+pretty_table(data, column_labels=collect(header))
 
 ## load results 
 Id(nh,nl)   = round(results["solution"]["nw"]["$nh"]["load"]["$nl"]["crd"] +
@@ -83,7 +83,7 @@ header  = (
           );
 data    = vcat( hcat("d",   "h=1",  Pd(1,1),    Qd(1,1),    Id(1,1),    Idm(1,1)),
                 hcat("",    "h=3",  Pd(3,1),    Qd(3,1),    Id(3,1),    Idm(3,1)));
-pretty_table(data, header=header)
+pretty_table(data, column_labels=collect(header))
 
 ## generator results
 Ig(nh,ng)   = round(results["solution"]["nw"]["$nh"]["gen"]["$ng"]["crg"] +
@@ -99,7 +99,7 @@ header  = (
           );
 data    = vcat( hcat("g",   "h=1",  Pg(1,1),    Qg(1,1),    Ig(1,1),    Igm(1,1)),
                 hcat("",    "h=3",  Pg(3,1),    Qg(3,1),    Ig(3,1),    Igm(3,1)));
-pretty_table(data, header=header)
+pretty_table(data, column_labels=collect(header))
 
 ## branch results
 Ib_fr(nh,nb)   = round(results["solution"]["nw"]["$nh"]["branch"]["$nb"]["cr_fr"] +
@@ -121,4 +121,4 @@ header  = (
           );
 data    = vcat( hcat("g",   "h=1",  Pb_fr(1,1), Qb_fr(1,1), Ib_fr(1,1), Ploss(1,1)),
                 hcat("",    "h=3",  Pb_fr(3,1), Qb_fr(3,1), Ib_fr(3,1), Ploss(3,1)));
-pretty_table(data, header=header)
+pretty_table(data, column_labels=collect(header))

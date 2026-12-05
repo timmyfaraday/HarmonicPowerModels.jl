@@ -14,10 +14,10 @@
 #   (2) `box`       — the uncertain inputs and their bounds; every name in the #
 #                     box must be a field that `cable_zy` reads from p.        #
 #                                                                               #
-# Run:  julia -t 10 --project=<env> ieee30_lcm.jl                              #
-# Env:  HarmonicPowerModels (branch feature/rhhc-cutting-plane, developed),    #
-#       LineCableModels (main, developed), PowerModels, JuMP, Ipopt, and a     #
-#       conic solver (MosekTools if licensed, else Clarabel).                  #
+# Run:  julia -t 10 --project=examples/rhhc examples/rhhc/ieee30_lcm.jl       #
+# Env:  examples/rhhc/Project.toml (this HarmonicPowerModels, LineCableModels  #
+#       pinned to a main revision with @cable, PowerModels, JuMP, Ipopt, and   #
+#       MosekTools if licensed, else Clarabel).                                #
 # Output: examples/rhhc/output/ieee30_lcm.txt                                  #
 ################################################################################
 

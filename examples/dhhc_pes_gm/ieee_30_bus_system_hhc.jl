@@ -96,6 +96,9 @@ end
 H = 1:50
 f = 50:5:2500
 
+# figures are written to the results folder next to this script
+results_dir = mkpath(joinpath(@__DIR__, "results"))
+
 # COMPUTATION ##################################################################
 ## A) Inductive Network ########################################################
 # deepcopy of the original data
@@ -237,7 +240,7 @@ plot(f ./ 50, [abs.(Zh_ind[nb]), abs.(Zh_cap[nb])],
         ylabel="impedance \$Z_{h}\$ [pu]",
         ylim=(1e-2,1e1),
         yminorgrid=true)
-savefig("examples/dhhc_pes_gm/results/harmonic_impedance_bus_$nb.png")
+savefig(joinpath(results_dir, "harmonic_impedance_bus_$nb.png"))
 
 # plot harmonic current
 plot(setdiff(H,1), [[hdata_ind_519["nw"]["$nh"]["bus"]["$nb"]["i_ihd"] for nh in setdiff(H,1)],
@@ -262,7 +265,7 @@ plot(setdiff(H,1), [[hdata_ind_519["nw"]["$nh"]["bus"]["$nb"]["i_ihd"] for nh in
         ylabel="current \$|𝗜^{ihd}_{h}|\$ [pu]",
         ylim=(1e-5,1e-2),
         yminorgrid=true)
-savefig("examples/dhhc_pes_gm/results/harmonic_current_load_$nl.png")
+savefig(joinpath(results_dir, "harmonic_current_load_$nl.png"))
 
 nb = 26
 
@@ -293,7 +296,7 @@ plot!(setdiff(H,1), [[vm(results_ind_519["solution"]["nw"]["$nh"]["bus"]["$nb"])
         ylabel="voltage \$|𝗨^{ihd}_{h}|\$ [pu]",
         ylim=(1e-5,1e0),
         yminorgrid=true)
-savefig("examples/dhhc_pes_gm/results/harmonic_voltage_bus_$nb.png")
+savefig(joinpath(results_dir, "harmonic_voltage_bus_$nb.png"))
 
 
 ######### IHD IND
@@ -326,7 +329,7 @@ nb = 4
         legendfontsize=16,
         linewidth = 3,
         yminorgrid=true)
-savefig(p_indhv, "ihd_ind_hv.pdf")
+savefig(p_indhv, joinpath(results_dir, "ihd_ind_hv.pdf"))
 
 nb = 17
 # plot harmonic current
@@ -356,7 +359,7 @@ p_indmv= plot(setdiff(H,1), [[hdata_ind_519["nw"]["$nh"]["bus"]["$nb"]["i_ihd"] 
         legendfontsize=16,
         linewidth = 3,
         yminorgrid=true)
-savefig(p_indmv, "ihd_ind_mv.pdf")
+savefig(p_indmv, joinpath(results_dir, "ihd_ind_mv.pdf"))
 
 
 # plot harmonic voltage
@@ -391,7 +394,7 @@ plot!(setdiff(H,1), [[vm(results_ind_519["solution"]["nw"]["$nh"]["bus"]["$nb"])
         legendfontsize=16,
         linewidth = 3,
         yminorgrid=true)
-savefig(pv_ind_hv, "v_ind_hv.pdf")
+savefig(pv_ind_hv, joinpath(results_dir, "v_ind_hv.pdf"))
 
 
 # plot harmonic voltage
@@ -426,7 +429,7 @@ plot!(setdiff(H,1), [[vm(results_ind_519["solution"]["nw"]["$nh"]["bus"]["$nb"])
         legendfontsize=16,
         linewidth = 3,
         yminorgrid=true)
-savefig(pv_ind_mv, "v_ind_mv.pdf")
+savefig(pv_ind_mv, joinpath(results_dir, "v_ind_mv.pdf"))
 
 
 
@@ -461,7 +464,7 @@ nb = 4
         legendfontsize=16,
         linewidth = 3,
         yminorgrid=true)
-savefig(p_caphv, "ihd_cap_hv.pdf")
+savefig(p_caphv, joinpath(results_dir, "ihd_cap_hv.pdf"))
 
 nb = 17
 # plot harmonic current
@@ -491,7 +494,7 @@ p_capmv= plot(setdiff(H,1), [[hdata_ind_519["nw"]["$nh"]["bus"]["$nb"]["i_ihd"] 
         legendfontsize=16,
         linewidth = 3,
         yminorgrid=true)
-savefig(p_capmv, "ihd_cap_mv.pdf")
+savefig(p_capmv, joinpath(results_dir, "ihd_cap_mv.pdf"))
 
 
 
@@ -525,7 +528,7 @@ plot!(setdiff(H,1), [
         legendfontsize=16,
         linewidth = 3,
         yminorgrid=true)
-savefig(pv_cap_hv, "v_cap_hv.pdf")
+savefig(pv_cap_hv, joinpath(results_dir, "v_cap_hv.pdf"))
 
 
 # plot harmonic voltage
@@ -558,7 +561,7 @@ plot!(setdiff(H,1), [
         legendfontsize=16,
         linewidth = 3,
         yminorgrid=true)
-savefig(pv_cap_mv, "v_cap_mv.pdf")
+savefig(pv_cap_mv, joinpath(results_dir, "v_cap_mv.pdf"))
 
 
 nb = 4
@@ -600,7 +603,7 @@ plot!(p1, f ./ 50, [abs.(Zh_ind[nb_1])],
     yminorgrid=true)
 
 
-savefig(p1, "zh_ind.pdf")
+savefig(p1, joinpath(results_dir, "zh_ind.pdf"))
 
 
 
@@ -641,4 +644,4 @@ plot!(p2, f ./ 50, [abs.(Zh_cap[nb_1])],
     yminorgrid=true)
 
 
-savefig(p2, "zh_cap.pdf")
+savefig(p2, joinpath(results_dir, "zh_cap.pdf"))

@@ -25,13 +25,14 @@ That callback is the whole interface. You never see the optimization; HarmonicPo
 ## Quick start
 
 ```
-git clone -b feature/rhhc-cutting-plane https://github.com/timmyfaraday/HarmonicPowerModels.jl
-julia> ] activate <a fresh env>
-julia> ] develop <path to HarmonicPowerModels.jl>
-julia> ] develop <path to LineCableModels.jl>     # main, v0.1.0
-julia> ] add PowerModels JuMP Ipopt MosekTools     # or Clarabel instead of MosekTools
-julia -t 10 --project=<env> HarmonicPowerModels.jl/examples/rhhc/ieee30_lcm.jl
+git clone https://github.com/timmyfaraday/HarmonicPowerModels.jl
+julia -t 10 --project=HarmonicPowerModels.jl/examples/rhhc -e 'using Pkg; Pkg.instantiate()'
+julia -t 10 --project=HarmonicPowerModels.jl/examples/rhhc HarmonicPowerModels.jl/examples/rhhc/ieee30_lcm.jl
 ```
+
+The folder's Project.toml develops this HarmonicPowerModels and pins LineCableModels to a
+revision of its main branch that has the `@cable` macro. `ieee30_robust.jl` needs a Mosek
+licence; `ieee30_lcm.jl` falls back to Clarabel without one.
 
 `ieee30_lcm.jl` runs as is. It uses an 18/30 kV XLPE 1x630 Al cable in trefoil (my placeholder design) for all 22 cables, and a box over the XLPE permittivity, the insulation thickness, the core radius and the earth resistivity. It prints the nominal and robust capacities and writes them to `output/ieee30_lcm.txt`. Use `-t` with your number of cores: the search over the box is multithreaded.
 
