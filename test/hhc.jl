@@ -616,6 +616,9 @@
         for branch in values(hdata_rel["nw"]["1"]["branch"])
             branch["c_rating"] = 1e3
         end
+        for xfmr in values(hdata_rel["nw"]["1"]["xfmr"])
+            xfmr["c_rating"] = 1e3
+        end
 
         ncones(pm) = JuMP.num_constraints(pm.model, Vector{JuMP.AffExpr}, JuMP.MOI.SecondOrderCone) +
                      JuMP.num_constraints(pm.model, Vector{JuMP.VariableRef}, JuMP.MOI.SecondOrderCone)
@@ -623,10 +626,12 @@
                         ref_extensions=[HPM.ref_add_filter!, HPM.ref_add_xfmr!, HPM.ref_add_zero_sequence!])
         pm_off, pm_rel = build(hdata_off), build(hdata_rel)
 
-        # one rms and one thd cone per bus and one rms cone per branch end are gone
+        # one rms and one thd cone per bus, and one rms cone per branch end and per
+        # transformer winding are gone
         nbus    = length(PMs.ref(pm_rel, 1, :bus))
         nbranch = length(PMs.ref(pm_rel, 1, :branch))
-        @test ncones(pm_rel) - ncones(pm_off) == 2 * nbus + 2 * nbranch
+        nxfmr   = length(PMs.ref(pm_rel, 1, :xfmr))
+        @test ncones(pm_rel) - ncones(pm_off) == 2 * nbus + 2 * nbranch + 2 * nxfmr
 
         res_off = PMs.optimize_model!(pm_off, optimizer=solver_soc)
         res_rel = PMs.optimize_model!(pm_rel, optimizer=solver_soc)
