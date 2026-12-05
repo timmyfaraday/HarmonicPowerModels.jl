@@ -338,7 +338,40 @@ function constraint_gen_current_rms_limit(pm::dHHC_SOC, g, c_rating, cm_fund)
     crg =  [_PMs.var(pm, n, :crg, g) for n in sorted_nw_ids(pm) if n ≠ fundamental(pm)]
     cig =  [_PMs.var(pm, n, :cig, g) for n in sorted_nw_ids(pm) if n ≠ fundamental(pm)]
 
-    JuMP.@constraint(pm.model, [sqrt(c_rating^2 - cm_fund^2); vcat(crg, cig)] in JuMP.SecondOrderCone())
+    headroom = _rms_headroom(c_rating, cm_fund, "generator $g")
+    JuMP.@constraint(pm.model, [headroom; vcat(crg, cig)] in JuMP.SecondOrderCone())
+end
+
+"""
+    _rms_headroom(c_rating, cm_fund, what) -> Float64
+
+Harmonic headroom `sqrt(c_rating² − cm_fund²)` of a root-mean-square current limit
+whose fundamental current `cm_fund` is fixed. Zero, with a warning, when the
+fundamental current already reaches the rating: the harmonic current of `what` is
+then forced to zero.
+"""
+function _rms_headroom(c_rating, cm_fund, what)
+    c_rating^2 > cm_fund^2 && return sqrt(c_rating^2 - cm_fund^2)
+    @warn "$what: fundamental current $cm_fund reaches the rating $c_rating; its " *
+          "harmonic current is forced to zero."
+    return 0.0
+end
+
+# load
+""
+function constraint_load_current_rms_limit(pm::_PMs.AbstractIVRModel, l, c_rating)
+    crd =  [_PMs.var(pm, n, :crd, l) for n in sorted_nw_ids(pm)]
+    cid =  [_PMs.var(pm, n, :cid, l) for n in sorted_nw_ids(pm)]
+
+    JuMP.@constraint(pm.model, sum(crd.^2 + cid.^2) <= c_rating^2)
+end
+""
+function constraint_load_current_rms_limit(pm::dHHC_SOC, l, c_rating, cm_fund)
+    crd =  [_PMs.var(pm, n, :crd, l) for n in sorted_nw_ids(pm) if n ≠ fundamental(pm)]
+    cid =  [_PMs.var(pm, n, :cid, l) for n in sorted_nw_ids(pm) if n ≠ fundamental(pm)]
+
+    headroom = _rms_headroom(c_rating, cm_fund, "harmonic unit $l")
+    JuMP.@constraint(pm.model, [headroom; vcat(crd, cid)] in JuMP.SecondOrderCone())
 end
 
 # load

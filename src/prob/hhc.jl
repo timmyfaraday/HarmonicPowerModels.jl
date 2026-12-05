@@ -12,25 +12,45 @@
 ################################################################################
 
 """
+    hhc_limit_active(data, limit::String)
     hhc_limit_active(pm, limit::String)
 
-Return whether the cross-harmonic `limit` is built in the harmonic hosting
+Return whether the cross-harmonic `limit` is built in a harmonic hosting
 capacity model. `limit` is one of
 
 - `"voltage_rms"`: the root-mean-square bus voltage limit,
 - `"voltage_thd"`: the total harmonic voltage distortion limit,
-- `"current_rms"`: the root-mean-square current limit of the edges (branches
-  and transformers) and, in the non-linear model, of the generators.
+- `"current_rms"`: the root-mean-square current limit of the edges, i.e.,
+  branches and transformers,
+- `"unit_current_rms"`: the root-mean-square current limit of the harmonic
+  units, `load["c_rating"]`,
+- `"gen_current_rms"`: the root-mean-square current limit of the generators,
+  `gen["c_rating"]`.
 
 The limits are set in `hdata["hhc_limits"]`, e.g.,
 `hdata["hhc_limits"] = Dict("voltage_rms" => false, "voltage_thd" => false,
 "current_rms" => false)` keeps only the individual harmonic voltage limits,
 i.e., instance (i) of the dHHC paper. A limit that is switched off is not
 built at all, rather than relaxed with a large value, which keeps the model
-small and well scaled. Every limit is on by default.
+small and well scaled. The voltage and edge current limits are on by default,
+the unit and generator current limits are off by default.
+
+In every formulation the unit and generator limits bound the root-mean-square
+current over the fundamental and all harmonics by the rating. Formulations
+that do not model the fundamental (`dHHC_SOC`, `sHHC_QCQP`, `sHHC_SOC` and the
+robust program) subtract the fundamental current of the harmonic power flow
+from the rating, as for the other root-mean-square limits.
 """
+hhc_limit_active(data::Dict, limit::String) =
+    get(get(data, "hhc_limits", Dict{String,Any}()), limit,
+        get(_HHC_LIMIT_DEFAULTS, limit, true))
 hhc_limit_active(pm::_PMs.AbstractPowerModel, limit::String) =
-    get(get(pm.data, "hhc_limits", Dict{String,Any}()), limit, true)
+    hhc_limit_active(pm.data, limit)
+
+"Default of each switchable limit of `hhc_limit_active`."
+const _HHC_LIMIT_DEFAULTS = Dict("voltage_rms" => true, "voltage_thd" => true,
+                                 "current_rms" => true, "unit_current_rms" => false,
+                                 "gen_current_rms" => false)
 
 ""
 function solve_hhc(hdata, model_type::Type, optimizer; kwargs...)
@@ -87,7 +107,10 @@ function build_hhc(pm::dHHC_NLP)
 
         ## unit current variables
         variable_filter_current(pm, nw=n, bounded=false)
-        variable_gen_current(pm, nw=n, bounded=true)
+        # the generator current is bounded by its rating at the fundamental
+        # only: at a harmonic it is the subtransient shunt current, which the
+        # optional root-mean-square limit bounds ("gen_current_rms")
+        variable_gen_current(pm, nw=n, bounded=(n == fundamental(pm)))
         variable_load_current(pm, nw=n, bounded=true)
     end
 
@@ -107,7 +130,7 @@ function build_hhc(pm::dHHC_NLP)
     end
     ### generator
     for g in ids(pm, :gen)
-        hhc_limit_active(pm, "current_rms") && constraint_gen_current_rms_limit(pm, g)
+        hhc_limit_active(pm, "gen_current_rms") && constraint_gen_current_rms_limit(pm, g)
 
         _PMs.constraint_gen_active_bounds(pm, g, nw=fundamental(pm))
         _PMs.constraint_gen_reactive_bounds(pm, g, nw=fundamental(pm))
@@ -116,6 +139,10 @@ function build_hhc(pm::dHHC_NLP)
     ### xfmr
     for x in ids(pm, :xfmr)
         hhc_limit_active(pm, "current_rms") && constraint_xfmr_current_rms_limit(pm, x)
+    end
+    ### harmonic unit
+    for l in ids(pm, :load)
+        hhc_limit_active(pm, "unit_current_rms") && constraint_load_current_rms_limit(pm, l)
     end
 
     ## harmonic constraints
@@ -199,7 +226,9 @@ function build_hhc(pm::dHHC_SOC)
         ## node current variables
         variable_filter_current(pm, nw=n, bounded = true)
         variable_load_current(pm, nw=n, bounded = true)
-        variable_gen_current(pm, nw=n, bounded = true)
+        # harmonic generator current: the subtransient shunt current, bounded
+        # only by the optional root-mean-square limit ("gen_current_rms")
+        variable_gen_current(pm, nw=n, bounded = false)
     end end
 
     # objective 
@@ -216,9 +245,17 @@ function build_hhc(pm::dHHC_SOC)
     for b in ids(pm, :branch)
         hhc_limit_active(pm, "current_rms") && constraint_current_rms_limit(pm, b)
     end
+    ### generator
+    for g in ids(pm, :gen)
+        hhc_limit_active(pm, "gen_current_rms") && constraint_gen_current_rms_limit(pm, g)
+    end
     ### xfmr
     for x in ids(pm, :xfmr)
         # constraint_xfmr_current_rms_limit(pm, x)
+    end
+    ### harmonic unit
+    for l in ids(pm, :load)
+        hhc_limit_active(pm, "unit_current_rms") && constraint_load_current_rms_limit(pm, l)
     end
 
     ## harmonic constraints

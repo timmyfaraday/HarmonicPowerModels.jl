@@ -19,7 +19,8 @@ _pce_lambda(pm)      = pm.data["pce"]["lambda"]
 # per-constraint empirical λ* (kind ∈ {:ihd,:agg,:rmsi}); falls back to scalar λ
 function _pce_lambda(pm, kind::Symbol, key)
     ls = get(pm.data["pce"], "lambdas", nothing)
-    (ls !== nothing && haskey(ls[kind], key)) ? ls[kind][key] : pm.data["pce"]["lambda"]
+    (ls !== nothing && haskey(ls, kind) && haskey(ls[kind], key)) ? ls[kind][key] :
+                                                                   pm.data["pce"]["lambda"]
 end
 _pce_norms(pm)       = pm.data["pce"]["psi_norms"]
 _pce_cos_phi(pm,h,d) = pm.data["pce"]["cos_phi"][h][d]
@@ -509,6 +510,69 @@ function constraint_current_rms_chance(pm::sHHC_QCQP, b::Int;
     JuMP.@constraint(pm.model, J0 <= limit)
     λ <= 0.0 && return
     _chance_cone!(pm, limit, J0, Jk, λ, psi_norms, K_high)
+end
+
+# ══════════════════════════════════════════════════════════════════════════════
+# 11. Root-mean-square current of the harmonic units and the generators
+# ══════════════════════════════════════════════════════════════════════════════
+
+"""
+    constraint_load_current_rms_limit_pce(pm::sHHC_QCQP, d; nw_ids)
+
+Root-mean-square current limit of harmonic unit `d` over the harmonic networks in
+`nw_ids`, with the fundamental current `load["cm"]` of the harmonic power flow
+subtracted from the rating `load["c_rating"]`:
+
+    Σ_h cmd_{d,h}² ≤ c_rating² − cm²
+
+The unit's current magnitude `cmd_{d,h}` is deterministic (only its angle is random),
+so the limit is a deterministic second-order cone, not a chance constraint.
+"""
+function constraint_load_current_rms_limit_pce(pm::sHHC_QCQP, d::Int; nw_ids)
+    load     = _PMs.ref(pm, fundamental(pm), :load, d)
+    headroom = _rms_headroom(load["c_rating"], get(load, "cm", 0.0), "harmonic unit $d")
+    cmd      = [_PMs.var(pm, n, :cmd, d) for n in nw_ids]
+
+    s = headroom > 0.0 ? 1.0 / headroom : 1.0     # scaled to order one, see `_chance_cone!`
+    JuMP.@constraint(pm.model, [s * headroom; s .* cmd] in JuMP.SecondOrderCone())
+end
+
+"""
+    constraint_gen_current_rms_chance(pm::sHHC_QCQP, g; nw_ids, K)
+
+Chance constraint on the root-mean-square current of generator `g` over the harmonic
+networks in `nw_ids`, with the fundamental current `gen["cm"]` of the harmonic power
+flow subtracted from the rating `gen["c_rating"]`. At harmonic h the generator current
+is its subtransient shunt current `−Y_g(h)·V_{h,i}`, so its squared magnitude is
+`|Y_g(h)|²·|V_{h,i}|²`, linear in the lifted voltage variable `w_pce`:
+
+    Σ_h |Y_g(h)|²·w_h[i,0] + λ·√(Σ_{k≥1} psi_norms[k+1]·(Σ_h |Y_g(h)|²·w_h[i,k])²)
+        ≤ c_rating² − cm²
+
+An ideal source (`inf = 1`) and a generator on a clean bus carry no shunt current and
+are skipped.
+"""
+function constraint_gen_current_rms_chance(pm::sHHC_QCQP, g::Int; nw_ids, K=0:2)
+    gen = _PMs.ref(pm, fundamental(pm), :gen, g)
+    i   = gen["gen_bus"]
+    iszero(get(gen, "inf", 0)) || return
+    get(_PMs.ref(pm, fundamental(pm), :bus, i), "is_clean", false) && return
+
+    y2 = Dict(n => get(_PMs.ref(pm, n, :gen, g), "gsc", 0.0)^2 +
+                   get(_PMs.ref(pm, n, :gen, g), "bsc", 0.0)^2 for n in nw_ids)
+    all(iszero, values(y2)) && return
+
+    λ         = _pce_lambda(pm, :rmsg, g)
+    psi_norms = _pce_norms(pm)
+    limit     = _rms_headroom(gen["c_rating"], get(gen, "cm", 0.0), "generator $g")^2
+    K_high    = [k for k in K if k != 0]
+
+    W0 = sum(y2[n] * _PMs.var(pm, n, :w_pce)[i, 0] for n in nw_ids)
+    Wk = [sum(y2[n] * _PMs.var(pm, n, :w_pce)[i, k] for n in nw_ids) for k in K_high]
+
+    JuMP.@constraint(pm.model, W0 <= limit)
+    (λ <= 0.0 || limit <= 0.0) && return
+    _chance_cone!(pm, limit, W0, Wk, λ, psi_norms, K_high)
 end
 
 # ══════════════════════════════════════════════════════════════════════════════

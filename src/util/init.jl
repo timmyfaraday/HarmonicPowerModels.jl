@@ -394,6 +394,11 @@ function update_hdata_with_fundamental_hpf_results!(hdata, model_type::Type, opt
         branch["cm_to"] = sqrt( hpf_results["solution"]["nw"]["1"]["branch"][b]["cr_to"]^2 
                                 + hpf_results["solution"]["nw"]["1"]["branch"][b]["ci_to"]^2)
     end
+    for (l, load) in hdata["nw"]["1"]["load"]
+        # a load out of service has no solution and no fundamental current
+        sol = get(hpf_results["solution"]["nw"]["1"]["load"], l, nothing)
+        load["cm"] = sol === nothing ? 0.0 : sqrt(sol["crd"]^2 + sol["cid"]^2)
+    end
     for (g, gen) in hdata["nw"]["1"]["gen"]
         gen["cm"] = sqrt(   hpf_results["solution"]["nw"]["1"]["gen"][g]["crg"]^2 
                             + hpf_results["solution"]["nw"]["1"]["gen"][g]["cig"]^2)

@@ -413,14 +413,14 @@ end
     _bound_unit_current(pm, nw, bounded)
 
 Return whether the harmonic current of the units in network `nw` is bounded by
-their rating `load["c_rating"]`. The deterministic hosting capacity models
-(`dHHC_NLP`, `dHHC_SOC`) do not bound the units at the harmonics: only the bus
-voltages and the edge currents limit them, since a unit bound would defeat the
-purpose of a hosting capacity problem. The fundamental network and the other
-models keep the bound.
+their rating `load["c_rating"]`. The hosting capacity models (`dHHC_NLP`,
+`dHHC_SOC`, `sHHC_QCQP`) do not bound the units at the harmonics: only the bus
+voltages, the edge currents and, when switched on, the optional root-mean-square
+unit current limit (`hhc_limit_active(pm, "unit_current_rms")`) limit them. The
+fundamental network and the other models keep the bound.
 """
 _bound_unit_current(pm, nw::Int, bounded::Bool) =
-    bounded && !(pm isa Union{dHHC_NLP, dHHC_SOC} && nw ≠ fundamental(pm))
+    bounded && !(pm isa Union{dHHC_NLP, dHHC_SOC, sHHC_QCQP} && nw ≠ fundamental(pm))
 ""
 function variable_load_current_real(pm::_PMs.AbstractPowerModel; nw::Int=fundamental(pm), bounded::Bool=true, report::Bool=true)
     crd = _PMs.var(pm, nw)[:crd] = JuMP.@variable(pm.model,

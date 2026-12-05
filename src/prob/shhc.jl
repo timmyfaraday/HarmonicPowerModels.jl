@@ -101,7 +101,9 @@ function build_shhc(pm::sHHC_QCQP)
         # lifted |·|² variables span the full basis K
         variable_bus_voltage_pce(pm, nw=n, K=Kp)
         variable_branch_current_pce(pm, nw=n, K=Kp)
-        variable_load_current_pce(pm, nw=n, K=Kp)
+        # no per-harmonic rating on the units: the optional root-mean-square
+        # limit ("unit_current_rms") bounds them over all harmonics
+        variable_load_current_pce(pm, nw=n, K=Kp, bounded=false)
         variable_lifted_voltage_pce(pm, nw=n, K=K)
         variable_lifted_current_pce(pm, nw=n, K=K)
 
@@ -203,6 +205,19 @@ function build_shhc(pm::sHHC_QCQP)
 
     for b in _PMs.ids(pm, :branch, nw=fundamental(pm))
         constraint_current_rms_chance(pm, b, nw_ids=nw_h, K=K)
+    end
+
+    # ── Optional root-mean-square current limits of the units and generators ──
+    if hhc_limit_active(pm, "unit_current_rms")
+        for d in sort(collect(hunits))
+            haskey(_PMs.ref(pm, fundamental(pm), :load), d) || continue
+            constraint_load_current_rms_limit_pce(pm, d, nw_ids=nw_h)
+        end
+    end
+    if hhc_limit_active(pm, "gen_current_rms")
+        for g in _PMs.ids(pm, :gen, nw=fundamental(pm))
+            constraint_gen_current_rms_chance(pm, g, nw_ids=nw_h, K=K)
+        end
     end
 end
 
@@ -693,19 +708,8 @@ function shhc_master(hdata::Dict, moments, optimizer)
         JuMP.@constraint(model, [gp_h[h], 0.5, Ip_h[h]] in JuMP.RotatedSecondOrderCone())
     end
 
-    # Per-unit harmonic current rating, mirroring the cmd ≤ load["c_rating"]
-    # bound of the dHHC and QCQP models (see `variable_load_current_magnitude`).
-    # Unit d is assigned w_d·I_h, so the binding cap is the SMALLEST c_rating/w_d
-    # among the units (the smallest rating under absolute equality). Omitting this
-    # bound lets the SOCP report capacities the units could not physically carry,
-    # and makes it disagree with the dHHC/QCQP wherever the rating binds.
-    for h in harm_nw_ints
-        caps = [ld["c_rating"] / wts[parse(Int, d)] for (d, ld) in hdata["nw"]["$h"]["load"]
-                if parse(Int, d) in active_units[h] && haskey(ld, "c_rating")]
-        isempty(caps) && continue
-        JuMP.set_upper_bound(Ip_h[h], minimum(caps) / s_h[h])
-        JuMP.set_upper_bound(gp_h[h], (minimum(caps) / s_h[h])^2)
-    end
+    # The units carry no per-harmonic rating: the optional root-mean-square unit
+    # current limit (`:rmsu` in `shhc_constraints`) bounds them over all harmonics.
     # No harmonic unit has a return path: fix the otherwise unbounded capacity to zero.
     for h in get(moments, :blocked, Set{Int}())
         JuMP.set_upper_bound(Ip_h[h], 0.0)
@@ -724,8 +728,15 @@ end
 
 One chance constraint of the `sHHC_SOC` program in the hosting variables g_h (= I_h²):
 E[S] + λ·√Var[S] ≤ `limit`, where S has the PCE coefficients `coef[h]` (length |K|) per
-unit g_h. `kind` is `:ihd` (`key` = (h, bus id), a single harmonic), `:thd` or `:rmsv`
-(`key` = bus id) or `:rmsi` (`key` = branch id).
+unit g_h. `kind` is
+
+- `:ihd` (`key` = (h, bus id), a single harmonic), `:thd` or `:rmsv` (`key` = bus id),
+- `:rmsi` (`key` = (branch id, terminal), the terminal `:fr` or `:to`),
+- `:rmsg` (`key` = (generator id, bus id)): the generator current `|Y_g(h)|·|V_h|` at
+  its bus, with `yscale[h] = |Y_g(h)|`,
+- `:rmsu` (`key` = unit id): the unit current, deterministic, `coef[h] = [w_d², 0, …]`.
+
+`yscale` is empty for every kind but `:rmsg`.
 """
 struct ShhcConstraint
     kind::Symbol
@@ -733,6 +744,29 @@ struct ShhcConstraint
     coef::Dict{Int,Vector{Float64}}
     limit::Float64
     λ::Float64
+    yscale::Dict{Int,Float64}
+end
+ShhcConstraint(kind, key, coef, limit, λ) =
+    ShhcConstraint(kind, key, coef, limit, λ, Dict{Int,Float64}())
+
+# bus of a constraint on a bus voltage or on a generator current at its bus
+_constraint_bus(c::ShhcConstraint) = c.kind in (:ihd, :rmsg) ? c.key[2] : c.key
+
+"""
+    _gen_admittance_sq(ntw, g) -> Float64
+
+`|Y_g(h)|²` of the subtransient shunt of generator `g` in harmonic network `ntw`, with
+the zero-sequence rules of `_zero_sequence_view` at a zero-sequence harmonic. Zero for
+an ideal source (`inf = 1`).
+"""
+function _gen_admittance_sq(ntw::Dict, g)
+    gen = ntw["gen"]["$g"]
+    iszero(get(gen, "inf", 0)) || return 0.0
+    if get(ntw, "harmonic_sequence", :positive) === :zero
+        haskey(gen, "gsc0") && return gen["gsc0"]^2 + gen["bsc0"]^2
+        get(gen, "zero_sequence_open", false) && return 0.0
+    end
+    return get(gen, "gsc", 0.0)^2 + get(gen, "bsc", 0.0)^2
 end
 
 """
@@ -751,8 +785,8 @@ function shhc_constraints(hdata::Dict, moments)
     lambda   = pce["lambda"]
     lambdas  = get(pce, "lambdas", nothing)   # per-constraint λ* (empirical) or nothing
     # λ for a given constraint: per-constraint empirical value if available, else scalar
-    λfor(kind, key) = (lambdas !== nothing && haskey(lambdas[kind], key)) ?
-                       lambdas[kind][key] : lambda
+    λfor(kind, key) = (lambdas !== nothing && haskey(lambdas, kind) &&
+                       haskey(lambdas[kind], key)) ? lambdas[kind][key] : lambda
     # With empirical_moments = "pce", λ is recalibrated so that the bound built on the
     # moments in use, those of the expansion or the exact ones (`"moments" => "exact"`),
     # equals the sampled (1−ε) quantile; the aggregates are evaluated at the hosting
@@ -762,7 +796,8 @@ function shhc_constraints(hdata::Dict, moments)
     pce_moments = get(pce, "empirical_moments", "pce") == "pce" &&
                   lambdas !== nothing && haskey(lambdas, :q)
     function λfor(kind, key, coef)
-        pce_moments && haskey(lambdas[:q][kind], key) || return λfor(kind, key)
+        pce_moments && haskey(lambdas[:q], kind) && haskey(lambdas[:q][kind], key) ||
+            return λfor(kind, key)
         g  = lambdas[:g]; gv(h) = kind == :ihd ? 1.0 : get(g, h, 0.0)
         E  = sum(coef[h][1] * gv(h) for h in keys(coef))
         σ  = sqrt(sum(psi_norms[k+1] * sum(coef[h][k+1] * gv(h) for h in keys(coef))^2
@@ -807,6 +842,39 @@ function shhc_constraints(hdata::Dict, moments)
         isempty(coef) && continue
         push!(cons, ShhcConstraint(:rmsi, b, coef,
                                    fbr["c_rating"]^2 - get(fbr, "cm_fr", 0.0)^2, λfor(:rmsi, b, coef)))
+    end
+
+    # RMS-current — per generator (optional): |I_{g,h}|² = |Y_g(h)|²·|V_{n,h}|² at its bus
+    if hhc_limit_active(hdata, "gen_current_rms")
+        for (g_str, gen) in fund_nw["gen"]
+            haskey(gen, "c_rating") || continue
+            n = bus_idx[gen["gen_bus"]]
+            n in ref_bus_ids && continue                 # clean bus: V = 0, no shunt current
+            ys = Dict(h => sqrt(_gen_admittance_sq(_zero_sequence_view(hdata["nw"]["$h"]), g_str))
+                      for h in harm_nw_ints if haskey(alpha_V, h))
+            ys = filter(p -> p.second > 0.0, ys)
+            isempty(ys) && continue
+            coef = Dict(h => ys[h]^2 .* alpha_V[h][n, :] for h in keys(ys))
+            key  = (parse(Int, g_str), gen["gen_bus"])
+            push!(cons, ShhcConstraint(:rmsg, key, coef,
+                gen["c_rating"]^2 - get(gen, "cm", 0.0)^2, λfor(:rmsg, key, coef), ys))
+        end
+    end
+
+    # RMS-current — per harmonic unit (optional): unit d carries w_d·I_h, a deterministic
+    # magnitude, so Σ_h w_d²·g_h ≤ c_rating² − cm² without a variance term
+    if hhc_limit_active(hdata, "unit_current_rms")
+        (; wts, active_units) = moments
+        nk = length(moments.K)
+        for d in pce["harmonic_units"]
+            load = get(fund_nw["load"], "$d", nothing)
+            (load === nothing || !haskey(load, "c_rating")) && continue
+            coef = Dict(h => (v = zeros(nk); v[1] = wts[d]^2; v)
+                        for h in harm_nw_ints if d in active_units[h])
+            isempty(coef) && continue
+            push!(cons, ShhcConstraint(:rmsu, d, coef,
+                load["c_rating"]^2 - get(load, "cm", 0.0)^2, 0.0))
+        end
     end
     return cons
 end
@@ -956,7 +1024,7 @@ function solve_shhc(hdata::Dict, ::Type{sHHC_SOC}, optimizer;
     moments = shhc_moments(hdata)
     master  = shhc_master(hdata, moments, optimizer)
     cons = shhc_constraints(hdata, moments)
-    used = Dict(:ihd => Dict{Any,Float64}(), :agg => Dict{Any,Float64}(), :rmsi => Dict{Any,Float64}())
+    used = Dict(k => Dict{Any,Float64}() for k in (:ihd, :agg, :rmsi, :rmsg, :rmsu))
     for c in cons
         add_shhc_constraint!(master, c, moments)
         kind = c.kind in (:thd, :rmsv) ? :agg : c.kind

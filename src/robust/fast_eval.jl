@@ -254,6 +254,8 @@ full evaluation to rounding.
 """
 function fast_violation(ce::ConstraintEvaluator, j::Int, ξ, g)
     c  = ce.cons[j]
+    # a unit current limit does not depend on the network
+    c.kind === :rmsu && return normalized_violation(c, g, (K = ce.K, psi_norms = ce.psi_norms))
     p  = latent(ce.box, ξ)
     coef = Dict{Int,Vector{Float64}}()
     exact_rows = Dict{Int,Any}()
@@ -269,8 +271,8 @@ function fast_violation(ce::ConstraintEvaluator, j::Int, ξ, g)
                 f, t, tc, ys = _branch_terminals(ce, c.key, p, h)
                 u = ys .* ((1.0 / tc) .* _zrow(ce, Ft, f) .- _zrow(ce, Ft, t))
             else
-                bus = c.kind === :ihd ? c.key[2] : c.key
-                u = _zrow(ce, Ft, ce.nc.bus_idx[bus])
+                bus = _constraint_bus(c)
+                u = get(c.yscale, h, 1.0) .* _zrow(ce, Ft, ce.nc.bus_idx[bus])
             end
             exact_rows[h] = (r = rows.W .* u[rows.upos], ids = rows.ids)
             continue
@@ -280,8 +282,8 @@ function fast_violation(ce::ConstraintEvaluator, j::Int, ξ, g)
                 f, t, tc, ys = _branch_terminals(ce, c.key, p, h)
                 u = ys .* ((1.0 / tc) .* _zrow(ce, Ft, f) .- _zrow(ce, Ft, t))
             else
-                bus = c.kind === :ihd ? c.key[2] : c.key
-                u = _zrow(ce, Ft, ce.nc.bus_idx[bus])
+                bus = _constraint_bus(c)
+                u = get(c.yscale, h, 1.0) .* _zrow(ce, Ft, ce.nc.bus_idx[bus])
             end
             coef[h] = _worst_case_coef(ce, u[rows.upos], h, rows.W)
             continue
@@ -296,8 +298,9 @@ function fast_violation(ce::ConstraintEvaluator, j::Int, ξ, g)
             Ibi = gy .* dVi .+ by .* dVr
             coef[h] = galerkin_product(ce.pb, Ibr, Ibr) .+ galerkin_product(ce.pb, Ibi, Ibi)
         else
-            bus = c.kind === :ihd ? c.key[2] : c.key
+            bus = _constraint_bus(c)
             ar, ai = _response(ce, Ft, ce.nc.bus_idx[bus], h, rows)
+            ysc = get(c.yscale, h, 1.0); ar, ai = ysc .* ar, ysc .* ai
             coef[h] = galerkin_product(ce.pb, ar, ar) .+ galerkin_product(ce.pb, ai, ai)
         end
     end
@@ -458,6 +461,7 @@ Compare the two options on the model before relying on `:dual`.
 function fast_violation_gradient(ce::ConstraintEvaluator, j::Int, ξ::AbstractVector, g;
                                  δ::Real = 1e-6, branch_derivative = :central)
     _check_branch_derivative(branch_derivative)
+    ce.cons[j].kind === :rmsu && return fast_violation(ce, j, ξ, g), zeros(length(ξ))
     ce.exact && branch_derivative === :dual && throw(ArgumentError(
         "exact moments require branch_derivative = :central"))
     if ce.exact && ce.recomb
@@ -504,8 +508,8 @@ function fast_violation_gradient(ce::ConstraintEvaluator, j::Int, ξ::AbstractVe
                 r  = ys .* Dv
                 Du = Dv[rows.upos]
             else
-                bus = c.kind === :ihd ? c.key[2] : c.key
-                r   = row(nc.bus_idx[bus]); Du = nothing
+                bus = _constraint_bus(c)
+                r   = get(c.yscale, h, 1.0) .* row(nc.bus_idx[bus]); Du = nothing
             end
             u  = r[rows.upos]
             Sh = sum(rows.W .* abs.(u); init = 0.0)
@@ -521,8 +525,8 @@ function fast_violation_gradient(ce::ConstraintEvaluator, j::Int, ξ::AbstractVe
             D  = resp(ct .* xf .- xt)
             fw[h] = (F = F, r = r, C = ys .* D, D = D, ys = ys, bd = bd, rows = rows)
         else
-            bus = c.kind === :ihd ? c.key[2] : c.key
-            r   = row(nc.bus_idx[bus])
+            bus = _constraint_bus(c)
+            r   = get(c.yscale, h, 1.0) .* row(nc.bus_idx[bus])
             fw[h] = (F = F, r = r, C = resp(r), D = nothing, ys = nothing, bd = bd, rows = rows)
         end
         C = fw[h].C

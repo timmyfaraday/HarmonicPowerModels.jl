@@ -190,10 +190,29 @@ function constraint_gen_current_rms_limit(pm::dHHC_SOC, g::Int)
     cm_fund = gen["cm"]
     c_rating = gen["c_rating"]
 
-    constraint_current_rms_limit(pm, g, c_rating, cm_fund)
+    constraint_gen_current_rms_limit(pm, g, c_rating, cm_fund)
 end
 
 # load
+"""
+    constraint_load_current_rms_limit(pm, l)
+
+Root-mean-square current limit of harmonic unit `l`, over the fundamental and all
+harmonics, by its rating `load["c_rating"]`. In `dHHC_SOC`, which does not model the
+fundamental, the fundamental current `load["cm"]` of the harmonic power flow is
+subtracted from the rating.
+"""
+function constraint_load_current_rms_limit(pm::_PMs.AbstractPowerModel, l::Int)
+    load = _PMs.ref(pm, fundamental(pm), :load, l)
+
+    constraint_load_current_rms_limit(pm, l, load["c_rating"])
+end
+""
+function constraint_load_current_rms_limit(pm::dHHC_SOC, l::Int)
+    load = _PMs.ref(pm, fundamental(pm), :load, l)
+
+    constraint_load_current_rms_limit(pm, l, load["c_rating"], load["cm"])
+end
 ""
 function constraint_load_current(pm::_PMs.AbstractPowerModel, l::Int; nw::Int=fundamental(pm))
     load = _PMs.ref(pm, nw, :load, l)
