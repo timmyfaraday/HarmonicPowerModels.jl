@@ -617,4 +617,51 @@
         @test res_off["termination_status"] in (OPTIMAL, ALMOST_OPTIMAL)
         @test isapprox(res_off["objective"], res_rel["objective"], rtol=1e-5)
     end
+
+    @testset "SOC - optional unit and generator current limits" begin
+        # off by default; switched on, one cone per harmonic unit and per generator
+        # that is a subtransient shunt (ideal sources and clean-bus generators are not
+        # limited), each with the fundamental current subtracted from the rating
+        path = joinpath(HPM.BASE_DIR,"test/data/matpower/industrial_network_hhc.m")
+        data = HPM.parse_file(path)
+        data["principle"] = "maximum efficiency"
+        data["angle_reference"] = "global"
+
+        hdata = HPM.replicate(data, H=[1, 3, 5, 7])
+        HPM.update_hdata_with_fundamental_hpf_results!(hdata, dHHC_SOC, solver_nlp)
+        @test all(haskey(ld, "cm") for ld in values(hdata["nw"]["1"]["load"]))
+
+        ncones(pm) = JuMP.num_constraints(pm.model, Vector{JuMP.AffExpr}, JuMP.MOI.SecondOrderCone) +
+                     JuMP.num_constraints(pm.model, Vector{JuMP.VariableRef}, JuMP.MOI.SecondOrderCone)
+        build(hd) = PMs.instantiate_model(hd, dHHC_SOC, HPM.build_hhc;
+                        ref_extensions=[HPM.ref_add_filter!, HPM.ref_add_xfmr!])
+
+        hd_on = deepcopy(hdata)
+        hd_on["hhc_limits"] = Dict("unit_current_rms" => true, "gen_current_rms" => true)
+        pm_off, pm_on = build(hdata), build(hd_on)
+        nload = length(PMs.ref(pm_on, 1, :load))
+        ngen  = count(g -> !HPM._gen_is_ideal_source(pm_on, g), PMs.ids(pm_on, 1, :gen))
+        @test ncones(pm_on) - ncones(pm_off) == nload + ngen
+
+        # a unit rating that leaves cap of harmonic headroom binds the harmonic rms current
+        res_off = PMs.optimize_model!(pm_off, optimizer=solver_soc)
+        @test res_off["termination_status"] in (OPTIMAL, ALMOST_OPTIMAL)
+        nws  = [nw for nw in keys(res_off["solution"]["nw"]) if nw ≠ "1"]
+        irms(res, l) = sqrt(sum(res["solution"]["nw"][nw]["load"][l]["crd"]^2 +
+                                res["solution"]["nw"][nw]["load"][l]["cid"]^2 for nw in nws))
+        loads = collect(keys(hdata["nw"]["1"]["load"]))
+        cap   = 0.5 * minimum(irms(res_off, l) for l in loads if irms(res_off, l) > 1e-6)
+
+        hd_cap = deepcopy(hdata)
+        hd_cap["hhc_limits"] = Dict("unit_current_rms" => true)
+        for ld in values(hd_cap["nw"]["1"]["load"])
+            ld["c_rating"] = sqrt(ld["cm"]^2 + cap^2)
+        end
+        res_cap = PMs.optimize_model!(build(hd_cap), optimizer=solver_soc)
+        @test res_cap["termination_status"] in (OPTIMAL, ALMOST_OPTIMAL)
+        for l in loads
+            @test irms(res_cap, l) ⪅ cap
+        end
+        @test res_cap["objective"] < res_off["objective"]
+    end
 end

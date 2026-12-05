@@ -16,7 +16,8 @@
 # dense P×P×P tensor, built on first use: only the QCQP indexes it directly
 _pce_M(pm)           = get!(() -> dense_tensor(pm.data["pce"]["basis"]), pm.data["pce"], "M")
 _pce_lambda(pm)      = pm.data["pce"]["lambda"]
-# per-constraint empirical λ* (kind ∈ {:ihd,:agg,:rmsi}); falls back to scalar λ
+# per-constraint empirical λ* (kind ∈ {:ihd,:agg,:rmsi}, :rmsi keyed (branch, side));
+# falls back to scalar λ
 function _pce_lambda(pm, kind::Symbol, key)
     ls = get(pm.data["pce"], "lambdas", nothing)
     (ls !== nothing && haskey(ls, kind) && haskey(ls[kind], key)) ? ls[kind][key] :
@@ -306,18 +307,49 @@ end
 # ══════════════════════════════════════════════════════════════════════════════
 
 """
-    constraint_lifted_current_pce(pm::sHHC_QCQP, b; nw, K)
+    _terminal_current_pce(pm::sHHC_QCQP, nw, b, side, k) -> (re, im)
 
-Link the lifted variable j_pce[f_idx,k] (PCE coefficient of |I_{b,h}|²) to
-the branch from-arc current PCE coefficients via the multiplication tensor M.
+Affine expressions of the k-th PCE coefficient of the terminal current of branch `b` at
+`side` (`:fr` or `:to`): the series current plus the shunt current at that end, as in
+PowerModels' `constraint_current_from`/`constraint_current_to` and in the Kirchhoff
+current law of `constraint_current_balance_pce`. `cr_pce` holds the series current
+(csr_to = −csr_fr).
 
-Mirrors `constraint_lifted_voltage_pce` with cr_pce/ci_pce in place of
-vr_pce/vi_pce and j_pce in place of w_pce:
+    I_fr = (t·I_s + y_fr·V_f) / |t|²,    I_to = I_s,to + y_to·V_t
+"""
+function _terminal_current_pce(pm::sHHC_QCQP, nw::Int, b::Int, side::Symbol, k)
+    br     = _PMs.ref(pm, nw, :branch, b)
+    f_bus, t_bus = br["f_bus"], br["t_bus"]
+    vr_pce = _PMs.var(pm, nw, :vr_pce)
+    vi_pce = _PMs.var(pm, nw, :vi_pce)
+    cr_pce = _PMs.var(pm, nw, :cr_pce)
+    ci_pce = _PMs.var(pm, nw, :ci_pce)
+    if side === :fr
+        a  = (b, f_bus, t_bus)
+        tm = get(br, "tap", 1.0); tm == 0.0 && (tm = 1.0); sh = get(br, "shift", 0.0)
+        tr, ti, tm2 = tm * cos(sh), tm * sin(sh), tm^2
+        g, bb = get(br, "g_fr", 0.0), get(br, "b_fr", 0.0)
+        re = (tr * cr_pce[a, k] - ti * ci_pce[a, k] + g * vr_pce[f_bus, k] - bb * vi_pce[f_bus, k]) / tm2
+        ip = (tr * ci_pce[a, k] + ti * cr_pce[a, k] + g * vi_pce[f_bus, k] + bb * vr_pce[f_bus, k]) / tm2
+    else
+        a  = (b, t_bus, f_bus)
+        g, bb = get(br, "g_to", 0.0), get(br, "b_to", 0.0)
+        re = cr_pce[a, k] + g * vr_pce[t_bus, k] - bb * vi_pce[t_bus, k]
+        ip = ci_pce[a, k] + g * vi_pce[t_bus, k] + bb * vr_pce[t_bus, k]
+    end
+    return re, ip
+end
 
-    Σ_{j,l ∈ K} M[j+1,l+1,k+1] · (cr_pce[f_idx,j]·cr_pce[f_idx,l]
-                                   + ci_pce[f_idx,j]·ci_pce[f_idx,l])
-        ≤ j_pce[f_idx, 0]   (k=0, convex inequality used in Cantelli SOC)
-        = j_pce[f_idx, k]   (k≥1, quadratic equality for variance correctness)
+"""
+    constraint_lifted_current_pce(pm::sHHC_QCQP, b; nw, K, K_phys)
+
+Link the lifted variables `j_pce[a,k]` (PCE coefficient of the squared terminal current
+magnitude |I_{b,h}|² at arc `a`) to the current PCE coefficients via the multiplication
+tensor M, at both terminals of branch `b` (`_terminal_current_pce`):
+
+    Σ_{j,l ∈ K_phys} M[j+1,l+1,k+1] · (Ir_j·Ir_l + Ii_j·Ii_l) = j_pce[a, k]   ∀ k ∈ K
+
+Mirrors `constraint_lifted_voltage_pce`.
 """
 function constraint_lifted_current_pce(pm::sHHC_QCQP, b::Int;
                                         nw::Int=fundamental(pm), K=0:2, K_phys=K)
@@ -325,21 +357,16 @@ function constraint_lifted_current_pce(pm::sHHC_QCQP, b::Int;
     branch = _PMs.ref(pm, nw, :branch, b)
     f_bus  = branch["f_bus"]
     t_bus  = branch["t_bus"]
-    f_idx  = (b, f_bus, t_bus)
-
-    cr_pce = _PMs.var(pm, nw, :cr_pce)
-    ci_pce = _PMs.var(pm, nw, :ci_pce)
     j_pce  = _PMs.var(pm, nw, :j_pce)
 
-    # k ranges over the full basis K; the current factors are nonzero only on the
-    # reduced single-germ set K_phys, so j,l are summed over K_phys.
-    for k in K
-        lhs = sum(
-            M[j+1, l+1, k+1] * (cr_pce[f_idx, j] * cr_pce[f_idx, l]
-                                + ci_pce[f_idx, j] * ci_pce[f_idx, l])
-            for j in K_phys, l in K_phys
-        )
-        JuMP.@constraint(pm.model, lhs == j_pce[f_idx, k])
+    for (side, a) in ((:fr, (b, f_bus, t_bus)), (:to, (b, t_bus, f_bus)))
+        # the terminal current factors are nonzero only on the reduced set K_phys
+        I = Dict(k => _terminal_current_pce(pm, nw, b, side, k) for k in K_phys)
+        for k in K
+            lhs = sum(M[j+1, l+1, k+1] * (I[j][1] * I[l][1] + I[j][2] * I[l][2])
+                      for j in K_phys, l in K_phys)
+            JuMP.@constraint(pm.model, lhs == j_pce[a, k])
+        end
     end
 end
 
@@ -475,41 +502,37 @@ end
 """
     constraint_current_rms_chance(pm::sHHC_QCQP, b; nw_ids, K)
 
-One-sided Cantelli chance constraint on the RMS current through branch b,
-restricted to the harmonic networks in `nw_ids` (fundamental excluded).
+One-sided chance constraints on the RMS terminal current of branch b at both ends,
+restricted to the harmonic networks in `nw_ids` (fundamental excluded). At terminal
+`side` (arc `a`), with the deterministic fundamental terminal current `cm_fr`/`cm_to`
+of the harmonic power flow:
 
-The harmonic current contribution must satisfy:
+    Σ_h j_h[a,0] + λ · √(Σ_{k≥1} psi_norms[k+1] · (Σ_h j_h[a,k])²)
+        ≤ c_rating² − cm_side²
 
-    Σ_h j_h[f_idx,0] + λ · √(Σ_{k≥1} psi_norms[k+1] · (Σ_h j_h[f_idx,k])²)
-        ≤ i_rated² − i_fund²
-
-where f_idx = (b, f_bus, t_bus) is the from-arc index, i_rated is the branch
-thermal rating, and i_fund is the (deterministic) fundamental current magnitude.
-The margin i_rated² − i_fund² is the remaining headroom for harmonic currents.
-
-SOC form with J0 = Σ_h j_h[f_idx,0] and Jk = Σ_h j_h[f_idx,k]:
+SOC form with J0 = Σ_h j_h[a,0] and Jk = Σ_h j_h[a,k]:
     [(limit − J0) / λ ;  √psi_norms[k+1]·Jk  ∀k≥1] ∈ SOC
 """
 function constraint_current_rms_chance(pm::sHHC_QCQP, b::Int;
                                         nw_ids, K=0:2)
-    λ         = _pce_lambda(pm, :rmsi, b)
     psi_norms = _pce_norms(pm)
     branch    = _PMs.ref(pm, fundamental(pm), :branch, b)
     f_bus     = branch["f_bus"]
     t_bus     = branch["t_bus"]
-    f_idx     = (b, f_bus, t_bus)
     i_rated   = branch["c_rating"]
-    i_fund    = branch["cm_fr"]
+    K_high    = [k for k in K if k != 0]
 
-    limit  = i_rated^2 - i_fund^2
-    K_high = [k for k in K if k != 0]
+    for (side, a, cm) in ((:fr, (b, f_bus, t_bus), "cm_fr"), (:to, (b, t_bus, f_bus), "cm_to"))
+        λ     = _pce_lambda(pm, :rmsi, (b, side))
+        limit = i_rated^2 - get(branch, cm, 0.0)^2
 
-    J0 = sum(_PMs.var(pm, nw, :j_pce)[f_idx, 0] for nw in nw_ids)
-    Jk = [sum(_PMs.var(pm, nw, :j_pce)[f_idx, k] for nw in nw_ids) for k in K_high]
+        J0 = sum(_PMs.var(pm, nw, :j_pce)[a, 0] for nw in nw_ids)
+        Jk = [sum(_PMs.var(pm, nw, :j_pce)[a, k] for nw in nw_ids) for k in K_high]
 
-    JuMP.@constraint(pm.model, J0 <= limit)
-    λ <= 0.0 && return
-    _chance_cone!(pm, limit, J0, Jk, λ, psi_norms, K_high)
+        JuMP.@constraint(pm.model, J0 <= limit)
+        λ <= 0.0 && continue
+        _chance_cone!(pm, limit, J0, Jk, λ, psi_norms, K_high)
+    end
 end
 
 # ══════════════════════════════════════════════════════════════════════════════

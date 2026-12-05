@@ -345,7 +345,7 @@ function _sample_aggregates!(aVm::Vector{Matrix{Float64}}, aIm::Vector{Matrix{Fl
                              dp::Vector{Int}, lo::Matrix{Float64}, hi::Matrix{Float64},
                              w::Vector{Float64}, tix::Vector{Int}, slo::Matrix{Float64},
                              shi::Matrix{Float64}, Zs::Vector{Matrix{ComplexF64}},
-                             brs::Vector{Vector{Tuple{Int,Int,Int,Float64,Float64,Float64,Float64}}},
+                             brs::Vector{Vector{Tuple{Int,Int,Int,ComplexF64,ComplexF64}}},
                              nsamp::Int, npos::Int)
     nu, nt = length(dp), size(slo, 2)
     ωu = zeros(nu); ωt = zeros(nt); Vr = zeros(npos); Vi = zeros(npos)
@@ -367,12 +367,11 @@ function _sample_aggregates!(aVm::Vector{Matrix{Float64}}, aIm::Vector{Matrix{Fl
             A = aVm[i]
             @inbounds for p in 1:npos; A[m, p] = Vr[p]^2 + Vi[p]^2; end
             B = aIm[i]
-            @inbounds for (j, fp, tp, gy, by, cr, ci) in brs[i]
-                vfr = fp == 0 ? 0.0 : Vr[fp]; vfi = fp == 0 ? 0.0 : Vi[fp]
-                dVr = (cr * vfr - ci * vfi) - (tp == 0 ? 0.0 : Vr[tp])
-                dVi = (cr * vfi + ci * vfr) - (tp == 0 ? 0.0 : Vi[tp])
-                Ir = gy * dVr - by * dVi; Ii = gy * dVi + by * dVr
-                B[m, j] = Ir^2 + Ii^2
+            # terminal current c_f·V_f + c_t·V_t (`_terminal_coefficients`)
+            @inbounds for (j, fp, tp, cf, ct) in brs[i]
+                vf = fp == 0 ? zero(ComplexF64) : complex(Vr[fp], Vi[fp])
+                vt = tp == 0 ? zero(ComplexF64) : complex(Vr[tp], Vi[tp])
+                B[m, j] = abs2(cf * vf + ct * vt)
             end
         end
     end
@@ -394,7 +393,9 @@ per-unit angle supports stored in `hdata["pce"]`. One Beta germ per unit
 `g` maps harmonic order → I_h² (the current hosting decision); it enters only
 the cross-harmonic aggregates (THD / RMS), so the IHD factors are g-independent.
 
-Returns `Dict(:ihd => Dict((h,bus)=>λ), :agg => Dict(bus=>λ), :rmsi => Dict(branch=>λ))`.
+Returns `Dict(:ihd => Dict((h,bus)=>λ), :agg => Dict(bus=>λ), :rmsi => Dict((branch,side)=>λ))`,
+with `side` the branch terminal `:fr` or `:to`. The optional generator and unit current
+limits use the scalar λ.
 For `S = a·g_h` (per-harmonic IHD) `λ*` does not depend on `g`; for the
 cross-harmonic aggregates it is evaluated at the supplied `g` (⇒ the outer
 solve→recalibrate iteration). Used with `pce_params["bound"]="empirical"` and
@@ -414,18 +415,16 @@ function empirical_lambdas(hdata::Dict, g::AbstractDict; nsamp::Int=20000, seed:
     npos    = length(bus_pos)
     pos2bus = Dict(p => n for (n, p) in bus_pos)
 
-    # branch endpoints + series admittance per harmonic (positions; 0 = reference)
-    brinfo = Dict(h => Tuple{Int,Int,Int,Float64,Float64,Float64,Float64}[] for h in harm_nws)
+    # branch terminals per harmonic: (key, from position, to position, c_f, c_t) with the
+    # terminal current c_f·V_f + c_t·V_t at both ends (positions; 0 = reference), from the
+    # zero-sequence view at a zero-sequence harmonic, as in `shhc_moments`
+    brinfo = Dict(h => Tuple{Tuple{Int,Symbol},Int,Int,ComplexF64,ComplexF64}[] for h in harm_nws)
     for h in harm_nws
-        for (b_str, br) in hdata["nw"]["$h"]["branch"]
-            r, x = br["br_r"], br["br_x"]; (abs(r) + abs(x) > 0.0) || continue
-            ys = 1.0 / (r + im * x)
+        for (b_str, br) in _zero_sequence_view(hdata["nw"]["$h"])["branch"], side in BRANCH_TERMINALS
+            cc = _terminal_coefficients(br, side); cc === nothing && continue
             fp = get(bus_pos, br["f_bus"], 0); tp = get(bus_pos, br["t_bus"], 0)
             (fp == 0 && tp == 0) && continue
-            # series current y_s·(V_f/t − V_t), off-nominal complex tap t on the from side
-            tm = get(br, "tap", 1.0); tm == 0.0 && (tm = 1.0)
-            ct = 1.0 / (tm * cis(get(br, "shift", 0.0)))
-            push!(brinfo[h], (parse(Int, b_str), fp, tp, real(ys), imag(ys), real(ct), imag(ct)))
+            push!(brinfo[h], ((parse(Int, b_str), side), fp, tp, cc[1], cc[2]))
         end
     end
 
@@ -447,7 +446,7 @@ function empirical_lambdas(hdata::Dict, g::AbstractDict; nsamp::Int=20000, seed:
     slo = [Float64(shifts[h][t][1]) for h in harm_nws, t in tnames]
     shi = [Float64(shifts[h][t][2]) for h in harm_nws, t in tnames]
     Zs  = [Matrix{ComplexF64}(Z[h]) for h in harm_nws]
-    brs = [[(j, t[2], t[3], t[4], t[5], t[6], t[7]) for (j, t) in enumerate(brinfo[h])] for h in harm_nws]
+    brs = [[(j, t[2], t[3], t[4], t[5]) for (j, t) in enumerate(brinfo[h])] for h in harm_nws]
     aVm = [Matrix{Float64}(undef, nsamp, npos) for _ in 1:nh]
     aIm = [Matrix{Float64}(undef, nsamp, length(brinfo[h])) for h in harm_nws]
     _sample_aggregates!(aVm, aIm, rng, Bu, Bd, dp, lo, hi, w, tix, slo, shi, Zs, brs, nsamp, npos)
@@ -468,7 +467,7 @@ function empirical_lambdas(hdata::Dict, g::AbstractDict; nsamp::Int=20000, seed:
         S = sum(aV[h][p] .* gv(h) for h in harm_nws)
         λ_agg[pos2bus[p]] = λstar(S)
     end
-    λ_rmsi = Dict{Int,Float64}()
+    λ_rmsi = Dict{Tuple{Int,Symbol},Float64}()
     allbr = union((Set(keys(aI[h])) for h in harm_nws)...)
     for bid in allbr
         S = sum((haskey(aI[h], bid) ? aI[h][bid] : zeros(nsamp)) .* gv(h) for h in harm_nws)

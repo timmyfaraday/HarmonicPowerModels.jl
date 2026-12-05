@@ -243,6 +243,51 @@ function _stamp_branch!(Yh, f, t, r, x, y_fr, y_to, tc)
     return Yh
 end
 
+"Terminals of a branch at which its current is limited: the from end and the to end."
+const BRANCH_TERMINALS = (:fr, :to)
+
+"""
+    _terminal_coefficients(ys, y_fr, y_to, tc, side) -> (c_f, c_t)
+
+Terminal current of a branch at `side` (`:fr` or `:to`) as a linear map of its bus
+voltages, I = c_f·V_f + c_t·V_t, for the π-model with series admittance `ys`, shunt
+admittances `y_fr`, `y_to` and complex tap `tc` on the from side (PowerModels' IVR model,
+`constraint_current_from`/`constraint_current_to`, as stamped by `_stamp_branch!`):
+
+    I_fr = (y_s + y_fr)/|t|²·V_f − y_s/conj(t)·V_t
+    I_to = −y_s/t·V_f + (y_s + y_to)·V_t
+"""
+function _terminal_coefficients(ys, y_fr, y_to, tc, side::Symbol)
+    side === :fr && return ((ys + y_fr) / abs2(tc), -ys / conj(tc))
+    side === :to && return (-ys / tc, ys + y_to)
+    throw(ArgumentError("branch terminal must be :fr or :to, got :$side"))
+end
+
+"""
+    _terminal_coefficients(br, side) -> (c_f, c_t) or nothing
+
+As above, from the (harmonic-scaled, possibly zero-sequence) data of branch `br`. A side
+that is earth in the zero-sequence view (`earth_fr`, `earth_to`) has zero voltage, so its
+coefficient is zero. `nothing` for a branch without series impedance.
+"""
+function _terminal_coefficients(br::Dict, side::Symbol)
+    r, x = br["br_r"], br["br_x"]
+    abs(r) + abs(x) > 0.0 || return nothing
+    tm = get(br, "tap", 1.0); tm == 0.0 && (tm = 1.0)
+    tc = tm * cis(get(br, "shift", 0.0))
+    cf, ct = _terminal_coefficients(1.0 / (r + im * x),
+                                    complex(get(br, "g_fr", 0.0), get(br, "b_fr", 0.0)),
+                                    complex(get(br, "g_to", 0.0), get(br, "b_to", 0.0)), tc, side)
+    get(br, "earth_fr", false) && (cf = zero(cf))
+    get(br, "earth_to", false) && (ct = zero(ct))
+    return cf, ct
+end
+
+# real and imaginary PCE coefficients of c_f·V_f + c_t·V_t from those of V_f and V_t
+_combine(cf, vfr, vfi, ct, vtr, vti) =
+    (real(cf) .* vfr .- imag(cf) .* vfi .+ real(ct) .* vtr .- imag(ct) .* vti,
+     real(cf) .* vfi .+ imag(cf) .* vfr .+ real(ct) .* vti .+ imag(ct) .* vtr)
+
 """
     _harmonic_admittance(nw_data)
 
@@ -491,12 +536,13 @@ function shhc_moments(hdata::Dict; networks::Dict = hdata["nw"])
         alpha_im[nw_int] = ai
     end
 
-    # ── Step 5: |V|² (per bus) and |I_b|² (per branch) PCE per harmonic ───────
+    # ── Step 5: |V|² (per bus) and |I_b|² (per branch terminal) PCE per harmonic
     # alpha_V[h][n,:] = PCE of |V_{n,h}|²/I_h²  (sparse Galerkin square of the
-    # voltage response).  alpha_I[h][b]   = PCE of |I_{b,h}|²/I_h² for the series
-    # branch current I_b = y_s·(V_f − V_t), y_s = 1/(r+jx) (harmonic-scaled r,x).
+    # voltage response).  alpha_I[h][(b, side)] = PCE of |I_{b,h}|²/I_h² for the
+    # terminal current of branch b at side :fr or :to (`_terminal_coefficients`),
+    # series and shunt current together, as limited in the dHHC.
     alpha_V = Dict{Int, Matrix{Float64}}()              # [nw][bus, k]
-    alpha_I = Dict{Int, Dict{Int, Vector{Float64}}}()   # [nw][branch] → length-|K|
+    alpha_I = Dict{Int, Dict{Tuple{Int,Symbol}, Vector{Float64}}}()   # [nw][(b, side)]
 
     for (nw_str, nw_int) in zip(harm_nw_strs, harm_nw_ints)
         haskey(alpha_re, nw_int) || continue
@@ -511,25 +557,14 @@ function shhc_moments(hdata::Dict; networks::Dict = hdata["nw"])
         end
         alpha_V[nw_int] = A
 
-        AI = Dict{Int, Vector{Float64}}()
-        for (b_str, br) in nw_data["branch"]
-            r, x = br["br_r"], br["br_x"]
-            (abs(r) + abs(x) > 0.0) || continue
+        AI = Dict{Tuple{Int,Symbol}, Vector{Float64}}()
+        for (b_str, br) in nw_data["branch"], side in BRANCH_TERMINALS
+            cc = _terminal_coefficients(br, side); cc === nothing && continue
             f, t = bus_idx[br["f_bus"]], bus_idx[br["t_bus"]]
-            ys   = 1.0 / (r + im * x); gy, by = real(ys), imag(ys)
-            # series current y_s·(V_f/t − V_t) with the off-nominal complex tap t
-            # on the from side, as in the QCQP's Ohm's law and the dHHC
-            tm   = get(br, "tap", 1.0); tm == 0.0 && (tm = 1.0)
-            ct   = 1.0 / (tm * cis(get(br, "shift", 0.0))); cr, ci = real(ct), imag(ct)
-            # zero sequence: an earthed side of a winding pair has zero voltage
-            ef   = get(br, "earth_fr", false) ? 0.0 : 1.0
-            et   = get(br, "earth_to", false) ? 0.0 : 1.0
-            dVr  = ef .* (cr .* view(ar, f, :) .- ci .* view(ai, f, :)) .- et .* view(ar, t, :)
-            dVi  = ef .* (cr .* view(ai, f, :) .+ ci .* view(ar, f, :)) .- et .* view(ai, t, :)
-            Ibr  = gy .* dVr .- by .* dVi
-            Ibi  = gy .* dVi .+ by .* dVr
-            AI[parse(Int, b_str)] = galerkin_product(pb, Ibr, Ibr) .+
-                                    galerkin_product(pb, Ibi, Ibi)
+            Ibr, Ibi = _combine(cc[1], view(ar, f, :), view(ai, f, :),
+                                cc[2], view(ar, t, :), view(ai, t, :))
+            AI[(parse(Int, b_str), side)] = galerkin_product(pb, Ibr, Ibr) .+
+                                            galerkin_product(pb, Ibi, Ibi)
         end
         alpha_I[nw_int] = AI
     end
@@ -540,7 +575,7 @@ end
 
 # Moments without recombination: every unit contribution aligns in the worst case, so a
 # squared quantity per unit g_h is the square of the arithmetic sum of the magnitudes,
-#   |V_{n,h}|² / g_h = (Σ_d w_d |Z_{n,d}|)²,  |I_{b,h}|² / g_h = (Σ_d w_d |y_s (Z_{f,d}/t − Z_{t,d})|)²,
+#   |V_{n,h}|² / g_h = (Σ_d w_d |Z_{n,d}|)²,  |I_{b,h}|² / g_h = (Σ_d w_d |c_f Z_{f,d} + c_t Z_{t,d}|)²,
 # stored as the mean (k = 0) with zero variance. Normal loads inject nothing.
 function _worst_case_moments(Z_harm, networks, harm_nw_strs, harm_nw_ints, bus_idx,
                              ref_bus_ids, non_ref_pos, wts, active_units, nK)
@@ -563,30 +598,26 @@ function _worst_case_moments(Z_harm, networks, harm_nw_strs, harm_nw_ints, bus_i
             A[n, 1] = sum((w * abs(Zr[pn, pd]) for (pd, w) in units); init = 0.0)^2
         end
         alpha_V[nw_int] = A
-        AI = Dict{Int, Vector{Float64}}()
-        for (b_str, br) in nw_data["branch"]
-            r, x = br["br_r"], br["br_x"]
-            (abs(r) + abs(x) > 0.0) || continue
-            ys = 1.0 / (r + im * x)
-            tm = get(br, "tap", 1.0); tm == 0.0 && (tm = 1.0)
-            ct = 1.0 / (tm * cis(get(br, "shift", 0.0)))
-            pf = get(br, "earth_fr", false) ? nothing : zrow(bus_idx[br["f_bus"]])
-            pt = get(br, "earth_to", false) ? nothing : zrow(bus_idx[br["t_bus"]])
+        AI = Dict{Tuple{Int,Symbol}, Vector{Float64}}()
+        for (b_str, br) in nw_data["branch"], side in BRANCH_TERMINALS
+            cc = _terminal_coefficients(br, side); cc === nothing && continue
+            pf = zrow(bus_idx[br["f_bus"]])
+            pt = zrow(bus_idx[br["t_bus"]])
             a  = zero(Float64)
             for (pd, w) in units
                 zf = pf === nothing ? zero(ComplexF64) : Zr[pf, pd]
                 zt = pt === nothing ? zero(ComplexF64) : Zr[pt, pd]
-                a += w * abs(ys * (ct * zf - zt))
+                a += w * abs(cc[1] * zf + cc[2] * zt)
             end
             v = zeros(nK); v[1] = a^2
-            AI[parse(Int, b_str)] = v
+            AI[(parse(Int, b_str), side)] = v
         end
         alpha_I[nw_int] = AI
     end
     return alpha_V, alpha_I
 end
 
-# Exact moments (`exact_quadratic_moments`) of every bus voltage and series branch current,
+# Exact moments (`exact_quadratic_moments`) of every bus voltage and branch terminal current,
 # in the layout of the expansion with K = 0:H and unit norms: entry 1 the mean of |Y_h|², the
 # others a factor L of the covariance over the harmonics (L Lᵀ = Cov), so the constraints are
 # unchanged. The responses per unit of hosting current follow the networks as given, i.e., the
@@ -611,32 +642,27 @@ function _exact_moments_soc(pce, Z_harm, networks, harm_nw_strs, harm_nw_ints, b
         end
     end
     zero_r = [zeros(ComplexF64, U) for _ in 1:H]
-    Rbr = Dict{Int, Vector{Vector{ComplexF64}}}()
-    for b_str in keys(networks[nwof[hl[1]]]["branch"])
+    Rbr = Dict{Tuple{Int,Symbol}, Vector{Vector{ComplexF64}}}()
+    for b_str in keys(networks[nwof[hl[1]]]["branch"]), side in BRANCH_TERMINALS
         Rb = Vector{Vector{ComplexF64}}(undef, H); any_ok = false
         for (i, h) in enumerate(hl)
             bh = networks[nwof[h]]["branch"][b_str]
-            r, x = bh["br_r"], bh["br_x"]
-            if abs(r) + abs(x) == 0.0          # open at this harmonic (zero sequence)
+            cc = _terminal_coefficients(bh, side)
+            if cc === nothing                  # open at this harmonic (zero sequence)
                 Rb[i] = zeros(ComplexF64, U); continue
             end
             any_ok = true
-            ys = 1.0 / (r + im * x)
-            tm = get(bh, "tap", 1.0); tm == 0.0 && (tm = 1.0)
-            ct = 1.0 / (tm * cis(get(bh, "shift", 0.0)))
             f, t = bus_idx[bh["f_bus"]], bus_idx[bh["t_bus"]]
-            vf = get(bh, "earth_fr", false) ? zero_r[i] : get(Rbus, f, zero_r)[i]
-            vt = get(bh, "earth_to", false) ? zero_r[i] : get(Rbus, t, zero_r)[i]
-            Rb[i] = ys .* (ct .* vf .- vt)
+            Rb[i] = cc[1] .* get(Rbus, f, zero_r)[i] .+ cc[2] .* get(Rbus, t, zero_r)[i]
         end
-        any_ok && (Rbr[parse(Int, b_str)] = Rb)
+        any_ok && (Rbr[(parse(Int, b_str), side)] = Rb)
     end
     rules = _beta_gauss_rules(shp, get(pce, "nquad", 60))
     bkeys = sort(collect(keys(Rbus))); rkeys = sort(collect(keys(Rbr)))
     mom   = _exact_quadratic_moments(vcat([Rbus[n] for n in bkeys], [Rbr[b] for b in rkeys]),
                                      rngs, shp, rules)
     alpha_V = Dict(h => zeros(Nn, H + 1) for h in hl)
-    alpha_I = Dict(h => Dict{Int, Vector{Float64}}() for h in hl)
+    alpha_I = Dict(h => Dict{Tuple{Int,Symbol}, Vector{Float64}}() for h in hl)
     for (q, n) in enumerate(bkeys)
         c = _moment_coefficients(mom[q]...)
         for (i, h) in enumerate(hl); alpha_V[h][n, :] .= c[i]; end
@@ -731,7 +757,8 @@ E[S] + λ·√Var[S] ≤ `limit`, where S has the PCE coefficients `coef[h]` (le
 unit g_h. `kind` is
 
 - `:ihd` (`key` = (h, bus id), a single harmonic), `:thd` or `:rmsv` (`key` = bus id),
-- `:rmsi` (`key` = (branch id, terminal), the terminal `:fr` or `:to`),
+- `:rmsi` (`key` = (branch id, terminal), the terminal `:fr` or `:to`): the terminal
+  current, series and shunt current together,
 - `:rmsg` (`key` = (generator id, bus id)): the generator current `|Y_g(h)|·|V_h|` at
   its bus, with `yscale[h] = |Y_g(h)|`,
 - `:rmsu` (`key` = unit id): the unit current, deterministic, `coef[h] = [w_d², 0, …]`.
@@ -774,7 +801,8 @@ end
 
 The chance constraints of step 6 of [`solve_shhc`](@ref) for `sHHC_SOC`, for the network
 realization whose moments are `moments`: IHD per bus and harmonic, THD and RMS voltage
-per bus, RMS current per branch. The one definition of these constraints: the solver
+per bus, RMS current at both terminals of each branch and, when switched on
+(`hhc_limit_active`), RMS current per generator and per harmonic unit. The one definition of these constraints: the solver
 builds them with [`add_shhc_constraint!`](@ref) and the robust oracle evaluates them with
 [`constraint_value`](@ref).
 """
@@ -833,15 +861,17 @@ function shhc_constraints(hdata::Dict, moments)
                                              fbus["vmaxrms"]^2 - v_fund^2, λ))
     end
 
-    # RMS-current — per branch (cross-harmonic on Σ_h|I_{b,h}|²)
-    for (b_str, fbr) in fund_nw["branch"]
+    # RMS-current — per branch terminal (cross-harmonic on Σ_h|I_{b,h}|²), at both ends,
+    # with the fundamental terminal current of that end subtracted from the rating
+    for (b_str, fbr) in fund_nw["branch"], side in BRANCH_TERMINALS
         haskey(fbr, "c_rating") || continue
-        b    = parse(Int, b_str)
-        coef = Dict(h => alpha_I[h][b] for h in harm_nw_ints
-                    if haskey(alpha_I, h) && haskey(alpha_I[h], b))
+        key  = (parse(Int, b_str), side)
+        coef = Dict(h => alpha_I[h][key] for h in harm_nw_ints
+                    if haskey(alpha_I, h) && haskey(alpha_I[h], key))
         isempty(coef) && continue
-        push!(cons, ShhcConstraint(:rmsi, b, coef,
-                                   fbr["c_rating"]^2 - get(fbr, "cm_fr", 0.0)^2, λfor(:rmsi, b, coef)))
+        cm   = get(fbr, side === :fr ? "cm_fr" : "cm_to", 0.0)
+        push!(cons, ShhcConstraint(:rmsi, key, coef, fbr["c_rating"]^2 - cm^2,
+                                   λfor(:rmsi, key, coef)))
     end
 
     # RMS-current — per generator (optional): |I_{g,h}|² = |Y_g(h)|²·|V_{n,h}|² at its bus

@@ -102,26 +102,30 @@
         @test isapprox(sol_qp["objective"], I_det; rtol = 1e-3)
     end
 
-    # ── 4. Per-unit harmonic current rating ───────────────────────────────────
-    @testset "per-unit c_rating cap (sHHC_SOC)" begin
-        # replicate derives load["c_rating"] from the unit's rated fundamental
-        # current |S_d|/V_min; on this network that is well above the capacity the
-        # IHD limit allows, so the cap must NOT bind at the default value …
-        hd_ref = fresh_hdata()
-        @test all(ld["c_rating"] > 1.0 for (_, ld) in hd_ref["nw"]["5"]["load"])
-
-        # … and must bind when tightened below the unconstrained optimum.
+    # ── 4. Optional root-mean-square unit current limit ──────────────────────
+    @testset "optional unit current limit (sHHC_SOC)" begin
+        # off by default: a unit rating below the capacity does not cap it …
         cap  = 0.5 * minimum(values(sol_soc["solution"]))
         hd   = fresh_hdata()
         for (_, ntw) in hd["nw"], (_, ld) in ntw["load"]
             ld["c_rating"] = cap
         end
+        sol_off = HPM.solve_shhc(hd, sHHC_SOC, solver_soc;
+                                 pce_params = pce_params, hpf_optimizer = solver_nlp)
+        @test isapprox(sol_off["objective_value"], sol_soc["objective_value"]; rtol = 1e-6)
+
+        # … and, switched on, binds the harmonic current to sqrt(c_rating² − cm²), with
+        # cm the fundamental unit current of the harmonic power flow
+        hd = fresh_hdata()
+        hd["hhc_limits"] = Dict("unit_current_rms" => true)
+        HPM.update_hdata_with_fundamental_hpf_results!(hd, dHHC_NLP, solver_nlp)
+        for (_, ld) in hd["nw"]["1"]["load"]
+            ld["c_rating"] = sqrt(ld["cm"]^2 + cap^2)
+        end
         sol_cap = HPM.solve_shhc(hd, sHHC_SOC, solver_soc;
                                  pce_params = pce_params, hpf_optimizer = solver_nlp)
         @test sol_cap["termination_status"] == OPTIMAL
-        for (_, I_h) in sol_cap["solution"]
-            @test I_h ⪅ cap
-        end
+        @test sqrt(sum(I_h^2 for I_h in values(sol_cap["solution"]))) ⪅ cap
         @test sol_cap["objective_value"] < sol_soc["objective_value"]
     end
 

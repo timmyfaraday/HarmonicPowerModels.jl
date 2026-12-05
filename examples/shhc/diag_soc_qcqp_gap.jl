@@ -78,14 +78,14 @@ function ratios(g)
         haskey(fb,"thdmax")  && (lim=(fb["thdmax"]*v)^2; lim>0 && push!(out,("THD b$(fb["bus_i"])", chance(coef,g)/lim)))
         haskey(fb,"vmaxrms") && (lim=fb["vmaxrms"]^2-v^2; lim>0 && push!(out,("RMSV b$(fb["bus_i"])", chance(coef,g)/lim)))
     end
-    # RMS-I per branch
-    for (b_str,fbr) in fund["branch"]
+    # RMS-I per branch terminal
+    for (b_str,fbr) in fund["branch"], side in (:fr, :to)
         haskey(fbr,"c_rating") || continue
-        b=parse(Int,b_str)
-        coef = Dict(h=>alpha_I[h][b] for h in harm if haskey(alpha_I,h) && haskey(alpha_I[h],b))
+        key=(parse(Int,b_str), side)
+        coef = Dict(h=>alpha_I[h][key] for h in harm if haskey(alpha_I,h) && haskey(alpha_I[h],key))
         isempty(coef) && continue
-        lim = fbr["c_rating"]^2 - get(fbr,"cm_fr",0.0)^2
-        lim>0 && push!(out,("RMSI br$b", chance(coef,g)/lim))
+        lim = fbr["c_rating"]^2 - get(fbr, side === :fr ? "cm_fr" : "cm_to", 0.0)^2
+        lim>0 && push!(out,("RMSI br$(key[1]) $side", chance(coef,g)/lim))
     end
     out
 end

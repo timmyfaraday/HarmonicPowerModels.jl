@@ -42,13 +42,15 @@
                 @test isapprox(m.alpha_V[h][n, 1], ref; rtol = 1e-12)
                 @test all(iszero, m.alpha_V[h][n, 2:end])          # no variance
             end
-            # a branch current: the arithmetic sum of |y_s (Z_f − Z_t)|
+            # a branch terminal current: the arithmetic sum of |c_f Z_f + c_t Z_t| at each end
             br = hd["nw"]["$h"]["branch"]["2"]
             v  = HPM._zero_sequence_view(hd["nw"]["$h"])["branch"]["2"]
-            ys = 1 / (v["br_r"] + im * v["br_x"])
             f, t = pos[bi[br["f_bus"]]], pos[bi[br["t_bus"]]]
-            ref = sum(abs(ys * (Z[f, pos[u]] - Z[t, pos[u]])) for u in units)^2
-            @test isapprox(m.alpha_I[h][2][1], ref; rtol = 1e-12)
+            for side in (:fr, :to)
+                cf, ct = HPM._terminal_coefficients(v, side)
+                ref = sum(abs(cf * Z[f, pos[u]] + ct * Z[t, pos[u]]) for u in units)^2
+                @test isapprox(m.alpha_I[h][(2, side)][1], ref; rtol = 1e-12)
+            end
         end
     end
 

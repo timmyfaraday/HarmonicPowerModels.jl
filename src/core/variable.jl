@@ -798,7 +798,7 @@ end
 Lifted auxiliary variables `j_pce[(l,i,j),k]` for each arc `(l,i,j)` and PCE
 index `k ∈ K`.
 
-Semantics: `j_pce[(l,i,j),k]` is the k-th PCE coefficient of the squared branch
+Semantics: `j_pce[(l,i,j),k]` is the k-th PCE coefficient of the squared terminal
 current magnitude `|I_{l,h}|² = Cr_{l,h}² + Ci_{l,h}²`. These variables are
 linked to the branch current PCE coefficients via SOC (k=0) and quadratic
 equality constraints (k≥1). No explicit bounds are imposed.

@@ -175,8 +175,18 @@ function constraint_gen_pv_setpoint(pm::_PMs.AbstractPowerModel, g::Int; nw::Int
         constraint_gen_pv_setpoint(pm, nw, g, bus, gen["vg"], pg)
     end
 end
-""
+"""
+    constraint_gen_current_rms_limit(pm, g)
+
+Root-mean-square current limit of generator `g`, over the fundamental and all
+harmonics, by its rating `gen["c_rating"]`. In `dHHC_SOC`, which does not model the
+fundamental, the fundamental current `gen["cm"]` of the harmonic power flow is
+subtracted from the rating. An ideal source (`inf = 1`) or a generator on a clean
+bus is not a subtransient shunt at the harmonics and is not limited, as in the
+stochastic models.
+"""
 function constraint_gen_current_rms_limit(pm::_PMs.AbstractPowerModel, g::Int)
+    _gen_is_ideal_source(pm, g) && return
     gen = _PMs.ref(pm, fundamental(pm), :gen, g)
 
     c_rating = gen["c_rating"]
@@ -185,12 +195,20 @@ function constraint_gen_current_rms_limit(pm::_PMs.AbstractPowerModel, g::Int)
 end
 ""
 function constraint_gen_current_rms_limit(pm::dHHC_SOC, g::Int)
+    _gen_is_ideal_source(pm, g) && return
     gen = _PMs.ref(pm, fundamental(pm), :gen, g)
     
     cm_fund = gen["cm"]
     c_rating = gen["c_rating"]
 
     constraint_gen_current_rms_limit(pm, g, c_rating, cm_fund)
+end
+
+"Whether generator `g` is an ideal source at the harmonics: `inf = 1` or on a clean bus."
+function _gen_is_ideal_source(pm::_PMs.AbstractPowerModel, g::Int)
+    gen = _PMs.ref(pm, fundamental(pm), :gen, g)
+    return !iszero(get(gen, "inf", 0)) ||
+           get(_PMs.ref(pm, fundamental(pm), :bus, gen["gen_bus"]), "is_clean", false)
 end
 
 # load

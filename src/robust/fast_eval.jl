@@ -104,20 +104,36 @@ end
 
 _admittance_of(r, x) = abs(r) + abs(x) > 0.0 ? 1.0 / (r + im * x) : zero(ComplexF64)
 
-# terminals (matrix indices, 0 for earth), tap and series admittance of branch b at (p, h);
-# at a zero-sequence harmonic a fixed branch is read from its zero-sequence view
+# terminals (matrix indices, 0 for earth), tap, series admittance and shunt admittances
+# (y_fr, y_to) of branch b at (p, h); at a zero-sequence harmonic a fixed branch is read
+# from its zero-sequence view
 function _branch_terminals(ce, b::Int, p, h::Int, bd = nothing)
     f, t, tc = ce.brinfo[b]
     nc = ce.nc
-    if harmonic_sequence(h) !== :zero || b in nc.unc
-        ys = bd !== nothing && b in nc.unc ? 1.0 / (bd[b].br_r + im * bd[b].br_x) :
-             _series_admittance(ce, b, p, h)
-        return f, t, tc, ys
+    if b in nc.unc
+        x = bd !== nothing ? bd[b] : branch_data(nc.model, b, p, h, harmonic_sequence(h))
+        return f, t, tc, 1.0 / (x.br_r + im * x.br_x), complex(x.g_fr, x.b_fr), complex(x.g_to, x.b_to)
+    end
+    if harmonic_sequence(h) !== :zero
+        br = nc.hdata["nw"]["$h"]["branch"]["$b"]
+        return f, t, tc, 1.0 / (br["br_r"] + im * br["br_x"]),
+               complex(get(br, "g_fr", 0.0), get(br, "b_fr", 0.0)),
+               complex(get(br, "g_to", 0.0), get(br, "b_to", 0.0))
     end
     br = _zero_branches(nc, h)["$b"]
     get(br, "earth_fr", false) && (f = 0)
     get(br, "earth_to", false) && (t = 0)
-    return f, t, _tap(br), _admittance_of(br["br_r"], br["br_x"])
+    return f, t, _tap(br), _admittance_of(br["br_r"], br["br_x"]),
+           complex(get(br, "g_fr", 0.0), get(br, "b_fr", 0.0)),
+           complex(get(br, "g_to", 0.0), get(br, "b_to", 0.0))
+end
+
+# (f, t, c_f, c_t) of the terminal current c_f·V_f + c_t·V_t limited by `:rmsi` constraint c
+function _terminal_map(ce, c::ShhcConstraint, p, h::Int, bd = nothing)
+    b, side = c.key
+    f, t, tc, ys, yfr, yto = _branch_terminals(ce, b, p, h, bd)
+    cf, ct = _terminal_coefficients(ys, yfr, yto, tc, side)
+    return f, t, cf, ct
 end
 
 """
@@ -139,7 +155,7 @@ struct ConstraintEvaluator{M<:AbstractNetworkModel}
     ids::Dict{Int,Vector{Int}}                 # h => unit (load) id of each row
     pos::Dict{Int,Int}                         # matrix index => position in the reduced Y
     cons::Vector{ShhcConstraint}               # nominal records (kind, key, harmonics, limit, λ)
-    brinfo::Dict{Int,Tuple{Int,Int,ComplexF64}}   # branch => (from, to, tap) for :rmsi
+    brinfo::Dict{Int,Tuple{Int,Int,ComplexF64}}   # branch => (from, to, tap) for :rmsi (key (branch, side))
     deps::Vector{Vector{Int}}                  # coordinate => uncertain branches it changes
     recomb::Bool                               # false: worst-case alignment (no recombination)
     W::Dict{Int,Vector{Float64}}               # h => allocation weight w_d of each unit row
@@ -268,8 +284,8 @@ function fast_violation(ce::ConstraintEvaluator, j::Int, ξ, g)
         Ft = lu(transpose(Yr))
         if ce.exact && ce.recomb
             if c.kind === :rmsi
-                f, t, tc, ys = _branch_terminals(ce, c.key, p, h)
-                u = ys .* ((1.0 / tc) .* _zrow(ce, Ft, f) .- _zrow(ce, Ft, t))
+                f, t, cf, ct = _terminal_map(ce, c, p, h)
+                u = cf .* _zrow(ce, Ft, f) .+ ct .* _zrow(ce, Ft, t)
             else
                 bus = _constraint_bus(c)
                 u = get(c.yscale, h, 1.0) .* _zrow(ce, Ft, ce.nc.bus_idx[bus])
@@ -279,8 +295,8 @@ function fast_violation(ce::ConstraintEvaluator, j::Int, ξ, g)
         end
         if !ce.recomb
             if c.kind === :rmsi
-                f, t, tc, ys = _branch_terminals(ce, c.key, p, h)
-                u = ys .* ((1.0 / tc) .* _zrow(ce, Ft, f) .- _zrow(ce, Ft, t))
+                f, t, cf, ct = _terminal_map(ce, c, p, h)
+                u = cf .* _zrow(ce, Ft, f) .+ ct .* _zrow(ce, Ft, t)
             else
                 bus = _constraint_bus(c)
                 u = get(c.yscale, h, 1.0) .* _zrow(ce, Ft, ce.nc.bus_idx[bus])
@@ -289,13 +305,9 @@ function fast_violation(ce::ConstraintEvaluator, j::Int, ξ, g)
             continue
         end
         if c.kind === :rmsi
-            f, t, tc, ys = _branch_terminals(ce, c.key, p, h); gy, by = real(ys), imag(ys)
+            f, t, cf, ct = _terminal_map(ce, c, p, h)
             arf, aif = _response(ce, Ft, f, h, rows); art, ait = _response(ce, Ft, t, h, rows)
-            ct = 1.0 / tc; cr, ci = real(ct), imag(ct)
-            dVr = (cr .* arf .- ci .* aif) .- art
-            dVi = (cr .* aif .+ ci .* arf) .- ait
-            Ibr = gy .* dVr .- by .* dVi
-            Ibi = gy .* dVi .+ by .* dVr
+            Ibr, Ibi = _combine(cf, arf, aif, ct, art, ait)
             coef[h] = galerkin_product(ce.pb, Ibr, Ibr) .+ galerkin_product(ce.pb, Ibi, Ibi)
         else
             bus = _constraint_bus(c)
@@ -503,31 +515,30 @@ function fast_violation_gradient(ce::ConstraintEvaluator, j::Int, ξ::AbstractVe
         if !ce.recomb
             # worst-case alignment: u_d per unit, the sum of magnitudes S_h, D_d = t⁻¹z_f − z_t
             if c.kind === :rmsi
-                f, t, tc, ys = _branch_terminals(ce, c.key, p, h, bd)
-                Dv = (1.0 / tc) .* row(f) .- row(t)
-                r  = ys .* Dv
-                Du = Dv[rows.upos]
+                f, t, cf, ct = _terminal_map(ce, c, p, h, bd)
+                xf, xt = row(f), row(t)
+                r  = cf .* xf .+ ct .* xt
+                Du = (xf[rows.upos], xt[rows.upos])
             else
                 bus = _constraint_bus(c)
                 r   = get(c.yscale, h, 1.0) .* row(nc.bus_idx[bus]); Du = nothing
             end
             u  = r[rows.upos]
             Sh = sum(rows.W .* abs.(u); init = 0.0)
-            fw[h] = (F = F, r = r, C = nothing, D = Du, ys = nothing, bd = bd, rows = rows, u = u, Sh = Sh)
+            fw[h] = (F = F, r = r, C = nothing, D = Du, bd = bd, rows = rows, u = u, Sh = Sh)
             coef[h] = _worst_case_coef(ce, u, h, rows.W)
             continue
         end
         if c.kind === :rmsi
-            f, t, tc, ys = _branch_terminals(ce, c.key, p, h, bd)
-            ct = 1.0 / tc
+            f, t, cf, ct = _terminal_map(ce, c, p, h, bd)
             xf, xt = row(f), row(t)
-            r  = ys .* (ct .* xf .- xt)
-            D  = resp(ct .* xf .- xt)
-            fw[h] = (F = F, r = r, C = ys .* D, D = D, ys = ys, bd = bd, rows = rows)
+            r  = cf .* xf .+ ct .* xt
+            D  = (resp(xf), resp(xt))         # PCE voltage responses at the two ends
+            fw[h] = (F = F, r = r, C = cf .* D[1] .+ ct .* D[2], D = D, bd = bd, rows = rows)
         else
             bus = _constraint_bus(c)
             r   = get(c.yscale, h, 1.0) .* row(nc.bus_idx[bus])
-            fw[h] = (F = F, r = r, C = resp(r), D = nothing, ys = nothing, bd = bd, rows = rows)
+            fw[h] = (F = F, r = r, C = resp(r), D = nothing, bd = bd, rows = rows)
         end
         C = fw[h].C
         coef[h] = galerkin_product(ce.pb, real.(C), real.(C)) .+ galerkin_product(ce.pb, imag.(C), imag.(C))
@@ -594,10 +605,14 @@ function fast_violation_gradient(ce::ConstraintEvaluator, j::Int, ξ::AbstractVe
                 acc += r[ce.pos[a]] * dy * v[ce.pos[bb]]
             end
             grad[i] -= real(acc)
-            # a branch-current constraint on an uncertain branch: its own y_s moves too
-            if c.kind === :rmsi && b == c.key
-                grad[i] += ce.recomb ? real(dys * sum(conj.(G) .* fw[h].D)) :
-                                       real(dys * sum(q .* fw[h].D))
+            # a branch-current constraint on an uncertain branch: its own terminal map
+            # c_f, c_t moves too (`_terminal_coefficients`)
+            if c.kind === :rmsi && b == c.key[1]
+                dcf, dct = c.key[2] === :fr ? ((dys + dyfr) / abs2(tc), -dys / conj(tc)) :
+                                              (-dys / tc, dys + dyto)
+                Df, Dt = fw[h].D
+                grad[i] += ce.recomb ? real(sum(conj.(G) .* (dcf .* Df .+ dct .* Dt))) :
+                                       real(sum(q .* (dcf .* Df .+ dct .* Dt)))
             end
         end
     end
