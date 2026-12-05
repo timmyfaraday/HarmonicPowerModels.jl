@@ -580,7 +580,7 @@ end
 function _worst_case_moments(Z_harm, networks, harm_nw_strs, harm_nw_ints, bus_idx,
                              ref_bus_ids, non_ref_pos, wts, active_units, nK)
     alpha_V = Dict{Int, Matrix{Float64}}()
-    alpha_I = Dict{Int, Dict{Int, Vector{Float64}}}()
+    alpha_I = Dict{Int, Dict{Tuple{Int,Symbol}, Vector{Float64}}}()
     Nn = length(bus_idx)
     for (nw_str, nw_int) in zip(harm_nw_strs, harm_nw_ints)
         haskey(Z_harm, nw_int) || continue

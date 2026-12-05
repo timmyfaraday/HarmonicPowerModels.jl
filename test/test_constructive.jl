@@ -151,9 +151,10 @@ end
     slo = [-0.2 0.1; -0.4 0.2]; shi = [0.3 0.5; 0.2 0.6]
     Zs = [ComplexF64[1+2im 0.3-0.2im; 0.3-0.2im 2+im],
           ComplexF64[0.4+im 0.1+0.2im; 0.1+0.2im 1+3im]]
-    brs = [[(1, 1, 2, 0.3, -0.7, 0.9, 0.1),
-            (2, 0, 1, 0.2, -0.5, 1.0, 0.0),
-            (3, 2, 0, 0.1, -0.4, 1.0, 0.0)] for _ in Zs]
+    # (row, from position, to position, c_f, c_t): terminal current c_f·V_f + c_t·V_t
+    brs = [[(1, 1, 2, 0.3 - 0.7im, -0.2 + 0.6im),
+            (2, 0, 1, 0.2 - 0.5im, -0.2 + 0.5im),
+            (3, 2, 0, 0.1 - 0.4im, 0.05 + 0.1im)] for _ in Zs]
     aV = [zeros(nsamp, npos) for _ in Zs]
     aI = [zeros(nsamp, 3) for _ in Zs]
     rng = MersenneTwister(17); ref_rng = MersenneTwister(17)
@@ -174,10 +175,10 @@ end
                 V .+= Z[:, dp[u]] .* (w[u] * cis(φ))
             end
             refV[i][m, :] .= abs2.(V)
-            for (j, fp, tp, gy, by, cr, ci) in brs[i]
+            for (j, fp, tp, cf, ct) in brs[i]
                 vf = fp == 0 ? 0.0im : V[fp]
                 vt = tp == 0 ? 0.0im : V[tp]
-                refI[i][m, j] = abs2(complex(gy, by) * (complex(cr, ci) * vf - vt))
+                refI[i][m, j] = abs2(cf * vf + ct * vt)
             end
         end
     end
