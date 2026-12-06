@@ -18,7 +18,9 @@
 # The paper solves the second-order cone model with Gurobi v11.0.3. This       #
 # script uses the open-source Clarabel by default, which solves every case     #
 # below to residuals of about 1e-12. Set HPM_SOC_SOLVER=gurobi to use Gurobi,  #
-# which needs a licence, see difference 6 below.                               #
+# which needs a licence, see difference 6 below, or HPM_SOC_SOLVER=mosek to    #
+# use Mosek, which also needs a licence. Clarabel does not solve instance (ii) #
+# reliably: 10 of its 16 solves stop with SLOW_PROGRESS.                       #
 #                                                                              #
 # Set HPM_RTE_HMAX to a small number, e.g., 7, for a quick check of the set-up.#
 #                                                                              #
@@ -165,7 +167,7 @@ PMs.silence()
 
 # settings
 instance    = get(ENV, "HPM_RTE_INSTANCE", "i")             # "i" or "ii"
-soc_solver  = lowercase(get(ENV, "HPM_SOC_SOLVER", "clarabel")) # "clarabel" or "gurobi"
+soc_solver  = lowercase(get(ENV, "HPM_SOC_SOLVER", "clarabel")) # "clarabel", "gurobi" or "mosek"
 hmax        = parse(Int, get(ENV, "HPM_RTE_HMAX", "50"))    # highest harmonic
 # HPM_RTE_VECTOR_GROUP selects the vector group rule(s), run one after the other:
 # "paper" reproduces the set-up of the paper, "secondary" extends it, see the
@@ -192,6 +194,10 @@ if soc_solver == "gurobi"
                                 "BarConvTol" => 1e-4,
                                 "Presolve" => principle == "maximin" ? 0 : -1,
                                 "OutputFlag" => 0)
+elseif soc_solver == "mosek"
+    using MosekTools
+    solver_soc(principle) = JuMP.optimizer_with_attributes(Mosek.Optimizer,
+                                "QUIET" => true)
 elseif soc_solver == "clarabel"
     using Clarabel
     solver_soc(principle) = JuMP.optimizer_with_attributes(Clarabel.Optimizer,
@@ -199,7 +205,7 @@ elseif soc_solver == "clarabel"
                                 "reduced_tol_gap_rel" => 1e-3,
                                 "reduced_tol_gap_abs" => 1e-3)
 else
-    error("HPM_SOC_SOLVER must be gurobi or clarabel, got $soc_solver.")
+    error("HPM_SOC_SOLVER must be clarabel, gurobi or mosek, got $soc_solver.")
 end
 
 # read-in data
