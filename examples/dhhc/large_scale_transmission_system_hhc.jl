@@ -64,7 +64,8 @@
 #    the triplen harmonics (zero_sequence_fallback), as in the paper. The      #
 #    transformers of g) follow their winding rules.                            #
 # j) Transformer ratings. A transformer whose rating is below 120 % of its     #
-#    fundamental current at the operating point of e) gets that rating. In     #
+#    fundamental winding current in the power flow of the hosting capacity     #
+#    model, i.e., with the transformers of g), gets that rating. In            #
 #    the source, transformer 2315 (bus 305 to bus 1676) carries 7.63 pu        #
 #    against a rating of 6.74 pu, see difference 8 below.                      #
 # Every load (1000) is a harmonic unit. As in the paper, the units have no     #
@@ -283,7 +284,6 @@ data["zero_sequence_fallback"] = true
 # rule's voltage is at least 30 kV and a YNd11 otherwise, with
 #   "paper":     the primary voltage, as in the paper, i.e., all 551 YNyn0,
 #   "secondary": the secondary voltage, an extension, i.e., 298 YNd11.
-raised_xfmr = Set{String}()      # transformers whose rating change j) raises
 function add_transformers(data, rule)
     data = deepcopy(data)
     data["xfmr"] = Dict{String, Any}()
@@ -294,16 +294,6 @@ function add_transformers(data, rule)
 
         v_rule = rule == "paper" ? max(f_kv, t_kv) : min(f_kv, t_kv)
         star   = v_rule >= 30.0
-
-        # change j): a rating of at least 120 % of the fundamental current of the
-        # operating point, so that no transformer starts out overloaded
-        rate = branch["rate_a"] * data["baseMVA"]          # replicate divides by baseMVA
-        sol  = sol_opf["branch"][nb]
-        cm   = max(hypot(sol["cr_fr"], sol["ci_fr"]), hypot(sol["cr_to"], sol["ci_to"]))
-        vmin = min(data["bus"]["$(branch["f_bus"])"]["vmin"],
-                   data["bus"]["$(branch["t_bus"])"]["vmin"])
-        rate_min = 1.2 * cm * vmin * data["baseMVA"]      # c_rating = rateA / baseMVA / vmin
-        rate < rate_min && (rate = rate_min; push!(raised_xfmr, nb))
 
         data["xfmr"][nb] = Dict{String, Any}(
             "index"     => parse(Int, nb),
@@ -320,11 +310,30 @@ function add_transformers(data, rule)
             "xe1"       => 0.0,
             "re2"       => 0.0,
             "xe2"       => 0.0,
-            "rateA"     => rate
+            "rateA"     => branch["rate_a"] * data["baseMVA"]  # replicate divides by baseMVA
         )
         delete!(data["branch"], nb)
     end
     return data
+end
+
+# transformer ratings, change j): a rating of at least 120 % of the fundamental
+# winding current, taken from the same fundamental power flow on the transformer
+# model that the hosting capacity solve runs, so that no transformer starts out
+# overloaded. Returns the transformers whose rating is raised.
+function raise_transformer_ratings!(rdata)
+    hd1 = HPM.replicate(deepcopy(rdata), H=[1])
+    HPM.update_hdata_with_fundamental_hpf_results!(hd1, dHHC_SOC, solver_nlp)
+    raised = String[]
+    for (x, xf) in hd1["nw"]["1"]["xfmr"]
+        cm = max(xf["ctm_fr"], xf["ctm_to"])
+        1.2 * cm > xf["c_rating"] || continue
+        # replicate sets c_rating = rateA / baseMVA / vmin
+        vmin = min(rdata["bus"]["$(xf["f_bus"])"]["vmin"], rdata["bus"]["$(xf["t_bus"])"]["vmin"])
+        rdata["xfmr"][x]["rateA"] = 1.2 * cm * vmin * rdata["baseMVA"]
+        push!(raised, x)
+    end
+    return sort(raised, by = x -> parse(Int, x))
 end
 
 # harmonic set
@@ -343,9 +352,10 @@ mkpath(joinpath(@__DIR__, "output"))
 tables = Dict{String, Vector{Any}}()
 for rule in rules
     rdata = add_transformers(data, rule)
-    isempty(raised_xfmr) ||
+    raised = raise_transformer_ratings!(rdata)
+    isempty(raised) ||
         println("transformer ratings raised to 120 % of the fundamental current: ",
-                join(sort(collect(raised_xfmr)), ", "))
+                join(raised, ", "))
     nyd   = count(x -> x["vg"] == "Yd11", values(rdata["xfmr"]))
     println("vector group rule $rule: $(length(rdata["xfmr"])) transformers, $nyd YNd11")
 
