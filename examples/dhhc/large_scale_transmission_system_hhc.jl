@@ -127,6 +127,15 @@
 #    The voltage error is at most 1e-4 pu times the coupler current, which is  #
 #    negligible against the ihd limits. Set HPM_RTE_COUPLER_ZMAX=0 to keep     #
 #    them. The paper did not merge them.                                       #
+# 8) Transformer current limits (instance (ii)). Since v0.3.0 the second-      #
+#    order cone model limits the rms current of both windings of every         #
+#    transformer, which the code used for the paper did not build. In the      #
+#    source data, transformer 2315 (bus 305 to bus 1676) already carries       #
+#    7.63 pu at the fundamental, above its rating of 6.74 pu, so its harmonic  #
+#    current is forced to zero, with a warning at every solve. This overload   #
+#    is kept as in the source. With Clarabel and the secondary rule, the       #
+#    limits lower the maximum efficiency capacity from 393.36 to 379.22 and    #
+#    the maximin capacity sum from 253.50 to 248.27.                           #
 #                                                                              #
 ################################################################################
 # Changelog:                                                                   #
