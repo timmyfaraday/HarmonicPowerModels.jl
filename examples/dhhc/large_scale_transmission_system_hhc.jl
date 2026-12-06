@@ -60,9 +60,13 @@
 # h) Harmonic data. replicate derives the harmonic networks. Instance (i)      #
 #    does not build the thd, rms voltage and rms current limits.               #
 # i) Zero sequence. The source has no zero-sequence data, so the lines, the    #
-#    generators and the 45 bus shunts keep their positive-sequence data at    #
-#    the triplen harmonics (zero_sequence_fallback), as in the paper. The     #
-#    transformers of g) follow their winding rules.                           #
+#    generators and the 45 bus shunts keep their positive-sequence data at     #
+#    the triplen harmonics (zero_sequence_fallback), as in the paper. The      #
+#    transformers of g) follow their winding rules.                            #
+# j) Transformer ratings. A transformer whose rating is below 120 % of its     #
+#    fundamental current at the operating point of e) gets that rating. In     #
+#    the source, transformer 2315 (bus 305 to bus 1676) carries 7.63 pu        #
+#    against a rating of 6.74 pu, see difference 8 below.                      #
 # Every load (1000) is a harmonic unit. As in the paper, the units have no     #
 # current rating in the hosting capacity model.                                #
 #                                                                              #
@@ -132,12 +136,12 @@
 # 8) Transformer current limits (instance (ii)). Since v0.3.0 the second-      #
 #    order cone model limits the rms current of both windings of every         #
 #    transformer, which the code used for the paper did not build. In the      #
-#    source data, transformer 2315 (bus 305 to bus 1676) already carries       #
-#    7.63 pu at the fundamental, above its rating of 6.74 pu, so its harmonic  #
-#    current is forced to zero, with a warning at every solve. This overload   #
-#    is kept as in the source. With Clarabel and the secondary rule, the       #
-#    limits lower the maximum efficiency capacity from 393.36 to 379.22 and    #
-#    the maximin capacity sum from 253.50 to 248.27.                           #
+#    source data, transformer 2315 is overloaded at the fundamental, which     #
+#    would force its harmonic current to zero, and with it the capacity of     #
+#    every unit under absolute equality and Kalai-Smorodinsky bargaining.      #
+#    Change j) raises its rating, so the instance stays comparable with the    #
+#    paper. With the source rating and Clarabel, the transformer limits lower  #
+#    the maximum efficiency capacity of rule "secondary" from 393.36 to 379.22.#
 #                                                                              #
 ################################################################################
 # Changelog:                                                                   #
@@ -279,6 +283,7 @@ data["zero_sequence_fallback"] = true
 # rule's voltage is at least 30 kV and a YNd11 otherwise, with
 #   "paper":     the primary voltage, as in the paper, i.e., all 551 YNyn0,
 #   "secondary": the secondary voltage, an extension, i.e., 298 YNd11.
+raised_xfmr = Set{String}()      # transformers whose rating change j) raises
 function add_transformers(data, rule)
     data = deepcopy(data)
     data["xfmr"] = Dict{String, Any}()
@@ -289,6 +294,16 @@ function add_transformers(data, rule)
 
         v_rule = rule == "paper" ? max(f_kv, t_kv) : min(f_kv, t_kv)
         star   = v_rule >= 30.0
+
+        # change j): a rating of at least 120 % of the fundamental current of the
+        # operating point, so that no transformer starts out overloaded
+        rate = branch["rate_a"] * data["baseMVA"]          # replicate divides by baseMVA
+        sol  = sol_opf["branch"][nb]
+        cm   = max(hypot(sol["cr_fr"], sol["ci_fr"]), hypot(sol["cr_to"], sol["ci_to"]))
+        vmin = min(data["bus"]["$(branch["f_bus"])"]["vmin"],
+                   data["bus"]["$(branch["t_bus"])"]["vmin"])
+        rate_min = 1.2 * cm * vmin * data["baseMVA"]      # c_rating = rateA / baseMVA / vmin
+        rate < rate_min && (rate = rate_min; push!(raised_xfmr, nb))
 
         data["xfmr"][nb] = Dict{String, Any}(
             "index"     => parse(Int, nb),
@@ -305,7 +320,7 @@ function add_transformers(data, rule)
             "xe1"       => 0.0,
             "re2"       => 0.0,
             "xe2"       => 0.0,
-            "rateA"     => branch["rate_a"] * data["baseMVA"]  # replicate divides by baseMVA
+            "rateA"     => rate
         )
         delete!(data["branch"], nb)
     end
@@ -328,6 +343,9 @@ mkpath(joinpath(@__DIR__, "output"))
 tables = Dict{String, Vector{Any}}()
 for rule in rules
     rdata = add_transformers(data, rule)
+    isempty(raised_xfmr) ||
+        println("transformer ratings raised to 120 % of the fundamental current: ",
+                join(sort(collect(raised_xfmr)), ", "))
     nyd   = count(x -> x["vg"] == "Yd11", values(rdata["xfmr"]))
     println("vector group rule $rule: $(length(rdata["xfmr"])) transformers, $nyd YNd11")
 
