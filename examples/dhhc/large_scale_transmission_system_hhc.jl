@@ -49,7 +49,11 @@
 #    buses whose generator was out of service become generator buses           #
 #    (PowerModels' parser already does this for the other 4).                  #
 # e) Operating point. The bus voltages and the generator set-points are        #
-#    replaced by the solution of a current-voltage optimal power flow.         #
+#    replaced by the solution of a current-voltage optimal power flow. For     #
+#    instance (ii) that power flow uses a voltage band of [0.9, 1.05] pu,      #
+#    while the rms voltage limit stays at 1.1 pu: with [0.9, 1.1] pu it puts   #
+#    dozens of buses at exactly 1.1 pu, which leaves them no harmonic voltage  #
+#    headroom and gives zero capacity under abs. eq. and KS barg.              #
 # f) Generator harmonic model. The source has no short-circuit data, so each   #
 #    generator gets rsc = 0 and xsc = 1 / Snom, see difference 3 below.        #
 # g) Transformers. The 551 branches between two voltage levels become          #
@@ -249,8 +253,13 @@ end
 
 # fundamental operating point, change e): a current-voltage optimal power flow
 # gives a feasible operating point, which is then fixed as the generator
-# set-points
-result_opf = PMs.solve_opf_iv(data, PMs.IVRPowerModel, solver_nlp)
+# set-points. For instance (ii) it runs in a [0.9, 1.05] pu band, so that every bus
+# keeps headroom below the rms voltage limit of 1.1 pu
+data_opf = deepcopy(data)
+if instance == "ii"
+    for bus in values(data_opf["bus"]); bus["vmax"] = 1.05; end
+end
+result_opf = PMs.solve_opf_iv(data_opf, PMs.IVRPowerModel, solver_nlp)
 result_opf["termination_status"] in (PMs.LOCALLY_SOLVED, PMs.ALMOST_LOCALLY_SOLVED) ||
     error("The fundamental optimal power flow did not solve: $(result_opf["termination_status"]).")
 sol_opf = result_opf["solution"]
