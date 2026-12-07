@@ -71,7 +71,9 @@
 #    fundamental winding current in the power flow of the hosting capacity     #
 #    model, i.e., with the transformers of g), gets that rating. In            #
 #    the source, transformer 2315 (bus 305 to bus 1676) carries 7.63 pu        #
-#    against a rating of 6.74 pu, see difference 8 below.                      #
+#    against a rating of 6.74 pu, see difference 8 below. This raises 9       #
+#    transformers at the operating point of instance (i) and 23 at that of     #
+#    instance (ii).                                                            #
 # Every load (1000) is a harmonic unit. As in the paper, the units have no     #
 # current rating in the hosting capacity model.                                #
 #                                                                              #
@@ -91,6 +93,22 @@
 #   KS barg.         2.14 / 43.73 / 347.9                                      #
 # Times include building the model, and for KS barg. about 250 s for the       #
 # maximum current of each unit. Computed on 1 December 2026, Apple M5.         #
+#                                                                              #
+# Instance (ii), H = {2, ..., 50}, objective / Ξ [pu] / time [s], with the     #
+# operating point of e) in [0.9, 1.05] pu and the ratings of j):               #
+#   fairness crit.   published (Gurobi)       Clarabel, rule "paper"           #
+#   abs. eq.         3.59 / 3.59 / 85         11.35 / 11.35 / 2921 (a)         #
+#   max. eff.        575.70 / 575.70 / 5      412.48 / 412.48 / 1777           #
+#   maximin          not published            0.04 / 255.31 / 2770 (a)         #
+#   KS barg.         not published            2.06 / 38.78 / 2424 (a)          #
+#   fairness crit.   Clarabel, rule "secondary"                                #
+#   abs. eq.         numerical error, Mosek gives 11.48 / 11.48 / 197          #
+#   max. eff.        460.37 / 460.37 / 2346                                    #
+#   maximin          0.04 / 274.55 / 3068 (a)                                  #
+#   KS barg.         numerical error, Mosek stalls (SLOW_PROGRESS)             #
+# (a) ALMOST_OPTIMAL. Mosek (HPM_SOC_SOLVER=mosek) gives 11.35 for abs. eq.    #
+#     of rule "paper", as Clarabel, and stalls on the other principles.        #
+# Computed on 7 December 2026 (commit 2c0bcea), Apple M5.                      #
 #                                                                              #
 # 1) Vector groups. The paper assigns YNyn0 when the primary voltage is at     #
 #    least 30 kV and YNd11 otherwise, which on this case gives YNyn0 for all   #
