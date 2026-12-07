@@ -71,7 +71,7 @@
 #    fundamental winding current in the power flow of the hosting capacity     #
 #    model, i.e., with the transformers of g), gets that rating. In            #
 #    the source, transformer 2315 (bus 305 to bus 1676) carries 7.63 pu        #
-#    against a rating of 6.74 pu, see difference 8 below. This raises 9       #
+#    against a rating of 6.74 pu, see difference 8 below. This raises 9        #
 #    transformers at the operating point of instance (i) and 23 at that of     #
 #    instance (ii).                                                            #
 # Every load (1000) is a harmonic unit. As in the paper, the units have no     #
