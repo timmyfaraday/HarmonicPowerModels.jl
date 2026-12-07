@@ -69,7 +69,11 @@ function sample_magnetizing_current(hdata::Dict{String,<:Any}, xfmr_magn::Dict{S
             # NOTE: THE DECOMPOSE RETURNS COSINUS, WE USE THE SINUS CONVENTION,
             # HENCE THE ADDITION OF PI / 2 
             Iphs = fq.φ[2:end] .+ pi / 2                                        # determine the phase [(rad)] of the magnitizing current, consecutively, for each magnitizing current harmonic number
-            for (ni,nh) in enumerate(keys(hdata["nw"]))
+            # fq lists the harmonics in the order of Hᴵ, so index by Hᴵ and not
+            # by keys(hdata["nw"]), whose order is that of a Dict, i.e., arbitrary
+            for (ni,h) in enumerate(xfmr_magn["Hᴵ"])
+                nh = "$h"
+                haskey(Ire, nh) || continue
                 Ire[nh][nr...] = Imgn[ni] .* cos(Iphs[ni])                      # determine the real part [pu] of the magnitizing current, consecutively, for each magnitizing current harmonic number
                 Iim[nh][nr...] = Imgn[ni] .* sin(Iphs[ni])                      # determine the imaginary part [pu] of the magnitizing current, consecutively, for each magnitizing current harmonic number
             end

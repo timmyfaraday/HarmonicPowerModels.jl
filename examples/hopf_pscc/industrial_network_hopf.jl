@@ -85,4 +85,4 @@ results_wo = HPM.solve_hopf(hdata_wo, PMs.IVRPowerModel, solver)
 
 # solve HOPF problem w. xfmr magnitization
 hdata_w = HPM.replicate(data, H=H, xfmr_magn=magn, bus_id=6)
-results_w = HPM.solve_hopf(hdata_wo, PMs.IVRPowerModel, solver)
+results_w = HPM.solve_hopf(hdata_w, PMs.IVRPowerModel, solver)
