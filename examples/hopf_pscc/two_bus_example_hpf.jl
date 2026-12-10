@@ -11,6 +11,10 @@
 # Changes to the input data (v0.3.0): the case has no zero-sequence data, so   #
 # zero_sequence_fallback keeps the positive-sequence line and generator data   #
 # at the triplen harmonics, as in the paper.                                   #
+# The script reads the data with HarmonicPowerModels' parse_file, which maps   #
+# bus_type 4 to a clean bus: the fundamental reference (V = 1 pu at angle 0)   #
+# that is an ideal ground (V = 0) at every harmonic. PowerModels' own          #
+# parse_file, used before, took that bus as inactive.                          #
 ################################################################################
 # Authors: Tom Van Acker, Frederik Geth                                        #
 ################################################################################
@@ -35,7 +39,7 @@ solver = Ipopt.Optimizer
 
 # read-in data
 path = joinpath(HPM.BASE_DIR,"test/data/matpower/two_bus_example_hpf.m")
-data = PMs.parse_file(path)
+data = HPM.parse_file(path)    # maps bus_type 4 to a clean bus, see the header
 data["zero_sequence_fallback"] = true    # no zero-sequence data, see the header
 
 # solve PF problem
