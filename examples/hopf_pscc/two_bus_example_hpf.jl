@@ -59,17 +59,17 @@ results = HarmonicPowerModels.solve_hpf(hdata, PMs.IVRPowerModel, solver)
 ## bus results
 Um(nh,nb)   = round(abs(results["solution"]["nw"]["$nh"]["bus"]["$nb"]["vr"] +
                         results["solution"]["nw"]["$nh"]["bus"]["$nb"]["vi"] * im), digits=3);
-Ua(nh,nb)   = round(atand(results["solution"]["nw"]["$nh"]["bus"]["$nb"]["vr"],
-                          results["solution"]["nw"]["$nh"]["bus"]["$nb"]["vi"]), digits=3);
+Ua(nh,nb)   = round(atand(results["solution"]["nw"]["$nh"]["bus"]["$nb"]["vi"],
+                          results["solution"]["nw"]["$nh"]["bus"]["$nb"]["vr"]), digits=3);
 RMS(nb)     = round(sqrt(sum(Um(nh,nb)^2 for nh in H)), digits=3);
 THD(nb)     = round(sqrt(sum(Um(nh,nb)^2 for nh in H if nh ≠ 1) / Um(1,nb)^2), digits=3);
 
 header  = (
             ["bus", "harmonic", "|Uᵢₕ|", "∠Uᵢₕ", "RMSᵢ", "THDᵢ"]
           );
-data    = vcat( hcat("i",   "h=1",  Um(1,1),    Ua(3,1),    RMS(1),     THD(1)),
+data    = vcat( hcat("i",   "h=1",  Um(1,1),    Ua(1,1),    RMS(1),     THD(1)),
                 hcat("",    "h=3",  Um(3,1),    Ua(3,1),    "",         ""),
-                hcat("j",   "h=1",  Um(1,2),    Ua(3,2),    RMS(2),     THD(2)),
+                hcat("j",   "h=1",  Um(1,2),    Ua(1,2),    RMS(2),     THD(2)),
                 hcat("",    "h=3",  Um(3,2),    Ua(3,2),    "",         ""));
 pretty_table(data, column_labels=collect(header))
 
@@ -118,7 +118,7 @@ Sb_to(nh,nb)   = (results["solution"]["nw"]["$nh"]["bus"]["2"]["vr"] +
                   results["solution"]["nw"]["$nh"]["bus"]["2"]["vi"] * im) * conj(Ib_to(nh,nb));
 Pb_to(nh,nb)    = round(real(Sb_to(nh,nb)), digits=3);
 Qb_to(nh,nb)    = round(imag(Sb_to(nh,nb)), digits=3);
-Ploss(nh,nb)    = Pb_fr(nh,nb) - Pb_to(nh,nb)
+Ploss(nh,nb)    = Pb_fr(nh,nb) + Pb_to(nh,nb)    # both arc currents flow into the line
 
 header  = (
             ["line", "harmonic", "Pˡⁱʲₕ", "Qˡⁱʲₕ", "Iˡⁱʲₕ", "Pˡᵒˢˢₕ"]
