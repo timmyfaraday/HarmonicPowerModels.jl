@@ -11,6 +11,11 @@
 # bus_type 4 to a clean bus: the fundamental reference (V = 1 pu at angle 0)   #
 # that is an ideal ground (V = 0) at every harmonic. PowerModels' own          #
 # parse_file, used before, took that bus as inactive.                          #
+# The paper places the ideal slack at bus 1. The data file holds the           #
+# short-circuit impedance of the grid on branch 0-1, which this script sets    #
+# to r = x = 1e-6 pu to reproduce the paper (the clean bus 0 then acts as an   #
+# ideal source at bus 1). Remove that line to study the case with the grid     #
+# impedance. With it, the fundamental voltages drop to about 0.977 pu.         #
 ################################################################################
 # Authors: Tom Van Acker, Frederik Geth                                        #
 ################################################################################
@@ -25,7 +30,8 @@ taken from:
     Van Acker, pg. 7, § IV.B.
 Please note that the current implementation is no longer exactly corresponding 
 to the one presented in the paper.
-- short-circuit impedance of the inf. grid added
+- short-circuit impedance of the inf. grid added in the data (set to 1e-6 
+  pu here, see the header)
 - ihd and thd limits relative to standard, rather than hard coded
 """
 
@@ -45,6 +51,8 @@ solver = Ipopt.Optimizer
 path = joinpath(HPM.BASE_DIR,"test/data/matpower/industrial_network_hopf.m")
 data = HPM.parse_file(path)    # maps bus_type 4 to a clean bus, see the header
 data["zero_sequence_fallback"] = true    # no zero-sequence data, see the header
+data["branch"]["1"]["br_r"] = 1e-6     # ideal slack at bus 1, see the header
+data["branch"]["1"]["br_x"] = 1e-6
 
 # define the set of considered harmonics
 H = [1, 3, 5, 7, 9, 13]
