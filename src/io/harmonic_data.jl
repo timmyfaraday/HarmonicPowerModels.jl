@@ -77,7 +77,8 @@ const _CLEAN_BUS_STANDARD = "Clean Bus"
 ################################################################################
 
 """
-    harmonic_data(case; harmonics, line_model = LumpedLine(), line_models = Dict())
+    harmonic_data(case; harmonics, line_model = LumpedLine(), line_models = Dict(),
+                  excitations = TransformerExcitation[], magnetising = FixedMagnetising())
     harmonic_data(path; kwargs...)
 
 Pose a case, see [`read_case`](@ref), over the [`harmonic_dimension`](@ref) of
@@ -107,16 +108,22 @@ voltage between `Vmin` and `Vmax`, and the total and individual harmonic
 distortion limits of its standard. A generator or a harmonic source is limited
 only where the case gives its current rating `c_rating` [pu] (D8).
 
+The cores of `excitations`, see [`TransformerExcitation`](@ref), draw their
+magnetising current as `magnetising` says, a fixed admittance by default or a
+[`VoltageDependentMagnetising`](@ref) current.
+
 Missing zero-sequence data at a triplen harmonic are an error (D3), see
 [`LumpedLine`](@ref), the transformer columns `vg`, `gnd1` and `gnd2`, and the
 generator columns `rsc0` and `xsc0`.
 """
 function harmonic_data(case::Dict{String,Any}; harmonics::AbstractVector{<:Integer},
                        line_model::AbstractLineModel = LumpedLine(),
-                       line_models::AbstractDict{Int,<:AbstractLineModel} = Dict{Int,AbstractLineModel}())
+                       line_models::AbstractDict{Int,<:AbstractLineModel} = Dict{Int,AbstractLineModel}(),
+                       excitations::AbstractVector{<:TransformerExcitation} = TransformerExcitation[],
+                       magnetising::AbstractMagnetising = FixedMagnetising())
     dim  = harmonic_dimension(harmonics)
     fund = network(_matpower_network(_fundamental_case(case)))
-    hb   = _HarmonicBuild(case, dim, fund)
+    hb   = _HarmonicBuild(case, dim, fund, _magnetising_susceptances(case, fund, excitations, magnetising))
 
     _harmonic_nodes!(hb)
     _harmonic_branches!(hb, line_model, line_models)
@@ -127,8 +134,10 @@ function harmonic_data(case::Dict{String,Any}; harmonics::AbstractVector{<:Integ
     _harmonic_filters!(hb)
 
     net = Network(hb.I, hb.E, hb.U; dim)
-    return NetworkData(net; name = String(case["name"]), s_base_mva = case["baseMVA"],
-                       ext = Dict{Symbol,Any}(:limits => hb.limits, :case => case))
+    ext = Dict{Symbol,Any}(:limits => hb.limits, :case => case, :magnetising => magnetising)
+    magnetising isa VoltageDependentMagnetising &&
+        (ext[:excitations] = Vector{TransformerExcitation}(excitations))
+    return NetworkData(net; name = String(case["name"]), s_base_mva = case["baseMVA"], ext)
 end
 
 harmonic_data(path::AbstractString; kwargs...) = harmonic_data(read_case(path); kwargs...)
@@ -146,15 +155,17 @@ struct _HarmonicBuild
     fund  ::Network
     base  ::Float64
     clean ::Set{Int}
+    b_mgnt::Dict{Int,Float64}
     I     ::Dict{Int,AbstractNode}
     E     ::Dict{Int,AbstractEdge}
     U     ::Dict{Int,AbstractUnit}
     limits::Vector{AbstractLimit}
 end
 
-function _HarmonicBuild(case::Dict{String,Any}, dim::Dimension, fund::Network)
+function _HarmonicBuild(case::Dict{String,Any}, dim::Dimension, fund::Network,
+                        b_mgnt::Dict{Int,Float64})
     clean = Set(Int(r["bus_i"]) for r in case["bus"] if Int(r["type"]) == 4)
-    return _HarmonicBuild(case, dim, fund, case["baseMVA"], clean,
+    return _HarmonicBuild(case, dim, fund, case["baseMVA"], clean, b_mgnt,
                           Dict{Int,AbstractNode}(), Dict{Int,AbstractEdge}(),
                           Dict{Int,AbstractUnit}(fund.unit), AbstractLimit[])
 end
@@ -166,6 +177,39 @@ _next_edge(hb::_HarmonicBuild) =
 
 "the next free unit identifier"
 _next_unit(hb::_HarmonicBuild) = maximum(keys(hb.U); init = 0) + 1
+
+"""
+    _magnetising_susceptances(case, fund, excitations, magnetising)
+
+The fundamental magnetising susceptance of every transformer that has one, by
+edge identifier: the column `bsh` of an `xfmr` row, and for a transformer with
+an excitation the one its core gives under a [`FixedMagnetising`](@ref) model,
+or none under a [`VoltageDependentMagnetising`](@ref) one, whose current takes
+its place.
+"""
+function _magnetising_susceptances(case::Dict{String,Any}, fund::Network,
+                                   excitations::AbstractVector{<:TransformerExcitation},
+                                   magnetising::AbstractMagnetising)
+    nbr  = length(get(case, "branch", ()))
+    rows = get(case, "xfmr", Dict{String,Any}[])
+    b    = Dict{Int,Float64}(nbr + k => Float64(row["bsh"]) for (k, row) in enumerate(rows)
+                             if haskey(row, "bsh"))
+
+    for exc in excitations
+        e = exc.transformer
+        f = if nbr < e <= nbr + length(rows)
+            Int(rows[e - nbr]["f_bus"])
+        elseif 1 <= e <= nbr && _is_transformer_row(case["branch"][e])
+            Int(case["branch"][e]["fbus"])
+        else
+            throw(ArgumentError("the excitation names transformer $e, which is not a transformer of the case"))
+        end
+        b[e] = magnetising isa FixedMagnetising ?
+            _magnetising_susceptance(exc, fund.node[f].v_base_kv, case["baseMVA"], magnetising.f_hz) : 0.0
+    end
+
+    return b
+end
 
 """
     _per_harmonic(f, hb)
@@ -408,7 +452,9 @@ takes its place, see [`_zero_sequence_equivalent!`](@ref).
 A row of `branch` holds its leakage impedance on winding 1 and its charging
 split over both windings, as NetworkModelBuilder reads it. A row of `xfmr` holds
 `r1 + j xsc` on winding 1, `r2` on winding 2 and its core conductance `gsh` at
-the star point. Neither has a magnetising branch otherwise.
+the star point, with the magnetising susceptance `bsh / h` there where the row
+has a column `bsh`, or where an excitation gives its core, see
+[`FixedMagnetising`](@ref). A row of `branch` has no magnetising branch.
 """
 function _harmonic_transformers!(hb::_HarmonicBuild)
     rows = Tuple{Int,Dict{String,Any},Symbol}[]
@@ -488,7 +534,8 @@ function _add_transformer!(hb::_HarmonicBuild, e::Int, name::String, nodes::Vect
         r      = _per_harmonic((h, s) -> [seq_rx(h, s)[1] * sqrt(h); r[2] * sqrt(h)], hb),
         x      = _per_harmonic((h, s) -> [seq_rx(h, s)[2] * h; x[2] * h], hb),
         b_shnt = _per_harmonic((h, s) -> fill(seq_rx(h, s)[3] * h / 2, 2), hb),
-        g_mgnt = g_core, t_magn = tm,
+        g_mgnt = g_core, b_mgnt = _per_harmonic((h, _) -> get(hb.b_mgnt, e, 0.0) / h, hb),
+        t_magn = tm,
         t_angl = _per_harmonic((h, s) -> [angle(h, s); 0.0], hb),
         v_angl_min = _per_harmonic((h, _) -> h == 1 ? -pi / 3 : -Inf, hb),
         v_angl_max = _per_harmonic((h, _) -> h == 1 ?  pi / 3 :  Inf, hb),
@@ -534,7 +581,7 @@ function _zero_sequence_equivalent!(hb::_HarmonicBuild, e::Int, name::String, no
 
     # the impedance from the star point to earth, `Inf` where there is no path
     function z_star(h)
-        y = complex(g_core, 0.0)
+        y = complex(g_core, get(hb.b_mgnt, e, 0.0) / h)
         for k in D
             zk = z(windings[k], h)
             iszero(zk) && return complex(0.0)
@@ -572,11 +619,16 @@ function _zero_sequence_equivalent!(hb::_HarmonicBuild, e::Int, name::String, no
         any(h -> iszero(zsh(h)), (harmonic_order(hb.dim, n) for n in nw_ids(hb.dim))) &&
             throw(ArgumentError("$name earths node $(nodes[k]) without impedance in the zero sequence"))
         u = _next_unit(hb)
+        # the share of a magnetising current drawn at the star point that the
+        # earthed winding takes from its node, the rest stays in the deltas
+        share(h) = z_star(h) / (z_star(h) + z(w, h) + zn(w, h) / tms[k]^2) / tms[k]
+        triplen  = [harmonic_order(hb.dim, n) for n in nw_ids(hb.dim) if harmonic_sequence(hb.dim, n) isa ZeroSequence]
         hb.U[u] = Shunt(; id = u, name = "$name, zero sequence", node = nodes[k],
                         g = _per_harmonic((h, _) -> real(1 / zsh(h)), hb),
                         b = _per_harmonic((h, _) -> imag(1 / zsh(h)), hb),
                         status = _status_where(hb, true, zs),
-                        ext = Dict{Symbol,Any}(:zero_sequence_of => e))
+                        ext = Dict{Symbol,Any}(:zero_sequence_of => e,
+                                               :excitation_share => Dict(h => share(h) for h in triplen)))
         return Dict{Int,Any}(k => UnitCurrent(u))
     end
 

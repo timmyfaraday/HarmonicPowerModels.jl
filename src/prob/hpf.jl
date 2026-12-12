@@ -7,6 +7,7 @@
 ################################################################################
 # Changelog:                                                                   #
 # v0.4.0 - the harmonic power flow on the load flow builder                    #
+# v0.4.0 - the voltage-dependent magnetising current                           #
 ################################################################################
 
 export solve_hpf
@@ -15,12 +16,24 @@ export solve_hpf
 # Harmonic power flow                                                          #
 ################################################################################
 
-# A HarmonicPowerFlowProblem is a LoadFlowProblem, so the load flow builder of
-# src/prob/lf.jl builds it unchanged: the fundamental is a load flow, and at a
-# harmonic the generators are out of service, their subtransient shunts and the
-# harmonic sources in service, and a clean bus is a reference node at zero
-# volt, all of which is data. The spectrum of the sources is the only equation
-# of its own, see `fnct_unit_coupling(nm, HarmonicSource)`.
+"""
+    build_model!(nm::NetworkModel{<:HarmonicPowerFlowProblem,<:IVRFormulation})
+
+Build a harmonic power flow: the load flow of `src/prob/lf.jl` over every index
+of the `:harmonic` dimension, and the voltage-dependent magnetising current of
+the transformer cores where the data asks for it, see
+[`fnct_excitation`](@ref). At a harmonic the generators are out of service,
+their subtransient shunts and the harmonic sources in service, and a clean bus
+is a reference node at zero volt, all of which is data. The spectrum of the
+sources is their only equation, see `fnct_unit_coupling(nm, HarmonicSource)`.
+"""
+function build_model!(nm::NetworkModel{P,F}) where {P<:HarmonicPowerFlowProblem,F<:IVRFormulation}
+    _build_load_flow!(nm)
+    fnct_excitation(nm)
+
+    return nm
+end
+
 register_model!(HarmonicPowerFlowProblem, HarmonicIVRFormulation)
 
 """

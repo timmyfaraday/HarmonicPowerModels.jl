@@ -7,6 +7,7 @@
 ################################################################################
 # Changelog:                                                                   #
 # v0.4.0 - the harmonic optimal power flow on the optimal power flow builder   #
+# v0.4.0 - the voltage-dependent magnetising current                           #
 ################################################################################
 
 export AbstractHarmonicObjective, GenerationCost, VoltageDistortion
@@ -80,11 +81,14 @@ end
 Build a harmonic optimal power flow: the optimal power flow of
 `src/prob/opf.jl` over every index of the `:harmonic` dimension, whose
 harmonic behaviour is data, plus the limits over the harmonics, see
-[`fnct_limit`](@ref), and the objective given to [`solve_hopf`](@ref).
+[`fnct_limit`](@ref), the voltage-dependent magnetising current of the
+transformer cores where the data asks for it, see [`fnct_excitation`](@ref),
+and the objective given to [`solve_hopf`](@ref).
 """
 function build_model!(nm::NetworkModel{P,F}) where {P<:HarmonicOptimalPowerFlowProblem,F<:IVRFormulation}
     _build_optimal_power_flow!(nm)
     fnct_limit(nm)
+    fnct_excitation(nm)
 
     return nm
 end

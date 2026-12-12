@@ -297,7 +297,7 @@ const CST_WORDS = Set(["balance", "reference", "setpoint", "anchor", "limit", "r
                        "peak", "angle", "difference", "voltage", "current", "flow", "power", "injection",
                        "energy", "final", "cycle", "redispatch", "control", "equation", "open", "loop",
                        "winding", "ratio", "tap", "step", "setting", "star", "pi", "section", "point",
-                       "exclusion", "rms", "thd", "ihd", "spectrum"])
+                       "exclusion", "rms", "thd", "ihd", "spectrum", "excitation"])
 
 "a part of the id of a row, after the id of its component"
 const CST_IDS = Set(["real", "imag", "magn", "angl", "min", "max", "fr", "to", "ser", "set", "loss",

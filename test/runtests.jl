@@ -72,4 +72,5 @@ include("networks.jl")
     include("harmonic_data.jl")
     include("hpf.jl")
     include("hopf.jl")
+    include("excitation.jl")
 end
