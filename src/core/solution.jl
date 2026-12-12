@@ -12,6 +12,7 @@
 # v0.4.0 - copied from NetworkModelBuilder.jl 3520cef                          #
 # v0.4.0 - redispatch and rolling horizon cut                                  #
 # v0.4.0 - storage, renewable, flexible load, dc link and switch cut           #
+# v0.4.0 - tables, arrow and dashboard input and output cut                    #
 ################################################################################
 
 ################################################################################
@@ -56,9 +57,7 @@ is from a full solution.
 
 !!! warning
     [`solution_tables`](@ref) and [`print_summary`](@ref) show what the result
-    holds, no more. [`security_tables`](@ref) reads every
-    edge, and read one that is not held as one an outage took out, with no flow:
-    leave `report` alone for a result they are to read.
+    holds, no more.
 """
 function build_solution(nm::NetworkModel{P,F}; nws::AbstractVector{Int} = nm.nws,
                         report::NamedTuple = (;)) where {P,F}
@@ -163,8 +162,7 @@ This is an addition alongside [`nw_solution`](@ref), not a replacement — the
 nested dictionary stays exactly as it is, the direct read of `result`.
 `solution_tables` is for a caller who wants to slice, filter or plot the same
 numbers instead: every column is a plain `Vector`, so `DataFrame(tables.node)`
-(with DataFrames.jl, not a dependency of this package) is an ordinary table —
-the same shape [`security_tables`](@ref) already returns.
+(with DataFrames.jl, not a dependency of this package) is an ordinary table.
 
 # Examples
 ```julia

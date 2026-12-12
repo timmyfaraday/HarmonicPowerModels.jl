@@ -13,6 +13,7 @@
 # v0.4.0 - redispatch and rolling horizon cut                                  #
 # v0.4.0 - storage, renewable, flexible load, dc link and switch cut           #
 # v0.4.0 - linearized formulation cut                                          #
+# v0.4.0 - tables, arrow and dashboard input and output cut                    #
 ################################################################################
 
 module HarmonicPowerModels
@@ -70,9 +71,7 @@ module HarmonicPowerModels
 
     # include — input and output
     include("io/common.jl")
-    include("io/tables.jl")
     include("io/matpower.jl")
-    include("io/dashboard.jl")
 
     # export — paths
     export BASE_DIR
@@ -130,9 +129,6 @@ module HarmonicPowerModels
     export solve_lf, solve_opf
 
     # export — input and output
-    export parse_file, parse_matpower, parse_tables, parse_arrow, component_types
-
-    # export — security screening output, e.g. towards a dashboard
-    export security_tables, write_security_tables
+    export parse_file, parse_matpower, component_types
 
 end
