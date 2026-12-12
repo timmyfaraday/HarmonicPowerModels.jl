@@ -109,7 +109,18 @@
               sum(p -> length(p)^2, dict.positions)
         changed = deepcopy(dict)
         pop!(changed.positions[1])
-        @test_throws ErrorException add_point!(changed, hd, model, zeros(3), :refined)
+        # with several threads the error arrives wrapped in a TaskFailedException,
+        # possibly inside a CompositeException, so unwrap before checking its type
+        err = try
+            add_point!(changed, hd, model, zeros(3), :refined)
+            nothing
+        catch e
+            e
+        end
+        while err isa CompositeException || err isa TaskFailedException
+            err = err isa CompositeException ? first(err.exceptions) : err.task.exception
+        end
+        @test err isa ErrorException
 
         # Reading each constraint and filling a supplied matrix allocate no storage.
         read_allocations(dict, gv, j) =

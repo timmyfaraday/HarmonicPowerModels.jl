@@ -49,11 +49,14 @@
 # paper did. Its transformers are xfmr records, modelled with their windings  #
 # as before, so the results do not change.                                    #
 #                                                                              #
-# Kalai-Smorodinsky bargaining. The paper computes the maximum current of each #
-# unit with every other unit removed from every network, the fundamental       #
-# included (ks_cmdmax = "isolated", as at commit b001de8). The package default #
-# ("exact") keeps the operating point of all units and gives 1.458331. This    #
-# script uses "isolated", which reproduces Tables III and IV (1.344029).       #
+# Kalai-Smorodinsky bargaining and the paper set-up switch. The paper computes #
+# the maximum current of each unit with every other unit removed from every    #
+# network, the fundamental included (ks_cmdmax = "isolated", as at commit      #
+# b001de8). HPM_PAPER_SETUP=true uses it and reproduces Tables III and IV      #
+# (1.344029 for both models). The default uses the package default             #
+# ("exact"), which keeps the operating point of all units, as the hosting      #
+# capacity solve does, and gives 1.458331. The other principles do not depend  #
+# on the switch.                                                               #
 ################################################################################
 # Authors: Tom Van Acker, Hakan Ergun                                          #
 ################################################################################
@@ -89,6 +92,10 @@ data["zero_sequence_fallback"] = true
 
 # define the set of considered harmonics
 H = [1, 3, 5, 7]
+
+# paper set-up switch, see the header
+paper_setup = parse(Bool, get(ENV, "HPM_PAPER_SETUP", "false"))
+ks_cmdmax   = paper_setup ? "isolated" : "exact"
 
 # COMPUTATION ##################################################################
 ## absolute equality (ae) ######################################################
@@ -129,12 +136,12 @@ data["principle"] = "Kalai-Smorodinsky bargaining"
 
 # solve HHC problem -- NLP
 hdata_nlp_ks = HPM.replicate(data, H=H)
-hdata_nlp_ks["ks_cmdmax"] = "isolated"    # as in the paper, see the header
+hdata_nlp_ks["ks_cmdmax"] = ks_cmdmax    # see the header
 results_hhc_nlp_ks = HPM.solve_hhc(hdata_nlp_ks, dHHC_NLP, solver_nlp)
 
 # solve HHC problem -- SOC 
 hdata_soc_ks = HPM.replicate(data, H=H)
-hdata_soc_ks["ks_cmdmax"] = "isolated"    # as in the paper, see the header
+hdata_soc_ks["ks_cmdmax"] = ks_cmdmax    # see the header
 results_hhc_soc_ks = HPM.solve_hhc(hdata_soc_ks, dHHC_SOC, solver_nlp, solver_nlp)
 
 # RESULTS ######################################################################

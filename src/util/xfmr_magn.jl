@@ -9,10 +9,24 @@
 # Changelog:                                                                   #
 # v0.2.0 - reviewed TVA                                                        #
 # v0.2.1 - reviewed TVA                                                        #
+# v0.3.0 - phase base current, harmonics mapped by Hᴵ                          #
 ################################################################################
 
 """
-    sample_magnetizing_current
+    sample_magnetizing_current(hdata, xfmr_magn)
+
+Sample the magnetising current of every transformer in `xfmr_magn["xfmr"]` over a
+grid of excitation voltages at the harmonics `xfmr_magn["Hᴱ"]`, decompose it into
+the harmonics `xfmr_magn["Hᴵ"]`, and store spline interpolations of its real and
+imaginary parts in the `xfmr` records of `hdata`.
+
+The excitation voltage is a phase voltage, `Vbase / sqrt(3)` per unit, and the
+current is converted to per unit with the phase base current
+`baseMVA * 1e6 / (sqrt(3) * Vbase)` (v0.3.0). Up to v0.2 the base current was
+`baseMVA * 10e6 / Vbase`, i.e., `10 sqrt(3)` times too large, so the per-unit
+magnetising currents were about 17 times too small. The harmonic optimal power
+flow paper used that base. Set `xfmr_magn["legacy_current_base"] = true` to
+reproduce it.
 """
 function sample_magnetizing_current(hdata::Dict{String,<:Any}, xfmr_magn::Dict{String,<:Any})
     # derived input
@@ -27,7 +41,9 @@ function sample_magnetizing_current(hdata::Dict{String,<:Any}, xfmr_magn::Dict{S
     fq      = _SDC.Sinusoidal(_HPM.freq .* xfmr_magn["Hᴵ"])
 
     for (nx, xfmr) in xfmr_magn["xfmr"]
-        Abase   = hdata["nw"]["1"]["baseMVA"] * 10e6 / xfmr["Vbase"]            # base current [A]
+        Abase   = get(xfmr_magn, "legacy_current_base", false) ?
+                    hdata["nw"]["1"]["baseMVA"] * 10e6 / xfmr["Vbase"] :        # base current of v0.2, see the docstring
+                    hdata["nw"]["1"]["baseMVA"] * 1e6 / (sqrt(3) * xfmr["Vbase"])  # phase base current [A]
 
         # sample the excitation voltage
         IDH, Emax, pcs = xfmr_magn["IDH"], xfmr_magn["Emax"], xfmr_magn["pcs"]

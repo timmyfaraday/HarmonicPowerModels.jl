@@ -4,18 +4,27 @@
 # Optimization with Power Harmonics.                                           #
 # See http://github.com/timmyfaraday/HarmonicPowerModels.jl                    #
 ################################################################################
-# Changes to the input data (v0.3.0): the case has no zero-sequence data, so   #
-# zero_sequence_fallback keeps the positive-sequence line and generator data   #
-# at the triplen harmonics, as in the paper.                                   #
-# The script reads the data with HarmonicPowerModels' parse_file, which maps   #
-# bus_type 4 to a clean bus: the fundamental reference (V = 1 pu at angle 0)   #
-# that is an ideal ground (V = 0) at every harmonic. PowerModels' own          #
-# parse_file, used before, took that bus as inactive.                          #
-# The paper places the ideal slack at bus 1. The data file holds the           #
-# short-circuit impedance of the grid on branch 0-1, which this script sets    #
-# to r = x = 1e-6 pu to reproduce the paper (the clean bus 0 then acts as an   #
-# ideal source at bus 1). Remove that line to study the case with the grid     #
-# impedance. With it, the fundamental voltages drop to about 0.977 pu.         #
+# Paper set-up switch. HPM_PAPER_SETUP=true reproduces the set-up of the       #
+# paper, the default is the current model. They differ in two points:          #
+# a) Grid impedance. The data file holds the short-circuit impedance of the    #
+#    grid on branch 0-1 (Ssc = 2.1 GVA, X/R = 20). The paper places the ideal  #
+#    slack at bus 1, so the paper set-up sets that branch to r = x = 1e-6 pu.  #
+# b) Magnetising current base. Up to v0.2 the magnetising current was put in   #
+#    per unit with baseMVA * 10e6 / Vbase, 10 sqrt(3) times the phase base     #
+#    current, so it was about 17 times too small. The paper used that base,    #
+#    the paper set-up keeps it (xfmr_magn["legacy_current_base"]).             #
+#                                                                              #
+# Changes to the input data, in both set-ups:                                  #
+# - The case has no zero-sequence data, so zero_sequence_fallback keeps the    #
+#   positive-sequence line and generator data at the triplen harmonics, as     #
+#   in the paper.                                                              #
+# - The script reads the data with HarmonicPowerModels' parse_file, which      #
+#   maps bus_type 4 to a clean bus: the fundamental reference (V = 1 pu at     #
+#   angle 0) that is an ideal ground (V = 0) at every harmonic. PowerModels'   #
+#   own parse_file, used before, took that bus as inactive.                    #
+# - The core-loss conductance gsh of the data file is in pu since v0.3.0. It   #
+#   held percent values before, i.e., about 9 MW of core loss.                 #
+#                                                                              #
 ################################################################################
 # Authors: Tom Van Acker, Frederik Geth                                        #
 ################################################################################
@@ -30,8 +39,8 @@ taken from:
     Van Acker, pg. 7, § IV.B.
 Please note that the current implementation is no longer exactly corresponding 
 to the one presented in the paper.
-- short-circuit impedance of the inf. grid added in the data (set to 1e-6 
-  pu here, see the header)
+- short-circuit impedance of the inf. grid added in the data (removed by the
+  paper set-up, see the header)
 - ihd and thd limits relative to standard, rather than hard coded
 """
 
@@ -39,6 +48,7 @@ to the one presented in the paper.
 using HarmonicPowerModels, PowerModels
 using Dierckx
 using Ipopt
+using Printf
 
 # pkg cte
 const PMs = PowerModels
@@ -51,8 +61,13 @@ solver = Ipopt.Optimizer
 path = joinpath(HPM.BASE_DIR,"test/data/matpower/industrial_network_hopf.m")
 data = HPM.parse_file(path)    # maps bus_type 4 to a clean bus, see the header
 data["zero_sequence_fallback"] = true    # no zero-sequence data, see the header
-data["branch"]["1"]["br_r"] = 1e-6     # ideal slack at bus 1, see the header
-data["branch"]["1"]["br_x"] = 1e-6
+
+# paper set-up switch, see the header
+paper_setup = parse(Bool, get(ENV, "HPM_PAPER_SETUP", "false"))
+if paper_setup
+    data["branch"]["1"]["br_r"] = 1e-6  # a) ideal slack at bus 1, as in the paper
+    data["branch"]["1"]["br_x"] = 1e-6
+end
 
 # define the set of considered harmonics
 H = [1, 3, 5, 7, 9, 13]
@@ -88,7 +103,8 @@ magn = Dict("Hᴱ"    => [1, 5],
                                         "N"     => 240,
                                         "BH"    => BH_powercore_h100_23,
                                         "Vbase" => 690)
-                            )
+                            ),
+            "legacy_current_base" => paper_setup   # b) see the header
             )
 
 # solve HOPF problem w/o xfmr magnitization
@@ -98,3 +114,31 @@ results_wo = HPM.solve_hopf(hdata_wo, PMs.IVRPowerModel, solver)
 # solve HOPF problem w. xfmr magnitization
 hdata_w = HPM.replicate(data, H=H, xfmr_magn=magn, bus_id=6)
 results_w = HPM.solve_hopf(hdata_w, PMs.IVRPowerModel, solver)
+
+# RESULTS ######################################################################
+println("set-up: ", paper_setup ? "paper" : "current model")
+for (case, res) in (("without magnetisation", results_wo), ("with magnetisation", results_w))
+    sol = res["solution"]["nw"]
+    println("\n", case, ": ", res["termination_status"], ", objective ", res["objective"])
+
+    # bus voltages at the fundamental (Table VIII) and the voltage THD
+    println("bus   |U1| [pu]   angle [deg]   THD [%]")
+    for b in sort(parse.(Int, collect(keys(sol["1"]["bus"]))))
+        v(h)  = sol["$h"]["bus"]["$b"]["vr"] + im * sol["$h"]["bus"]["$b"]["vi"]
+        thd   = sqrt(sum(abs2(v(h)) for h in H if h ≠ 1)) / abs(v(1))
+        @printf("%3d   %9.6f   %11.2f   %7.3f\n", b, abs(v(1)), rad2deg(angle(v(1))), 100thd)
+    end
+
+    # slack generator current at the fundamental
+    g = sol["1"]["gen"]["1"]
+    @printf("slack current at h = 1: %.6f %+.6fj\n", g["crg"], g["cig"])
+
+    # magnetising current per transformer and harmonic (Table VI)
+    if res === results_w
+        println("xfmr  |Im| at h = ", join(H, ", "))
+        for x in sort(parse.(Int, collect(keys(sol["1"]["xfmr"]))))
+            im_h = [hypot(sol["$h"]["xfmr"]["$x"]["cmrx"], sol["$h"]["xfmr"]["$x"]["cmix"]) for h in H]
+            println(x, "     ", join([@sprintf("%.3e", i) for i in im_h], "  "))
+        end
+    end
+end

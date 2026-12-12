@@ -24,6 +24,13 @@
 #                                                                              #
 # Set HPM_RTE_HMAX to a small number, e.g., 7, for a quick check of the set-up.#
 #                                                                              #
+# Paper set-up switch. HPM_PAPER_SETUP=true reproduces the model of the code   #
+# used for the paper (large-case-journal 3b543bd), see differences 3, 5, 7 and #
+# 9 below: the generator admittance -j / xsc at every harmonic, global         #
+# harmonic angles, bus shunts at their fundamental value and no bus coupler    #
+# merge. The default is the current model. With the switch, instance (i)       #
+# gives 629.25 for max. eff. against the published 630.02.                     #
+#                                                                              #
 # HPM_RTE_VECTOR_GROUP selects the transformer vector groups: "paper" for the  #
 # set-up of the paper and "secondary" for its extension, see below. By default #
 # both run one after the other, and the results are printed next to the        #
@@ -302,7 +309,9 @@ end
 
 ## bus couplers, change c): merge the buses joined by a near-zero impedance
 ## line, see the differences from the published results above
-zmax_coupler = parse(Float64, get(ENV, "HPM_RTE_COUPLER_ZMAX", "1e-4"))
+# paper set-up switch, see the header
+paper_setup  = parse(Bool, get(ENV, "HPM_PAPER_SETUP", "false"))
+zmax_coupler = parse(Float64, get(ENV, "HPM_RTE_COUPLER_ZMAX", paper_setup ? "0" : "1e-4"))
 if zmax_coupler > 0.0
     merged = HPM.merge_bus_couplers!(data; zmax=zmax_coupler)
     println("bus couplers below $zmax_coupler pu: $(length(merged)) buses merged")
@@ -410,6 +419,27 @@ function raise_transformer_ratings!(rdata)
     return sort(raised, by = x -> parse(Int, x))
 end
 
+# paper set-up, see the header: the model of the code used for the paper, i.e.,
+# global harmonic angles, the generator admittance -j / xsc at every harmonic
+# (difference 3) and the bus shunts at their fundamental value (difference 9)
+function apply_paper_setup!(hdata)
+    hdata["angle_reference"] = "global"
+    fund = hdata["nw"]["1"]
+    for (nw, ntw) in hdata["nw"]
+        nw == "1" && continue
+        for gen in values(ntw["gen"])
+            xsc = get(gen, "xsc", 0.0)
+            xsc > 0.0 || continue
+            gen["gsc"], gen["bsc"] = 0.0, -1.0 / xsc
+        end
+        for (ns, shunt) in get(ntw, "shunt", Dict{String,Any}())
+            shunt["gs"] = fund["shunt"][ns]["gs"]
+            shunt["bs"] = fund["shunt"][ns]["bs"]
+        end
+    end
+    return hdata
+end
+
 # harmonic set
 H = collect(1:hmax)
 
@@ -433,7 +463,8 @@ for rule in rules
     nyd   = count(x -> x["vg"] == "Yd11", values(rdata["xfmr"]))
     println("vector group rule $rule: $(length(rdata["xfmr"])) transformers, $nyd YNd11")
 
-    csv = joinpath(@__DIR__, "output", "rte1888_instance_$(instance)_$(rule)_h$(hmax).csv")
+    csv = joinpath(@__DIR__, "output", "rte1888_instance_$(instance)_$(rule)_h$(hmax)" *
+                                       (paper_setup ? "_paper_setup" : "") * ".csv")
     open(csv, "w") do io
         println(io, "principle,status,objective,hosting_capacity_pu,time_s")
     end
@@ -444,6 +475,7 @@ for rule in rules
 
         hdata = HPM.replicate(rdata, H=H)
         hdata["ks_cmdmax"] = "impedance"
+        paper_setup && apply_paper_setup!(hdata)
 
         # instance (i): only the individual harmonic voltage limits (49). The
         # thd, rms voltage and rms current limits are not built at all.
@@ -484,7 +516,8 @@ published = Dict(
     ("ii", "maximum efficiency")           => (575.70, 575.70, 4.6))
 cell(v) = @sprintf("%8.2f /%8.2f /%8.1f", v...)
 println()
-println("RTE 1888-bus, instance ($instance), harmonics 2 to $hmax, $soc_solver")
+println("RTE 1888-bus, instance ($instance), harmonics 2 to $hmax, $soc_solver",
+        paper_setup ? ", paper set-up" : "")
 println("objective / Ξ [pu] / time [s], published values for H = {2, ..., 50}")
 @printf("%-30s %-28s", "fairness principle", "published")
 for rule in rules; @printf(" %-28s", "rule $rule"); end
