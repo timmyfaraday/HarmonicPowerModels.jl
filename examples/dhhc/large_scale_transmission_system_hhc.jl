@@ -97,8 +97,8 @@
 # Instance (ii), H = {2, ..., 50}, objective / Ξ [pu] / time [s], with the     #
 # operating point of e) in [0.9, 1.05] pu and the ratings of j):               #
 #   fairness crit.   published (Gurobi)       Clarabel, rule "paper"           #
-#   abs. eq.         3.59 / 3.59 / 85         11.35 / 11.35 / 2921 (a)         #
-#   max. eff.        575.70 / 575.70 / 5      412.48 / 412.48 / 1777           #
+#   abs. eq.         3.59 / 3.59 / 85 h       11.35 / 11.35 / 2921 (a)         #
+#   max. eff.        575.70 / 575.70 / 4.6 h  412.48 / 412.48 / 1777           #
 #   maximin          not published            0.04 / 255.31 / 2770 (a)         #
 #   KS barg.         not published            2.06 / 38.78 / 2424 (a)          #
 #   fairness crit.   Clarabel, rule "secondary"                                #
