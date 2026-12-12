@@ -162,6 +162,10 @@
 #   + both                               13.31      633.36                     #
 #   + both + unscaled bus shunts         12.77      629.16                     #
 #   published (Gurobi)                   13.07      630.02                     #
+# The script with HPM_PAPER_SETUP=true gives 12.77 and 629.25 (as the side     #
+# script without the coupler merge), and for maximin 0.04 / Xi 383.32 and for  #
+# KS barg. 2.10 / Xi 46.75, against 0.04 / 305.91 and 0.31 / 24.61 published.  #
+# The KS gap comes from difference 4, the maximin gap was not analysed.        #
 # Without the coupler merge of 7), max. eff. gives 629.25. The angle reference #
 # adds about 130 and the generator model about 65, more together than apart,   #
 # as they interact; the shunt scaling of 9) takes off about 4. Our shortfall   #
