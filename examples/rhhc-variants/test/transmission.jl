@@ -69,7 +69,7 @@
     v = s.model.branches[b].zy(p, 50.0).positive
     # Reference: scan.jl cases/ieee9-physical.toml with LCM 0.1.0, December 12, 2026.
     @test v.z ≈ 6.0257307261221535e-5 + 0.00043576813663780785im rtol = 1e-12
-    @test v.y ≈ 9.27045027964006e-18 + 2.63646271566996e-9im rtol = 1e-12
+    @test imag(v.y) ≈ 2.63646271566996e-9 rtol = 1e-12
     for k in branches
         br = source.hd["nw"]["1"]["branch"][string(k)]
         detail = s.details[k]

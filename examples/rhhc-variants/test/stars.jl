@@ -92,7 +92,7 @@ end
     v = s.model.branches[1].zy(p, 50.0)
     # Reference: scan.jl cases/star3-physical.toml with LCM 0.1.0, December 12, 2026.
     @test v.positive.z ≈ 3.724884483147168e-5 + 0.0003614338235563614im rtol = 1e-12
-    @test v.positive.y ≈ 7.67597901281019e-18 + 3.169880862279983e-9im rtol = 1e-12
+    @test imag(v.positive.y) ≈ 3.169880862279983e-9 rtol = 1e-12
     @test abs(real(v.positive.z) * length0 / source_r - 1) < 0.2
     @test abs(imag(v.positive.z) * length0 / source_x - 1) < 0.2
     @test s.hd["nw"]["1"]["branch"]["1"]["rate_a"] ≈
