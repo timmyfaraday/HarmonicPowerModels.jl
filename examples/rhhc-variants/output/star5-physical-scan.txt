@@ -1,7 +1,8 @@
-git commit: 15cd134779e3c7f298ac207d68722205ac34a5b1
-LCM commit: e180b435e39495eeb7eb16dbdaa5193d374a9f60
+git commit: 4b8627259167d87a56351c234b1fac3d679cb15f
+LCM version: 0.1.0
 case: examples/rhhc-variants/cases/star5-physical.toml
 threads: 16; solver: Clarabel
+angle tables: up to the 13th harmonic; moments: pce
 Sequence file: star5-physical-sequences.csv; 763 frequencies per circuit.
 branch,buses,kV,spec,formation,length_m,circuit,source_X_ohm_per_km,scenario_C_uF_per_km
 1,1–2,100.0,Falcon,O132-D,513.8081286697541,Falcon/O132-D,0.3892503618379855,0.0
@@ -9,7 +10,7 @@ branch,buses,kV,spec,formation,length_m,circuit,source_X_ohm_per_km,scenario_C_u
 3,1–4,100.0,Falcon,O132-D,513.8081286697541,Falcon/O132-D,0.3892503618379855,0.0
 4,1–5,100.0,Falcon,O132-D,513.8081286697541,Falcon/O132-D,0.3892503618379855,0.0
 50 Hz sequences per meter: circuit,z0,z1,y0,y1
-Falcon/O132-D,0.00023663864119264532 + 0.0013136984105726604im,3.7248844831307796e-5 + 0.00036143382355627963im,-1.6300098868658412e-16 + 1.688265706806626e-9im,-5.217612165824774e-18 + 3.1698808627923176e-9im
+Falcon/O132-D,0.00023663864119239053 + 0.0013136984105726153im,3.724884483147168e-5 + 0.0003614338235563614im,5.593923951863513e-16 + 1.688265556897115e-9im,7.67597901281019e-18 + 3.169880862279983e-9im
 resonances at the nominal point: 
 Data checks. DC uses the positive-sequence real impedance at 0.01 Hz and 20 °C.
 All values below are per km. R and X are in Ω/km. C is in µF/km.

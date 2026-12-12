@@ -9,8 +9,8 @@
 # cable inputs. The script scans the driving-point impedance at bus 3 over the #
 # box vertices: the parallel resonance moves across the 7th harmonic.         #
 #                                                                               #
-# Requires LineCableModels.jl `release/v0.2.0` (not yet registered):          #
-#   julia> ] develop <path to LineCableModels.jl checkout>                    #
+# Run:  julia --project=examples/rhhc examples/rhhc/lcm_network_model.jl     #
+# Env:  examples/rhhc/Project.toml, with LineCableModels 0.1.                 #
 ################################################################################
 
 using HarmonicPowerModels, PowerModels, LineCableModels, LinearAlgebra, Printf
@@ -35,7 +35,7 @@ function cable_zy(p, f)
     xlpe       = Material(:insulator, 1.0e14, p.eps_xlpe)
     copper     = Material(:conductor, 1.7241e-8, 1.0, 1.0, 20.0, 0.00393)
     pe         = Material(:insulator, 1.0e14, 2.3)
-    design = @cable "xlpe_18_30kv_1x630al" begin
+    design = @design "xlpe_18_30kv_1x630al" begin
         @terminal :core begin
             core(core_metal; r = p.r_core, tag = :core)
         end
@@ -51,7 +51,7 @@ function cable_zy(p, f)
     placements = [Placement(-d / 2, -1.0), Placement(d / 2, -1.0),
                   Placement(0.0, -1.0 + d * sqrt(3) / 2)]
     system = build(CableSystem, fill(design, 3), placements;
-        connections = [(core = i, sheath = 0) for i in 1:3], id = "cable", line_length = 1.0)
+        connections = [[:core => i, :sheath => 0] for i in 1:3], id = "cable", line_length = 1.0)
     problem = LineParametersProblem(system, homogeneous(rho = p.rho_earth, eps_r = 10.0);
         temperature = 20.0, frequencies = [f])
     return positive_sequence(compute(problem, CoaxialFormulation(transposition = true)))
@@ -59,14 +59,14 @@ end
 
 function line_zy(p, f)
     wire   = Material(:conductor, p.rho_wire, 1.0, 1.0, 20.0, 0.00403)
-    design = @cable "ohl_33kv_al" begin
+    design = @design "ohl_33kv_al" begin
         @terminal :core begin
             core(wire; r = p.r_wire, tag = :wire)
         end
     end
     placements = [Placement(x, p.height) for x in (-p.spacing, 0.0, p.spacing)]
     system = build(CableSystem, fill(design, 3), placements;
-        connections = [(core = i,) for i in 1:3], id = "line", line_length = 1.0)
+        connections = [[:core => i] for i in 1:3], id = "line", line_length = 1.0)
     problem = LineParametersProblem(system, homogeneous(rho = p.rho_earth, eps_r = 10.0);
         temperature = 20.0, frequencies = [f])
     return positive_sequence(compute(problem, CoaxialFormulation(transposition = true)))

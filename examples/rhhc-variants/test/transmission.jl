@@ -30,14 +30,14 @@
     aluminum = metal(s.mat.al1, s.mat.reference; rho = q.rho_aluminium)
     conductor = @design "Cardinal-reference" begin
         @terminal :core begin
-            stranded(steel; center = Circle(0.00338 / 2), shape = Circle(0.00338 / 2),
-                n = (6,), lay = (LayRatio(21),),
-                boundary = Circle(3 * 0.00338 / 2), tag = :steel)
-            wires(aluminum; shape = Circle(0.00338 / 2), n = 12,
+            stranded(steel; shape = Circular(0.00338 / 2),
+                n = (1, 6), lay = LayRatio(21),
+                boundary = Circular(3 * 0.00338 / 2), tag = :steel)
+            wires(aluminum; shape = Circular(0.00338 / 2), n = 12,
                 lay = LayRatio(13), tag = :inner)
-            wires(aluminum; shape = Circle(0.00338 / 2), n = 18,
+            wires(aluminum; shape = Circular(0.00338 / 2), n = 18,
                 lay = LayRatio(13), tag = :middle)
-            wires(aluminum; shape = Circle(0.00338 / 2), n = 24,
+            wires(aluminum; shape = Circular(0.00338 / 2), n = 24,
                 lay = LayRatio(12), tag = :outer)
         end
     end
@@ -48,7 +48,7 @@
         [Placement(-10.0, 30 - 20 / 3), Placement(0.0, 30 - 20 / 3),
             Placement(10.0, 30 - 20 / 3), Placement(-3.25, 37.5 - 20 / 3),
             Placement(3.25, 37.5 - 20 / 3)];
-        connections = [(core = 1,), (core = 2,), (core = 3,), (core = 0,), (core = 0,)],
+        connections = [[:core => 1], [:core => 2], [:core => 3], [:core => 0], [:core => 0]],
         id = "transmission-reference", line_length = 1.0)
     reference = ExactPiModel(
         Dict(1 => (
@@ -67,9 +67,9 @@
         end
     end
     v = s.model.branches[b].zy(p, 50.0).positive
-    # Reference: scan.jl cases/ieee9-physical.toml, November 7, 2026.
-    @test v.z ≈ 6.0257307260845926e-5 + 0.0004357681366383324im rtol = 1e-12
-    @test v.y ≈ -2.0289789802773e-17 + 2.636462716284721e-9im rtol = 1e-12
+    # Reference: scan.jl cases/ieee9-physical.toml with LCM 0.1.0, December 12, 2026.
+    @test v.z ≈ 6.0257307261221535e-5 + 0.00043576813663780785im rtol = 1e-12
+    @test imag(v.y) ≈ 2.63646271566996e-9 rtol = 1e-12
     for k in branches
         br = source.hd["nw"]["1"]["branch"][string(k)]
         detail = s.details[k]

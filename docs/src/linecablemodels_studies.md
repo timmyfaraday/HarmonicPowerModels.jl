@@ -26,7 +26,7 @@ Each call to `hdata_at` returns independent solver data with the fundamental LCM
 
 ```text
 examples/rhhc-variants/
-    Project.toml             study environment and pinned package sources
+    Project.toml             study environment and package sources
     builders.jl              cases and physical inputs to network models
     data/materials.toml      fixed materials and reference temperature
     data/specs/              primary quantities of each product
@@ -465,14 +465,11 @@ julia -t 16 --project=examples/rhhc-variants examples/rhhc-variants/run.jl cases
 
 Paths such as `cases/ieee30-tom.toml` are relative to this directory unless they already
 identify a file on disk. The solver is Clarabel. Ipopt solves the fundamental power flow.
-Both project files pin the public source
-`https://github.com/Electa-Git/LineCableModels.jl` at commit
-`e180b435e39495eeb7eb16dbdaa5193d374a9f60`. `Pkg.instantiate()` fetches this
-commit. Pkg supplies the pinned LCM source.
+Both project files take LCM 0.1 from the General registry.
 HPM resolves from this repository through the relative source path `../..`.
 For a fresh kit environment, run
 `julia --project=test/linecablemodels -e 'using Pkg; Pkg.instantiate()'`.
-The reports read the resolved LCM revision from the study manifest.
+The reports record the version of the loaded LCM.
 The scripts include the shared PCE parameters and scenario builders under `examples/shhc/`.
 
 `run.jl` writes `output/<case>.txt`. It computes the nominal stochastic capacity with a

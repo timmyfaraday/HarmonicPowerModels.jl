@@ -20,16 +20,16 @@
         spec = specification(name)
         radius = count == 1 ? ds / 2 : 3ds / 2
         first(courses) == 6 && (radius = max(radius, da / 2))
-        core = stranded(steel; center = Circle(ds / 2), shape = Circle(ds / 2),
-            n = count == 1 ? () : (6,), lay = count == 1 ? () : (LayRatio(21),),
-            boundary = Circle(radius))
-        layers = Tuple(wires(aluminum; shape = Circle(da / 2), n = n,
+        core = stranded(steel; shape = Circular(ds / 2),
+            n = count == 1 ? (1,) : (1, 6), lay = LayRatio(21),
+            boundary = Circular(radius))
+        layers = Tuple(wires(aluminum; shape = Circular(da / 2), n = n,
                            lay = LayRatio(i == length(courses) ? 12 : 13))
         for (i, n) in enumerate(courses))
         conductor = build(CableDesign, name, Terminal(:core, Stack(core, layers...)))
         positions = [Placement(x, 10.0) for x in (-0.8, 0.0, 0.8)]
         direct = build(CableSystem, fill(conductor, 3), positions;
-            connections = [(core = k,) for k in 1:3], line_length = 1.0, id = name)
+            connections = [[:core => k] for k in 1:3], line_length = 1.0, id = name)
         layout = merge(formation("O13-F"), (phase_sag = 1.5,))
         unshielded = system(layout.kind, conductor, layout)
         empty_wires = merge(layout,

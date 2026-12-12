@@ -16,8 +16,8 @@
 #                                                                               #
 # Run:  julia -t 10 --project=examples/rhhc examples/rhhc/ieee30_lcm.jl       #
 # Env:  examples/rhhc/Project.toml (this HarmonicPowerModels, LineCableModels  #
-#       pinned to a main revision with @cable, PowerModels, JuMP, Ipopt, and   #
-#       MosekTools if licensed, else Clarabel).                                #
+#       0.1, PowerModels, JuMP, Ipopt, and MosekTools if licensed, else        #
+#       Clarabel).                                                             #
 # Output: examples/rhhc/output/ieee30_lcm.txt                                  #
 ################################################################################
 
@@ -52,7 +52,7 @@ function cable_zy(p, f)
     xlpe       = Material(:insulator, 1.0e14, p.eps_xlpe)
     copper     = Material(:conductor, 1.7241e-8, 1.0, 1.0, 20.0, 0.00393)
     pe         = Material(:insulator, 1.0e14, 2.3)
-    design = @cable "xlpe_18_30kv_1x630al" begin
+    design = @design "xlpe_18_30kv_1x630al" begin
         @terminal :core begin
             core(core_metal; r = p.r_core, tag = :core)
         end
@@ -68,7 +68,7 @@ function cable_zy(p, f)
     placements = [Placement(-d / 2, -1.0), Placement(d / 2, -1.0),
                   Placement(0.0, -1.0 + d * sqrt(3) / 2)]
     system = build(CableSystem, fill(design, 3), placements;
-        connections = [(core = i, sheath = 0) for i in 1:3], id = "cable", line_length = 1.0)
+        connections = [[:core => i, :sheath => 0] for i in 1:3], id = "cable", line_length = 1.0)
     problem = LineParametersProblem(system, homogeneous(rho = p.rho_earth, eps_r = 10.0);
         temperature = 20.0, frequencies = [f])
     r = compute(problem, CoaxialFormulation(transposition = true))

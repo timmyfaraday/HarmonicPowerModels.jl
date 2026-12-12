@@ -43,18 +43,18 @@ Keep terminal names and materials. Radii are in meters. This path serves designs
 with one concentric assembly at the origin and no helical dielectric correction.
 """
 function equivalent(source::CableDesign)
-    blueprint = LineCableModels.flatten(source)
+    blueprint = make_blueprint(source)
     length(blueprint.positions) == 1 && only(blueprint.positions) == (0, 0) ||
         error("equivalent design needs one assembly at the origin")
     parts = AbstractCablePart[]
-    for (k, tube) in enumerate(blueprint.conductors)
-        shape = iszero(tube.r_in) ? Circle(tube.r_ex) : Annulus(tube.r_in, tube.r_ex)
+    for (k, (r_in, r_ex)) in enumerate(zip(blueprint.r_in, blueprint.r_ex))
+        shape = iszero(r_in) ? Circular(r_ex) : Tubular(r_in, r_ex)
         push!(parts, Terminal(source.terminals[k].name,
-            Region(Symbol("tube_", k), shape, tube.material)))
+            Region(Symbol("tube_", k), shape, blueprint.material[k])))
         for l in blueprint.dielectric_ranges[k]
-            layer = blueprint.dielectrics[l]
             push!(parts, Region(Symbol("layer_", l),
-                Annulus(layer.r_in, layer.r_ex), layer.material))
+                Tubular(blueprint.dielectric_r_in[l], blueprint.dielectric_r_ex[l]),
+                blueprint.dielectric_material[l]))
         end
     end
     return build(CableDesign, source.id, parts...)
@@ -375,10 +375,10 @@ function design(::Val{:ACSR}, spec, q, mat; temperature = q.theta, realized)
     recipe = construction(spec, q, realized.inner, realized.outer)
     core_diameter = first(spec.courses) == 6 ? max(strandspan(spec.n_steel) * ds, da) :
                     strandspan(spec.n_steel) * ds
-    core = stranded(steel; center = Circle(ds / 2), shape = Circle(ds / 2),
-        n = recipe.steel_courses, lay = LayRatio.(Tuple(recipe.steel_lays)),
-        boundary = Circle(core_diameter / 2), tag = :steel)
-    courses = Tuple(wires(aluminum; shape = Circle(da / 2), n = count,
+    core = stranded(steel; shape = Circular(ds / 2),
+        n = (1, recipe.steel_courses...), lay = LayRatio.((q.lay_steel, recipe.steel_lays...)),
+        boundary = Circular(core_diameter / 2), tag = :steel)
+    courses = Tuple(wires(aluminum; shape = Circular(da / 2), n = count,
                         lay = LayRatio(lay), tag = Symbol("aluminium_", i))
     for (i, (count, lay)) in enumerate(zip(spec.courses, recipe.aluminum_lays)))
     return build(CableDesign, "ACSR", Terminal(:core, Stack(core, courses...)))
@@ -388,9 +388,8 @@ function design(::Val{:O132}, spec, q, mat; temperature = q.ambient)
     steel = metal(mat.s1a, mat.reference; rho = q.rho_steel, mu_r = q.mu_steel, temperature)
     return @design spec.name begin
         @terminal :core begin
-            stranded(steel; center = Circle(q.diameter / 2),
-                shape = Circle(q.diameter / 2), n = (spec.count - 1,),
-                lay = LayRatio(q.lay), boundary = Circle(strandspan(spec.count) *
+            stranded(steel; shape = Circular(q.diameter / 2), n = (1, spec.count - 1),
+                lay = LayRatio(q.lay), boundary = Circular(strandspan(spec.count) *
                                                          q.diameter / 2))
         end
     end
@@ -403,14 +402,14 @@ function system(::Val{:trefoil}, conductor, row)
     spacing = 2r_ex(conductor.outer)
     positions = trefoil(conductor; spacing, at = centre(row.reference, row, spacing))
     return build(CableSystem, fill(conductor, 3), positions;
-        connections = [(core = k, sheath = 0) for k in 1:3], id = "trefoil", line_length = 1.0)
+        connections = [[:core => k, :sheath => 0] for k in 1:3], id = "trefoil", line_length = 1.0)
 end
 
 function system(::Val{:unscreened}, conductor, row)
     spacing = 2r_ex(conductor.outer)
     positions = trefoil(conductor; spacing, at = centre(row.reference, row, spacing))
     return build(CableSystem, fill(conductor, 3), positions;
-        connections = [(core = k,) for k in 1:3], id = "trefoil", line_length = 1.0)
+        connections = [[:core => k] for k in 1:3], id = "trefoil", line_length = 1.0)
 end
 
 function system(::Val{:overhead}, conductor, row)
@@ -419,14 +418,14 @@ function system(::Val{:overhead}, conductor, row)
                  for (x, h) in zip(row.phase_x, row.phase_height)]
     if !haskey(row, :earth_wire)
         return build(CableSystem, fill(conductor, 3), positions;
-            connections = [(core = k,) for k in 1:3], id = row.name, line_length = 1.0)
+            connections = [[:core => k] for k in 1:3], id = row.name, line_length = 1.0)
     end
     append!(positions,
         [Placement(x, h - (2 / 3) * row.shield_sag)
          for (x, h) in zip(row.shield_x, row.shield_height)])
     count = length(positions) - 3
     return build(CableSystem, vcat(fill(conductor, 3), fill(row.shield, count)), positions;
-        connections = vcat([(core = k,) for k in 1:3], fill((core = 0,), count)),
+        connections = vcat([[:core => k] for k in 1:3], fill([:core => 0], count)),
         id = row.name, line_length = 1.0)
 end
 
@@ -787,8 +786,7 @@ end
 function header(io, s)
     println(io, "git commit: ", readchomp(`git -C $STUDIES rev-parse HEAD`))
     println(io,
-        "LCM commit: ",
-        TOML.parsefile(joinpath(STUDIES, "Manifest.toml"))["deps"]["LineCableModels"][1]["repo-rev"])
+        "LCM version: ", pkgversion(LineCableModels))
     println(io, "case: ", relpath(s.file, dirname(dirname(STUDIES))))
     println(io, "threads: ", Threads.nthreads(), "; solver: Clarabel")
     println(io,
@@ -828,20 +826,22 @@ function equivalent_values(source::LineParametersProblem, kind)
     rows = Pair{String, Float64}[]
     formulation = CoaxialFormulation(transposition = true)
     for (k, design) in enumerate(source.system.designs)
-        blueprint = LineCableModels.flatten(design)
-        for (i, tube) in enumerate(blueprint.conductors)
+        blueprint = make_blueprint(design)
+        for (i, (r_in, r_ex, material)) in
+            enumerate(zip(blueprint.r_in, blueprint.r_ex, blueprint.material))
             prefix = "cable.$k.tube.$i."
-            i == 1 && push!(rows, prefix * "hole" => tube.r_in)
-            push!(rows, prefix * "width" => tube.r_ex - tube.r_in)
-            rho = formulation.resistivity(tube.material, source.temperature)
-            push!(rows, prefix * "resistance" => rho / (π * (tube.r_ex^2 - tube.r_in^2)))
-            push!(rows, prefix * "mu_r" => tube.material.mu_r)
+            i == 1 && push!(rows, prefix * "hole" => r_in)
+            push!(rows, prefix * "width" => r_ex - r_in)
+            rho = formulation.resistivity(material, source.temperature)
+            push!(rows, prefix * "resistance" => rho / (π * (r_ex^2 - r_in^2)))
+            push!(rows, prefix * "mu_r" => material.mu_r)
         end
-        for (i, layer) in enumerate(blueprint.dielectrics)
+        for (i, (r_in, r_ex, material)) in enumerate(zip(blueprint.dielectric_r_in,
+            blueprint.dielectric_r_ex, blueprint.dielectric_material))
             prefix = "cable.$k.layer.$i."
-            push!(rows, prefix * "width" => layer.r_ex - layer.r_in)
+            push!(rows, prefix * "width" => r_ex - r_in)
             for field in (:rho, :eps_r, :mu_r, :tan_delta)
-                push!(rows, prefix * string(field) => getproperty(layer.material, field))
+                push!(rows, prefix * string(field) => getproperty(material, field))
             end
         end
     end
@@ -876,9 +876,8 @@ function equivalent(source::LineParametersProblem, values::AbstractDict, kind)
     designs = [design(Val(:equivalent), specification(conductor, k, values), (;), mat)
                for (k, conductor) in enumerate(source.system.designs)]
     positions = equivalent_positions(kind, source, designs, values)
-    connections = [(;
-                       (design.terminals[row.terminal].name => row.connection
-                   for row in source.system.terminals if row.cable == k)...)
+    connections = [[design.terminals[row.terminal].name => row.connection
+                    for row in source.system.terminals if row.cable == k]
                    for (k, design) in enumerate(source.system.designs)]
     circuit = build(CableSystem, designs, positions; connections,
         id = source.system.id, line_length = source.system.line_length)
@@ -960,24 +959,23 @@ Describe the public blueprint as tube and layer declarations. Physical members
 are nominal records until the generator attaches their admitted coordinates.
 """
 function specification(source::CableDesign, cable, values)
-    blueprint = LineCableModels.flatten(source)
+    blueprint = make_blueprint(source)
     parts = NamedTuple[]
-    for (i, tube) in enumerate(blueprint.conductors)
+    for (i, material) in enumerate(blueprint.material)
         prefix = "cable.$cable.tube.$i."
-        part = merge(specification(tube.material),
+        part = merge(specification(material),
             (; key = "tube.$i", terminal = string(source.terminals[i].name),
                 width = (nominal = values[prefix * "width"],),
                 resistance = (nominal = values[prefix * "resistance"],),
                 mu_r = (nominal = values[prefix * "mu_r"],),
-                eps_r = (nominal = tube.material.eps_r,),
-                tan_delta = (nominal = tube.material.tan_delta,)))
+                eps_r = (nominal = material.eps_r,),
+                tan_delta = (nominal = material.tan_delta,)))
         i == 1 && (part = merge(part, (hole = (nominal = values[prefix * "hole"],),)))
         push!(parts, part)
         for l in blueprint.dielectric_ranges[i]
-            layer = blueprint.dielectrics[l]
             prefix = "cable.$cable.layer.$l."
             push!(parts,
-                merge(specification(layer.material),
+                merge(specification(blueprint.dielectric_material[l]),
                     (; key = "layer.$l", width = (nominal = values[prefix * "width"],),
                         rho = (nominal = values[prefix * "rho"],),
                         eps_r = (nominal = values[prefix * "eps_r"],),
@@ -1009,7 +1007,7 @@ function design(::Val{:equivalent}, spec, q, mat)
             interpolate(part.mu_r, q), part.T0, part.alpha;
             rho_thermal = part.rho_thermal, theta_max = part.theta_max,
             tan_delta = interpolate(part.tan_delta, q), sigma_solar = part.sigma_solar)
-        shape = iszero(radius) ? Circle(outer) : Annulus(radius, outer)
+        shape = iszero(radius) ? Circular(outer) : Tubular(radius, outer)
         region = Region(Symbol(replace(part.key, '.' => '_')), shape, medium)
         push!(parts, haskey(part, :terminal) ? Terminal(Symbol(part.terminal), region) :
                      region)

@@ -1,9 +1,9 @@
 Equivalent uncertainty reduction
 Source: cases/ieee30-full-exact.toml; source commit: ed4e0c95a3d43c4d0fb5bebf87fa7bba927afa61
-LCM commit: e180b435e39495eeb7eb16dbdaa5193d374a9f60
+LCM version: 0.1.0
 Method: effective coordinates, subdivision, constrained hull search, exact sharing at 1.0e-10, 0.1 percent admission
 Regenerate: SHHC_HMAX=25 julia --project=examples/rhhc-variants examples/rhhc-variants/reduce.jl cases/ieee30-full-exact.toml
-Data: data/equivalent/ieee30-full-exact.toml; SHA-256: a5d2077211e8063bb077e748ba8c5cdc269a9e68a89a4dc99c2737ddc20d95a7
+Data: data/equivalent/ieee30-full-exact.toml; SHA-256: 851959bb01db4541fbd74d939a588c9f59b37df6534fafac9902059cd554a22c
 Source dimension: 23. Equivalent dimension: 35. Vertex threshold: 10.
 Normalized coordinates have nominal 0, bounds [-1, 1], and a linear scale.
 Physical values interpolate separately below and above nominal.
