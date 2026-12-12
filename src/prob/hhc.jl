@@ -78,7 +78,8 @@ function solve_hhc(hdata, model_type::Type, hhc_optimizer, hpf_optimizer; kwargs
     update_hdata_with_fundamental_hpf_results!(hdata, model_type, hpf_optimizer)
 
     # update hdata for chosen fairness principle
-    update_hdata_with_fairness_principle_data!(hdata, dHHC_SOC, hhc_optimizer) 
+    update_hdata_with_fairness_principle_data!(hdata, dHHC_SOC, hhc_optimizer;
+                                              hpf_optimizer = hpf_optimizer)
 
     # solve second order cone harmonic hosting capacity problem
     return _PMs.solve_model(hdata, model_type, hhc_optimizer, build_hhc; 

@@ -49,9 +49,11 @@
 # paper did. Its transformers are xfmr records, modelled with their windings  #
 # as before, so the results do not change.                                    #
 #                                                                              #
-# Kalai-Smorodinsky bargaining gives 1.458331 for both models, against         #
-# 1.344029 in Table IV, and unit 4 at h = 3 now injects 1.5689e-3 pu as in     #
-# Table III. The remaining gap of about 8.5 % has not been identified yet.     #
+# Kalai-Smorodinsky bargaining. The paper computes the maximum current of each #
+# unit with every other unit removed from every network, the fundamental       #
+# included (ks_cmdmax = "isolated", as at commit b001de8). The package default #
+# ("exact") keeps the operating point of all units and gives 1.458331. This    #
+# script uses "isolated", which reproduces Tables III and IV (1.344029).       #
 ################################################################################
 # Authors: Tom Van Acker, Hakan Ergun                                          #
 ################################################################################
@@ -127,10 +129,12 @@ data["principle"] = "Kalai-Smorodinsky bargaining"
 
 # solve HHC problem -- NLP
 hdata_nlp_ks = HPM.replicate(data, H=H)
+hdata_nlp_ks["ks_cmdmax"] = "isolated"    # as in the paper, see the header
 results_hhc_nlp_ks = HPM.solve_hhc(hdata_nlp_ks, dHHC_NLP, solver_nlp)
 
 # solve HHC problem -- SOC 
 hdata_soc_ks = HPM.replicate(data, H=H)
+hdata_soc_ks["ks_cmdmax"] = "isolated"    # as in the paper, see the header
 results_hhc_soc_ks = HPM.solve_hhc(hdata_soc_ks, dHHC_SOC, solver_nlp, solver_nlp)
 
 # RESULTS ######################################################################

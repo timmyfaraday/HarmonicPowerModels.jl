@@ -11,7 +11,8 @@
 # v0.2.1 -  update_hdata_with_fairness_principle_data: optimized to only build #
 #           the model once and update for each load                            #
 # v0.3.0 -  Kalai-Smorodinsky bargaining: impedance method for the per-unit    #
-#           maximum current, update_hdata_with_impedance_cmdmax!               #
+#           maximum current, update_hdata_with_impedance_cmdmax!, and the      #
+#           paper's isolated unit maximum, update_hdata_with_isolated_cmdmax!  #
 ################################################################################
 
 """
@@ -30,11 +31,17 @@ the Kalai-Smorodinsky bargaining principle needs any: the maximum current
   `update_hdata_with_impedance_cmdmax!`. One factorisation per harmonic
   instead of one solve per unit. Exact when the constraints that couple
   harmonics do not bind, an upper bound otherwise.
+- `"isolated"`: one maximum efficiency solve per unit with every other unit
+  removed from every network, the fundamental included, see
+  `update_hdata_with_isolated_cmdmax!`. This is the definition used for the
+  dhhc paper (commit b001de8): each unit's maximum is taken as if it were
+  alone in the network, at the operating point without the other loads.
 
 Nothing is computed when every unit already carries `cmdmax` in every harmonic
 network, so precomputed values can be supplied in the data.
 """
-function update_hdata_with_fairness_principle_data!(hdata, model_type::Type, hhc_optimizer)
+function update_hdata_with_fairness_principle_data!(hdata, model_type::Type, hhc_optimizer;
+                                                   hpf_optimizer = hhc_optimizer)
     hdata["principle"] == "Kalai-Smorodinsky bargaining" || return
 
     all(haskey(load, "cmdmax") for (nw, ntw) in hdata["nw"] if nw ≠ "1"
@@ -45,9 +52,12 @@ function update_hdata_with_fairness_principle_data!(hdata, model_type::Type, hhc
         update_hdata_with_exact_cmdmax!(hdata, model_type, hhc_optimizer)
     elseif method == "impedance"
         update_hdata_with_impedance_cmdmax!(hdata, model_type)
+    elseif method == "isolated"
+        update_hdata_with_isolated_cmdmax!(hdata, model_type, hhc_optimizer, hpf_optimizer)
     else
         error("update_hdata_with_fairness_principle_data!: ks_cmdmax = " *
-              "\"$method\" is not recognised, use \"exact\" or \"impedance\".")
+              "\"$method\" is not recognised, use \"exact\", \"impedance\" " *
+              "or \"isolated\".")
     end
 end
 
@@ -106,6 +116,47 @@ function update_hdata_with_exact_cmdmax!(hdata, model_type::Type, hhc_optimizer;
 
         # write away the solution for each network
         for (nw, ntw) in results_hhc_temp["solution"]["nw"] if nw ≠ "1"
+            hdata["nw"]["$nw"]["load"]["$l"]["cmdmax"] = ntw["load"]["$l"]["cmd"]
+        end end
+    end
+end
+
+"""
+    update_hdata_with_isolated_cmdmax!(hdata, model_type, hhc_optimizer, hpf_optimizer)
+
+Set `load["cmdmax"]` for every unit and harmonic network of `hdata` to the
+maximum harmonic current of that unit when it is the only unit in the network:
+every other unit is removed from every network, the fundamental included, and
+the maximum efficiency problem of `model_type` is solved, with the fundamental
+power flow (`hpf_optimizer`) for the second-order cone model. Without the other
+loads the fundamental voltages are higher, and the harmonic voltage limits,
+relative to them, give a larger maximum than `update_hdata_with_exact_cmdmax!`,
+which keeps the operating point of all units. This is the definition of the
+dhhc paper (commit b001de8), which reproduces its Tables III and IV.
+"""
+function update_hdata_with_isolated_cmdmax!(hdata, model_type::Type, hhc_optimizer, hpf_optimizer)
+    model_type <: Union{dHHC_NLP, dHHC_SOC} || error(
+        "update_hdata_with_isolated_cmdmax!: ks_cmdmax = \"isolated\" is only " *
+        "defined for the deterministic models dHHC_NLP and dHHC_SOC.")
+    for l in collect(keys(hdata["nw"]["1"]["load"]))
+        # a copy with only unit l, solved for maximum efficiency
+        hdata_temp = deepcopy(hdata)
+        hdata_temp["principle"] = "maximum efficiency"
+        for ntw in values(hdata_temp["nw"]), nl in collect(keys(ntw["load"]))
+            nl ≠ l && delete!(ntw["load"], nl)
+        end
+
+        results = model_type <: dHHC_SOC ?
+            solve_hhc(hdata_temp, model_type, hhc_optimizer, hpf_optimizer) :
+            solve_hhc(hdata_temp, model_type, hhc_optimizer)
+        status = results["termination_status"]
+        status in (_MOI.OPTIMAL, _MOI.ALMOST_OPTIMAL, _MOI.LOCALLY_SOLVED,
+                   _MOI.ALMOST_LOCALLY_SOLVED) || error(
+            "update_hdata_with_isolated_cmdmax!: the maximum current of unit $l " *
+            "did not solve (termination status $status).")
+
+        # write away the solution for each harmonic network
+        for (nw, ntw) in results["solution"]["nw"] if nw ≠ "1"
             hdata["nw"]["$nw"]["load"]["$l"]["cmdmax"] = ntw["load"]["$l"]["cmd"]
         end end
     end

@@ -591,6 +591,25 @@
         @test results_hhc["termination_status"] in (OPTIMAL, ALMOST_OPTIMAL)
     end
 
+    @testset "NLP - Kalai-Smorodinsky bargaining, isolated cmdmax (dhhc paper)" begin
+        # the paper computes each unit's maximum current with every other unit
+        # removed from every network, which reproduces Table IV of the dhhc paper
+        path = joinpath(HPM.BASE_DIR,"test/data/matpower/industrial_network_hhc.m")
+        data = HPM.parse_file(path)
+        # no zero-sequence line or generator data: the IV models use the positive-sequence data at the triplen harmonics
+        data["zero_sequence_fallback"] = true
+        data["principle"] = "Kalai-Smorodinsky bargaining"
+        data["angle_reference"] = "global"
+
+        hdata = HPM.replicate(data, H=[1, 3, 5, 7])
+        hdata["ks_cmdmax"] = "isolated"
+        results_hhc = HPM.solve_hhc(hdata, dHHC_NLP, solver_nlp)
+        @test results_hhc["termination_status"] == LOCALLY_SOLVED
+        @test isapprox(results_hhc["objective"], 1.344028870304, rtol=1e-6)
+        # Table III, unit 4 at h = 3
+        @test isapprox(results_hhc["solution"]["nw"]["3"]["load"]["4"]["cmd"], 1.5689e-3, rtol=1e-3)
+    end
+
     @testset "SOC - switched-off limits are not built" begin
         # instance (i) of the dHHC paper: only the individual harmonic voltage
         # limits. Switching the cross-harmonic limits off must leave them out
