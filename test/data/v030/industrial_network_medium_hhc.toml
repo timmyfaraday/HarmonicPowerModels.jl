@@ -1,0 +1,3920 @@
+[[network]]
+h = 1
+sequence = "positive"
+
+    [[network.branch]]
+    b_fr = 0.0
+    b_to = 0.0
+    index = 1
+    r = 0.0003
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 0.00578
+    [[network.branch]]
+    b_fr = 0.0
+    b_to = 0.0
+    index = 2
+    r = 0.0003
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 0.00578
+    [[network.branch]]
+    b_fr = 0.12481
+    b_to = 0.12481
+    index = 3
+    r = 0.00088
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 0.00556
+    [[network.branch]]
+    b_fr = 0.12481
+    b_to = 0.12481
+    index = 4
+    r = 0.00088
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 0.00556
+    [[network.branch]]
+    b_fr = 0.02315
+    b_to = 0.02315
+    index = 5
+    r = 0.00017
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 0.00097
+    [[network.branch]]
+    b_fr = 0.02254
+    b_to = 0.02254
+    index = 6
+    r = 0.00019
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 0.0009
+    [[network.branch]]
+    b_fr = 0.02304
+    b_to = 0.02304
+    index = 7
+    r = 0.00019
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 0.00092
+    [[network.branch]]
+    b_fr = 0.024625
+    b_to = 0.024625
+    index = 8
+    r = 0.00018
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 0.00103
+    [[network.branch]]
+    b_fr = 0.024625
+    b_to = 0.024625
+    index = 9
+    r = 0.00018
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 0.00103
+    [[network.branch]]
+    b_fr = 0.0
+    b_to = 0.0
+    index = 10
+    r = 0.0
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 0.1708
+    [[network.branch]]
+    b_fr = 0.0
+    b_to = 0.0
+    index = 11
+    r = 0.0
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 0.1708
+    [[network.branch]]
+    b_fr = 0.0
+    b_to = 0.0
+    index = 12
+    r = 0.0
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 0.1708
+    [[network.branch]]
+    b_fr = 0.0
+    b_to = 0.0
+    index = 13
+    r = 0.0
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 0.1708
+    [[network.branch]]
+    b_fr = 0.0
+    b_to = 0.0
+    index = 14
+    r = 0.0
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 0.1708
+
+    [[network.gen]]
+    bsc = 0.0
+    bus = 991
+    gsc = 0.0
+    index = 1
+    [[network.gen]]
+    bsc = 0.0
+    bus = 992
+    gsc = 0.0
+    index = 2
+    [[network.gen]]
+    bsc = 0.0
+    bus = 99
+    gsc = 0.0
+    index = 3
+
+    [[network.load]]
+    bus = 100
+    index = 1
+    multiplier = 1.0
+    ref_angle = -30.0
+    [[network.load]]
+    bus = 200
+    index = 2
+    multiplier = 1.0
+    ref_angle = -30.0
+    [[network.load]]
+    bus = 500
+    index = 3
+    multiplier = 1.0
+    ref_angle = -30.0
+    [[network.load]]
+    bus = 700
+    index = 4
+    multiplier = 1.0
+    ref_angle = -30.0
+    [[network.load]]
+    bus = 800
+    index = 5
+    multiplier = 1.0
+    ref_angle = -30.0
+
+    [[network.shunt]]
+    bs = 0.01
+    bus = 100
+    gs = 0.0
+    key = "1"
+    [[network.shunt]]
+    bs = 0.01
+    bus = 200
+    gs = 0.0
+    key = "2"
+    [[network.shunt]]
+    bs = 0.01
+    bus = 500
+    gs = 0.0
+    key = "3"
+    [[network.shunt]]
+    bs = 0.01
+    bus = 700
+    gs = 0.0
+    key = "4"
+    [[network.shunt]]
+    bs = 0.01
+    bus = 800
+    gs = 0.0
+    key = "5"
+    [[network.shunt]]
+    bs = 0.01
+    bus = 1000
+    gs = 0.0
+    key = "6"
+
+    [[network.xfmr]]
+    gsh = 0.0
+    index = 1
+    r1 = 0.0
+    r2 = 0.0
+    ti = 0.0
+    tr = 1.0
+    xsc = 0.03971
+    [[network.xfmr]]
+    gsh = 0.0
+    index = 2
+    r1 = 0.0
+    r2 = 0.0
+    ti = 0.0
+    tr = 1.0
+    xsc = 0.04018
+    [[network.xfmr]]
+    gsh = 0.0
+    index = 3
+    r1 = 0.0
+    r2 = 0.0
+    ti = 0.0
+    tr = 1.0
+    xsc = 0.04018
+    [[network.xfmr]]
+    gsh = 0.0
+    index = 4
+    r1 = 0.0
+    r2 = 0.0
+    ti = 0.0
+    tr = 1.0
+    xsc = 0.04018
+    [[network.xfmr]]
+    gsh = 0.0
+    index = 5
+    r1 = 0.0
+    r2 = 0.0
+    ti = 0.5
+    tr = 0.8660254037844386
+    xsc = 0.1536
+    [[network.xfmr]]
+    gsh = 0.0
+    index = 6
+    r1 = 0.0
+    r2 = 0.0
+    ti = 0.5
+    tr = 0.8660254037844386
+    xsc = 0.1608
+    [[network.xfmr]]
+    gsh = 0.0
+    index = 7
+    r1 = 0.0
+    r2 = 0.0
+    ti = 0.5
+    tr = 0.8660254037844386
+    xsc = 0.1379
+    [[network.xfmr]]
+    gsh = 0.0
+    index = 8
+    r1 = 0.0
+    r2 = 0.0
+    ti = 0.5
+    tr = 0.8660254037844386
+    xsc = 0.1379
+    [[network.xfmr]]
+    gsh = 0.0
+    index = 9
+    r1 = 0.0
+    r2 = 0.0
+    ti = 0.5
+    tr = 0.8660254037844386
+    xsc = 0.1379
+    [[network.xfmr]]
+    gsh = 0.0
+    index = 10
+    r1 = 0.0
+    r2 = 0.0
+    ti = 0.5
+    tr = 0.8660254037844386
+    xsc = 0.136
+    [[network.xfmr]]
+    gsh = 0.0
+    index = 11
+    r1 = 0.0
+    r2 = 0.0
+    ti = 0.5
+    tr = 0.8660254037844386
+    xsc = 0.0321
+[[network]]
+h = 2
+sequence = "negative"
+
+    [[network.branch]]
+    b_fr = 0.0
+    b_to = 0.0
+    index = 1
+    r = 0.0004242640687119285
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 0.01156
+    [[network.branch]]
+    b_fr = 0.0
+    b_to = 0.0
+    index = 2
+    r = 0.0004242640687119285
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 0.01156
+    [[network.branch]]
+    b_fr = 0.24962
+    b_to = 0.24962
+    index = 3
+    r = 0.0012445079348883238
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 0.01112
+    [[network.branch]]
+    b_fr = 0.24962
+    b_to = 0.24962
+    index = 4
+    r = 0.0012445079348883238
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 0.01112
+    [[network.branch]]
+    b_fr = 0.0463
+    b_to = 0.0463
+    index = 5
+    r = 0.0002404163056034262
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 0.00194
+    [[network.branch]]
+    b_fr = 0.04508
+    b_to = 0.04508
+    index = 6
+    r = 0.0002687005768508881
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 0.0018
+    [[network.branch]]
+    b_fr = 0.04608
+    b_to = 0.04608
+    index = 7
+    r = 0.0002687005768508881
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 0.00184
+    [[network.branch]]
+    b_fr = 0.04925
+    b_to = 0.04925
+    index = 8
+    r = 0.00025455844122715713
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 0.00206
+    [[network.branch]]
+    b_fr = 0.04925
+    b_to = 0.04925
+    index = 9
+    r = 0.00025455844122715713
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 0.00206
+    [[network.branch]]
+    b_fr = 0.0
+    b_to = 0.0
+    index = 10
+    r = 0.0
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 0.3416
+    [[network.branch]]
+    b_fr = 0.0
+    b_to = 0.0
+    index = 11
+    r = 0.0
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 0.3416
+    [[network.branch]]
+    b_fr = 0.0
+    b_to = 0.0
+    index = 12
+    r = 0.0
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 0.3416
+    [[network.branch]]
+    b_fr = 0.0
+    b_to = 0.0
+    index = 13
+    r = 0.0
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 0.3416
+    [[network.branch]]
+    b_fr = 0.0
+    b_to = 0.0
+    index = 14
+    r = 0.0
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 0.3416
+
+    [[network.gen]]
+    bsc = 0.0
+    bus = 991
+    gsc = 0.0
+    index = 1
+    [[network.gen]]
+    bsc = 0.0
+    bus = 992
+    gsc = 0.0
+    index = 2
+    [[network.gen]]
+    bsc = 0.0
+    bus = 99
+    gsc = 0.0
+    index = 3
+
+    [[network.load]]
+    bus = 100
+    index = 1
+    multiplier = 1.0
+    ref_angle = 30.0
+    [[network.load]]
+    bus = 200
+    index = 2
+    multiplier = 1.0
+    ref_angle = 30.0
+    [[network.load]]
+    bus = 500
+    index = 3
+    multiplier = 1.0
+    ref_angle = 30.0
+    [[network.load]]
+    bus = 700
+    index = 4
+    multiplier = 1.0
+    ref_angle = 30.0
+    [[network.load]]
+    bus = 800
+    index = 5
+    multiplier = 1.0
+    ref_angle = 30.0
+
+    [[network.shunt]]
+    bs = 0.02
+    bus = 100
+    gs = 0.0
+    key = "1"
+    [[network.shunt]]
+    bs = 0.02
+    bus = 200
+    gs = 0.0
+    key = "2"
+    [[network.shunt]]
+    bs = 0.02
+    bus = 500
+    gs = 0.0
+    key = "3"
+    [[network.shunt]]
+    bs = 0.02
+    bus = 700
+    gs = 0.0
+    key = "4"
+    [[network.shunt]]
+    bs = 0.02
+    bus = 800
+    gs = 0.0
+    key = "5"
+    [[network.shunt]]
+    bs = 0.02
+    bus = 1000
+    gs = 0.0
+    key = "6"
+
+    [[network.xfmr]]
+    gsh = 0.0
+    index = 1
+    r1 = 0.0
+    r2 = 0.0
+    ti = 0.0
+    tr = 1.0
+    xsc = 0.07942
+    [[network.xfmr]]
+    gsh = 0.0
+    index = 2
+    r1 = 0.0
+    r2 = 0.0
+    ti = 0.0
+    tr = 1.0
+    xsc = 0.08036
+    [[network.xfmr]]
+    gsh = 0.0
+    index = 3
+    r1 = 0.0
+    r2 = 0.0
+    ti = 0.0
+    tr = 1.0
+    xsc = 0.08036
+    [[network.xfmr]]
+    gsh = 0.0
+    index = 4
+    r1 = 0.0
+    r2 = 0.0
+    ti = 0.0
+    tr = 1.0
+    xsc = 0.08036
+    [[network.xfmr]]
+    gsh = 0.0
+    index = 5
+    r1 = 0.0
+    r2 = 0.0
+    ti = -0.5
+    tr = 0.8660254037844386
+    xsc = 0.3072
+    [[network.xfmr]]
+    gsh = 0.0
+    index = 6
+    r1 = 0.0
+    r2 = 0.0
+    ti = -0.5
+    tr = 0.8660254037844386
+    xsc = 0.3216
+    [[network.xfmr]]
+    gsh = 0.0
+    index = 7
+    r1 = 0.0
+    r2 = 0.0
+    ti = -0.5
+    tr = 0.8660254037844386
+    xsc = 0.2758
+    [[network.xfmr]]
+    gsh = 0.0
+    index = 8
+    r1 = 0.0
+    r2 = 0.0
+    ti = -0.5
+    tr = 0.8660254037844386
+    xsc = 0.2758
+    [[network.xfmr]]
+    gsh = 0.0
+    index = 9
+    r1 = 0.0
+    r2 = 0.0
+    ti = -0.5
+    tr = 0.8660254037844386
+    xsc = 0.2758
+    [[network.xfmr]]
+    gsh = 0.0
+    index = 10
+    r1 = 0.0
+    r2 = 0.0
+    ti = -0.5
+    tr = 0.8660254037844386
+    xsc = 0.272
+    [[network.xfmr]]
+    gsh = 0.0
+    index = 11
+    r1 = 0.0
+    r2 = 0.0
+    ti = -0.5
+    tr = 0.8660254037844386
+    xsc = 0.0642
+[[network]]
+h = 3
+sequence = "zero"
+
+    [[network.branch]]
+    b_fr = 0.0
+    b_to = 0.0
+    index = 1
+    r = 0.0005196152422706631
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 0.01734
+    [[network.branch]]
+    b_fr = 0.0
+    b_to = 0.0
+    index = 2
+    r = 0.0005196152422706631
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 0.01734
+    [[network.branch]]
+    b_fr = 0.37443000000000004
+    b_to = 0.37443000000000004
+    index = 3
+    r = 0.0015242047106606119
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 0.01668
+    [[network.branch]]
+    b_fr = 0.37443000000000004
+    b_to = 0.37443000000000004
+    index = 4
+    r = 0.0015242047106606119
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 0.01668
+    [[network.branch]]
+    b_fr = 0.06945
+    b_to = 0.06945
+    index = 5
+    r = 0.00029444863728670913
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 0.0029100000000000003
+    [[network.branch]]
+    b_fr = 0.06762
+    b_to = 0.06762
+    index = 6
+    r = 0.0003290896534380867
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 0.0027
+    [[network.branch]]
+    b_fr = 0.06912
+    b_to = 0.06912
+    index = 7
+    r = 0.0003290896534380867
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 0.0027600000000000003
+    [[network.branch]]
+    b_fr = 0.073875
+    b_to = 0.073875
+    index = 8
+    r = 0.0003117691453623979
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 0.0030900000000000003
+    [[network.branch]]
+    b_fr = 0.073875
+    b_to = 0.073875
+    index = 9
+    r = 0.0003117691453623979
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 0.0030900000000000003
+    [[network.branch]]
+    b_fr = 0.0
+    b_to = 0.0
+    index = 10
+    r = 0.0
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 0.5124
+    [[network.branch]]
+    b_fr = 0.0
+    b_to = 0.0
+    index = 11
+    r = 0.0
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 0.5124
+    [[network.branch]]
+    b_fr = 0.0
+    b_to = 0.0
+    index = 12
+    r = 0.0
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 0.5124
+    [[network.branch]]
+    b_fr = 0.0
+    b_to = 0.0
+    index = 13
+    r = 0.0
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 0.5124
+    [[network.branch]]
+    b_fr = 0.0
+    b_to = 0.0
+    index = 14
+    r = 0.0
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 0.5124
+
+    [[network.gen]]
+    bsc = 0.0
+    bus = 991
+    gsc = 0.0
+    index = 1
+    [[network.gen]]
+    bsc = 0.0
+    bus = 992
+    gsc = 0.0
+    index = 2
+    [[network.gen]]
+    bsc = 0.0
+    bus = 99
+    gsc = 0.0
+    index = 3
+
+    [[network.load]]
+    bus = 100
+    index = 1
+    multiplier = 1.0
+    ref_angle = 0.0
+    [[network.load]]
+    bus = 200
+    index = 2
+    multiplier = 1.0
+    ref_angle = 0.0
+    [[network.load]]
+    bus = 500
+    index = 3
+    multiplier = 1.0
+    ref_angle = 0.0
+    [[network.load]]
+    bus = 700
+    index = 4
+    multiplier = 1.0
+    ref_angle = 0.0
+    [[network.load]]
+    bus = 800
+    index = 5
+    multiplier = 1.0
+    ref_angle = 0.0
+
+    [[network.shunt]]
+    bs = 0.03
+    bus = 100
+    gs = 0.0
+    key = "1"
+    [[network.shunt]]
+    bs = 0.03
+    bus = 200
+    gs = 0.0
+    key = "2"
+    [[network.shunt]]
+    bs = 0.03
+    bus = 500
+    gs = 0.0
+    key = "3"
+    [[network.shunt]]
+    bs = 0.03
+    bus = 700
+    gs = 0.0
+    key = "4"
+    [[network.shunt]]
+    bs = 0.03
+    bus = 800
+    gs = 0.0
+    key = "5"
+    [[network.shunt]]
+    bs = 0.03
+    bus = 1000
+    gs = 0.0
+    key = "6"
+
+    [[network.xfmr]]
+    gsh = 0.0
+    index = 1
+    r1 = 0.0
+    r2 = 0.0
+    ti = 0.0
+    tr = 1.0
+    xsc = 0.11913000000000001
+    [[network.xfmr]]
+    gsh = 0.0
+    index = 2
+    r1 = 0.0
+    r2 = 0.0
+    ti = 0.0
+    tr = 1.0
+    xsc = 0.12054000000000001
+    [[network.xfmr]]
+    gsh = 0.0
+    index = 3
+    r1 = 0.0
+    r2 = 0.0
+    ti = 0.0
+    tr = 1.0
+    xsc = 0.12054000000000001
+    [[network.xfmr]]
+    gsh = 0.0
+    index = 4
+    r1 = 0.0
+    r2 = 0.0
+    ti = 0.0
+    tr = 1.0
+    xsc = 0.12054000000000001
+    [[network.xfmr]]
+    gsh = 0.0
+    index = 5
+    r1 = 0.0
+    r2 = 0.0
+    ti = 0.0
+    tr = 1.0
+    xsc = 0.4608
+    [[network.xfmr]]
+    gsh = 0.0
+    index = 6
+    r1 = 0.0
+    r2 = 0.0
+    ti = 0.0
+    tr = 1.0
+    xsc = 0.4824
+    [[network.xfmr]]
+    gsh = 0.0
+    index = 7
+    r1 = 0.0
+    r2 = 0.0
+    ti = 0.0
+    tr = 1.0
+    xsc = 0.41369999999999996
+    [[network.xfmr]]
+    gsh = 0.0
+    index = 8
+    r1 = 0.0
+    r2 = 0.0
+    ti = 0.0
+    tr = 1.0
+    xsc = 0.41369999999999996
+    [[network.xfmr]]
+    gsh = 0.0
+    index = 9
+    r1 = 0.0
+    r2 = 0.0
+    ti = 0.0
+    tr = 1.0
+    xsc = 0.41369999999999996
+    [[network.xfmr]]
+    gsh = 0.0
+    index = 10
+    r1 = 0.0
+    r2 = 0.0
+    ti = 0.0
+    tr = 1.0
+    xsc = 0.40800000000000003
+    [[network.xfmr]]
+    gsh = 0.0
+    index = 11
+    r1 = 0.0
+    r2 = 0.0
+    ti = 0.0
+    tr = 1.0
+    xsc = 0.0963
+
+    [network.zero_sequence_view]
+    xfmr = []
+
+        [[network.zero_sequence_view.branch]]
+        b_fr = 0.0
+        b_to = 0.0
+        index = 1
+        r = 0.0005196152422706631
+        shift = 0.0
+        status = 1
+        tap = 1.0
+        x = 0.01734
+        [[network.zero_sequence_view.branch]]
+        b_fr = 0.0
+        b_to = 0.0
+        index = 2
+        r = 0.0005196152422706631
+        shift = 0.0
+        status = 1
+        tap = 1.0
+        x = 0.01734
+        [[network.zero_sequence_view.branch]]
+        b_fr = 0.37443000000000004
+        b_to = 0.37443000000000004
+        index = 3
+        r = 0.0015242047106606119
+        shift = 0.0
+        status = 1
+        tap = 1.0
+        x = 0.01668
+        [[network.zero_sequence_view.branch]]
+        b_fr = 0.37443000000000004
+        b_to = 0.37443000000000004
+        index = 4
+        r = 0.0015242047106606119
+        shift = 0.0
+        status = 1
+        tap = 1.0
+        x = 0.01668
+        [[network.zero_sequence_view.branch]]
+        b_fr = 0.06945
+        b_to = 0.06945
+        index = 5
+        r = 0.00029444863728670913
+        shift = 0.0
+        status = 1
+        tap = 1.0
+        x = 0.0029100000000000003
+        [[network.zero_sequence_view.branch]]
+        b_fr = 0.06762
+        b_to = 0.06762
+        index = 6
+        r = 0.0003290896534380867
+        shift = 0.0
+        status = 1
+        tap = 1.0
+        x = 0.0027
+        [[network.zero_sequence_view.branch]]
+        b_fr = 0.06912
+        b_to = 0.06912
+        index = 7
+        r = 0.0003290896534380867
+        shift = 0.0
+        status = 1
+        tap = 1.0
+        x = 0.0027600000000000003
+        [[network.zero_sequence_view.branch]]
+        b_fr = 0.073875
+        b_to = 0.073875
+        index = 8
+        r = 0.0003117691453623979
+        shift = 0.0
+        status = 1
+        tap = 1.0
+        x = 0.0030900000000000003
+        [[network.zero_sequence_view.branch]]
+        b_fr = 0.073875
+        b_to = 0.073875
+        index = 9
+        r = 0.0003117691453623979
+        shift = 0.0
+        status = 1
+        tap = 1.0
+        x = 0.0030900000000000003
+        [[network.zero_sequence_view.branch]]
+        b_fr = 0.0
+        b_to = 0.0
+        index = 10
+        r = 0.0
+        shift = 0.0
+        status = 1
+        tap = 1.0
+        x = 0.5124
+        [[network.zero_sequence_view.branch]]
+        b_fr = 0.0
+        b_to = 0.0
+        index = 11
+        r = 0.0
+        shift = 0.0
+        status = 1
+        tap = 1.0
+        x = 0.5124
+        [[network.zero_sequence_view.branch]]
+        b_fr = 0.0
+        b_to = 0.0
+        index = 12
+        r = 0.0
+        shift = 0.0
+        status = 1
+        tap = 1.0
+        x = 0.5124
+        [[network.zero_sequence_view.branch]]
+        b_fr = 0.0
+        b_to = 0.0
+        index = 13
+        r = 0.0
+        shift = 0.0
+        status = 1
+        tap = 1.0
+        x = 0.5124
+        [[network.zero_sequence_view.branch]]
+        b_fr = 0.0
+        b_to = 0.0
+        index = 14
+        r = 0.0
+        shift = 0.0
+        status = 1
+        tap = 1.0
+        x = 0.5124
+
+        [[network.zero_sequence_view.gen]]
+        bsc = 0.0
+        bus = 991
+        gsc = 0.0
+        index = 1
+        [[network.zero_sequence_view.gen]]
+        bsc = 0.0
+        bus = 992
+        gsc = 0.0
+        index = 2
+        [[network.zero_sequence_view.gen]]
+        bsc = 0.0
+        bus = 99
+        gsc = 0.0
+        index = 3
+
+        [[network.zero_sequence_view.shunt]]
+        bs = 0.03
+        bus = 100
+        gs = 0.0
+        key = "1"
+        [[network.zero_sequence_view.shunt]]
+        bs = 0.03
+        bus = 200
+        gs = 0.0
+        key = "2"
+        [[network.zero_sequence_view.shunt]]
+        bs = 0.03
+        bus = 500
+        gs = 0.0
+        key = "3"
+        [[network.zero_sequence_view.shunt]]
+        bs = 0.03
+        bus = 700
+        gs = 0.0
+        key = "4"
+        [[network.zero_sequence_view.shunt]]
+        bs = 0.03
+        bus = 800
+        gs = 0.0
+        key = "5"
+        [[network.zero_sequence_view.shunt]]
+        bs = 0.03
+        bus = 1000
+        gs = 0.0
+        key = "6"
+[[network]]
+h = 4
+sequence = "positive"
+
+    [[network.branch]]
+    b_fr = 0.0
+    b_to = 0.0
+    index = 1
+    r = 0.0006
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 0.02312
+    [[network.branch]]
+    b_fr = 0.0
+    b_to = 0.0
+    index = 2
+    r = 0.0006
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 0.02312
+    [[network.branch]]
+    b_fr = 0.49924
+    b_to = 0.49924
+    index = 3
+    r = 0.00176
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 0.02224
+    [[network.branch]]
+    b_fr = 0.49924
+    b_to = 0.49924
+    index = 4
+    r = 0.00176
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 0.02224
+    [[network.branch]]
+    b_fr = 0.0926
+    b_to = 0.0926
+    index = 5
+    r = 0.00034
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 0.00388
+    [[network.branch]]
+    b_fr = 0.09016
+    b_to = 0.09016
+    index = 6
+    r = 0.00038
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 0.0036
+    [[network.branch]]
+    b_fr = 0.09216
+    b_to = 0.09216
+    index = 7
+    r = 0.00038
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 0.00368
+    [[network.branch]]
+    b_fr = 0.0985
+    b_to = 0.0985
+    index = 8
+    r = 0.00036
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 0.00412
+    [[network.branch]]
+    b_fr = 0.0985
+    b_to = 0.0985
+    index = 9
+    r = 0.00036
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 0.00412
+    [[network.branch]]
+    b_fr = 0.0
+    b_to = 0.0
+    index = 10
+    r = 0.0
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 0.6832
+    [[network.branch]]
+    b_fr = 0.0
+    b_to = 0.0
+    index = 11
+    r = 0.0
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 0.6832
+    [[network.branch]]
+    b_fr = 0.0
+    b_to = 0.0
+    index = 12
+    r = 0.0
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 0.6832
+    [[network.branch]]
+    b_fr = 0.0
+    b_to = 0.0
+    index = 13
+    r = 0.0
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 0.6832
+    [[network.branch]]
+    b_fr = 0.0
+    b_to = 0.0
+    index = 14
+    r = 0.0
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 0.6832
+
+    [[network.gen]]
+    bsc = 0.0
+    bus = 991
+    gsc = 0.0
+    index = 1
+    [[network.gen]]
+    bsc = 0.0
+    bus = 992
+    gsc = 0.0
+    index = 2
+    [[network.gen]]
+    bsc = 0.0
+    bus = 99
+    gsc = 0.0
+    index = 3
+
+    [[network.load]]
+    bus = 100
+    index = 1
+    multiplier = 1.0
+    ref_angle = -30.0
+    [[network.load]]
+    bus = 200
+    index = 2
+    multiplier = 1.0
+    ref_angle = -30.0
+    [[network.load]]
+    bus = 500
+    index = 3
+    multiplier = 1.0
+    ref_angle = -30.0
+    [[network.load]]
+    bus = 700
+    index = 4
+    multiplier = 1.0
+    ref_angle = -30.0
+    [[network.load]]
+    bus = 800
+    index = 5
+    multiplier = 1.0
+    ref_angle = -30.0
+
+    [[network.shunt]]
+    bs = 0.04
+    bus = 100
+    gs = 0.0
+    key = "1"
+    [[network.shunt]]
+    bs = 0.04
+    bus = 200
+    gs = 0.0
+    key = "2"
+    [[network.shunt]]
+    bs = 0.04
+    bus = 500
+    gs = 0.0
+    key = "3"
+    [[network.shunt]]
+    bs = 0.04
+    bus = 700
+    gs = 0.0
+    key = "4"
+    [[network.shunt]]
+    bs = 0.04
+    bus = 800
+    gs = 0.0
+    key = "5"
+    [[network.shunt]]
+    bs = 0.04
+    bus = 1000
+    gs = 0.0
+    key = "6"
+
+    [[network.xfmr]]
+    gsh = 0.0
+    index = 1
+    r1 = 0.0
+    r2 = 0.0
+    ti = 0.0
+    tr = 1.0
+    xsc = 0.15884
+    [[network.xfmr]]
+    gsh = 0.0
+    index = 2
+    r1 = 0.0
+    r2 = 0.0
+    ti = 0.0
+    tr = 1.0
+    xsc = 0.16072
+    [[network.xfmr]]
+    gsh = 0.0
+    index = 3
+    r1 = 0.0
+    r2 = 0.0
+    ti = 0.0
+    tr = 1.0
+    xsc = 0.16072
+    [[network.xfmr]]
+    gsh = 0.0
+    index = 4
+    r1 = 0.0
+    r2 = 0.0
+    ti = 0.0
+    tr = 1.0
+    xsc = 0.16072
+    [[network.xfmr]]
+    gsh = 0.0
+    index = 5
+    r1 = 0.0
+    r2 = 0.0
+    ti = 0.5
+    tr = 0.8660254037844386
+    xsc = 0.6144
+    [[network.xfmr]]
+    gsh = 0.0
+    index = 6
+    r1 = 0.0
+    r2 = 0.0
+    ti = 0.5
+    tr = 0.8660254037844386
+    xsc = 0.6432
+    [[network.xfmr]]
+    gsh = 0.0
+    index = 7
+    r1 = 0.0
+    r2 = 0.0
+    ti = 0.5
+    tr = 0.8660254037844386
+    xsc = 0.5516
+    [[network.xfmr]]
+    gsh = 0.0
+    index = 8
+    r1 = 0.0
+    r2 = 0.0
+    ti = 0.5
+    tr = 0.8660254037844386
+    xsc = 0.5516
+    [[network.xfmr]]
+    gsh = 0.0
+    index = 9
+    r1 = 0.0
+    r2 = 0.0
+    ti = 0.5
+    tr = 0.8660254037844386
+    xsc = 0.5516
+    [[network.xfmr]]
+    gsh = 0.0
+    index = 10
+    r1 = 0.0
+    r2 = 0.0
+    ti = 0.5
+    tr = 0.8660254037844386
+    xsc = 0.544
+    [[network.xfmr]]
+    gsh = 0.0
+    index = 11
+    r1 = 0.0
+    r2 = 0.0
+    ti = 0.5
+    tr = 0.8660254037844386
+    xsc = 0.1284
+[[network]]
+h = 5
+sequence = "negative"
+
+    [[network.branch]]
+    b_fr = 0.0
+    b_to = 0.0
+    index = 1
+    r = 0.0006708203932499369
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 0.028900000000000002
+    [[network.branch]]
+    b_fr = 0.0
+    b_to = 0.0
+    index = 2
+    r = 0.0006708203932499369
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 0.028900000000000002
+    [[network.branch]]
+    b_fr = 0.62405
+    b_to = 0.62405
+    index = 3
+    r = 0.0019677398201998152
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 0.0278
+    [[network.branch]]
+    b_fr = 0.62405
+    b_to = 0.62405
+    index = 4
+    r = 0.0019677398201998152
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 0.0278
+    [[network.branch]]
+    b_fr = 0.11575
+    b_to = 0.11575
+    index = 5
+    r = 0.0003801315561749643
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 0.00485
+    [[network.branch]]
+    b_fr = 0.11270000000000001
+    b_to = 0.11270000000000001
+    index = 6
+    r = 0.0004248529157249601
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 0.0045
+    [[network.branch]]
+    b_fr = 0.11520000000000001
+    b_to = 0.11520000000000001
+    index = 7
+    r = 0.0004248529157249601
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 0.0046
+    [[network.branch]]
+    b_fr = 0.12312500000000001
+    b_to = 0.12312500000000001
+    index = 8
+    r = 0.0004024922359499622
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 0.00515
+    [[network.branch]]
+    b_fr = 0.12312500000000001
+    b_to = 0.12312500000000001
+    index = 9
+    r = 0.0004024922359499622
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 0.00515
+    [[network.branch]]
+    b_fr = 0.0
+    b_to = 0.0
+    index = 10
+    r = 0.0
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 0.8540000000000001
+    [[network.branch]]
+    b_fr = 0.0
+    b_to = 0.0
+    index = 11
+    r = 0.0
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 0.8540000000000001
+    [[network.branch]]
+    b_fr = 0.0
+    b_to = 0.0
+    index = 12
+    r = 0.0
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 0.8540000000000001
+    [[network.branch]]
+    b_fr = 0.0
+    b_to = 0.0
+    index = 13
+    r = 0.0
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 0.8540000000000001
+    [[network.branch]]
+    b_fr = 0.0
+    b_to = 0.0
+    index = 14
+    r = 0.0
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 0.8540000000000001
+
+    [[network.gen]]
+    bsc = 0.0
+    bus = 991
+    gsc = 0.0
+    index = 1
+    [[network.gen]]
+    bsc = 0.0
+    bus = 992
+    gsc = 0.0
+    index = 2
+    [[network.gen]]
+    bsc = 0.0
+    bus = 99
+    gsc = 0.0
+    index = 3
+
+    [[network.load]]
+    bus = 100
+    index = 1
+    multiplier = 1.0
+    ref_angle = 30.0
+    [[network.load]]
+    bus = 200
+    index = 2
+    multiplier = 1.0
+    ref_angle = 30.0
+    [[network.load]]
+    bus = 500
+    index = 3
+    multiplier = 1.0
+    ref_angle = 30.0
+    [[network.load]]
+    bus = 700
+    index = 4
+    multiplier = 1.0
+    ref_angle = 30.0
+    [[network.load]]
+    bus = 800
+    index = 5
+    multiplier = 1.0
+    ref_angle = 30.0
+
+    [[network.shunt]]
+    bs = 0.05
+    bus = 100
+    gs = 0.0
+    key = "1"
+    [[network.shunt]]
+    bs = 0.05
+    bus = 200
+    gs = 0.0
+    key = "2"
+    [[network.shunt]]
+    bs = 0.05
+    bus = 500
+    gs = 0.0
+    key = "3"
+    [[network.shunt]]
+    bs = 0.05
+    bus = 700
+    gs = 0.0
+    key = "4"
+    [[network.shunt]]
+    bs = 0.05
+    bus = 800
+    gs = 0.0
+    key = "5"
+    [[network.shunt]]
+    bs = 0.05
+    bus = 1000
+    gs = 0.0
+    key = "6"
+
+    [[network.xfmr]]
+    gsh = 0.0
+    index = 1
+    r1 = 0.0
+    r2 = 0.0
+    ti = 0.0
+    tr = 1.0
+    xsc = 0.19855
+    [[network.xfmr]]
+    gsh = 0.0
+    index = 2
+    r1 = 0.0
+    r2 = 0.0
+    ti = 0.0
+    tr = 1.0
+    xsc = 0.2009
+    [[network.xfmr]]
+    gsh = 0.0
+    index = 3
+    r1 = 0.0
+    r2 = 0.0
+    ti = 0.0
+    tr = 1.0
+    xsc = 0.2009
+    [[network.xfmr]]
+    gsh = 0.0
+    index = 4
+    r1 = 0.0
+    r2 = 0.0
+    ti = 0.0
+    tr = 1.0
+    xsc = 0.2009
+    [[network.xfmr]]
+    gsh = 0.0
+    index = 5
+    r1 = 0.0
+    r2 = 0.0
+    ti = -0.5
+    tr = 0.8660254037844386
+    xsc = 0.7679999999999999
+    [[network.xfmr]]
+    gsh = 0.0
+    index = 6
+    r1 = 0.0
+    r2 = 0.0
+    ti = -0.5
+    tr = 0.8660254037844386
+    xsc = 0.804
+    [[network.xfmr]]
+    gsh = 0.0
+    index = 7
+    r1 = 0.0
+    r2 = 0.0
+    ti = -0.5
+    tr = 0.8660254037844386
+    xsc = 0.6895
+    [[network.xfmr]]
+    gsh = 0.0
+    index = 8
+    r1 = 0.0
+    r2 = 0.0
+    ti = -0.5
+    tr = 0.8660254037844386
+    xsc = 0.6895
+    [[network.xfmr]]
+    gsh = 0.0
+    index = 9
+    r1 = 0.0
+    r2 = 0.0
+    ti = -0.5
+    tr = 0.8660254037844386
+    xsc = 0.6895
+    [[network.xfmr]]
+    gsh = 0.0
+    index = 10
+    r1 = 0.0
+    r2 = 0.0
+    ti = -0.5
+    tr = 0.8660254037844386
+    xsc = 0.68
+    [[network.xfmr]]
+    gsh = 0.0
+    index = 11
+    r1 = 0.0
+    r2 = 0.0
+    ti = -0.5
+    tr = 0.8660254037844386
+    xsc = 0.16049999999999998
+[[network]]
+h = 6
+sequence = "zero"
+
+    [[network.branch]]
+    b_fr = 0.0
+    b_to = 0.0
+    index = 1
+    r = 0.0007348469228349532
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 0.03468
+    [[network.branch]]
+    b_fr = 0.0
+    b_to = 0.0
+    index = 2
+    r = 0.0007348469228349532
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 0.03468
+    [[network.branch]]
+    b_fr = 0.7488600000000001
+    b_to = 0.7488600000000001
+    index = 3
+    r = 0.0021555509736491964
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 0.03336
+    [[network.branch]]
+    b_fr = 0.7488600000000001
+    b_to = 0.7488600000000001
+    index = 4
+    r = 0.0021555509736491964
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 0.03336
+    [[network.branch]]
+    b_fr = 0.1389
+    b_to = 0.1389
+    index = 5
+    r = 0.00041641325627314027
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 0.0058200000000000005
+    [[network.branch]]
+    b_fr = 0.13524
+    b_to = 0.13524
+    index = 6
+    r = 0.0004654030511288038
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 0.0054
+    [[network.branch]]
+    b_fr = 0.13824
+    b_to = 0.13824
+    index = 7
+    r = 0.0004654030511288038
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 0.005520000000000001
+    [[network.branch]]
+    b_fr = 0.14775
+    b_to = 0.14775
+    index = 8
+    r = 0.00044090815370097204
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 0.006180000000000001
+    [[network.branch]]
+    b_fr = 0.14775
+    b_to = 0.14775
+    index = 9
+    r = 0.00044090815370097204
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 0.006180000000000001
+    [[network.branch]]
+    b_fr = 0.0
+    b_to = 0.0
+    index = 10
+    r = 0.0
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 1.0248
+    [[network.branch]]
+    b_fr = 0.0
+    b_to = 0.0
+    index = 11
+    r = 0.0
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 1.0248
+    [[network.branch]]
+    b_fr = 0.0
+    b_to = 0.0
+    index = 12
+    r = 0.0
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 1.0248
+    [[network.branch]]
+    b_fr = 0.0
+    b_to = 0.0
+    index = 13
+    r = 0.0
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 1.0248
+    [[network.branch]]
+    b_fr = 0.0
+    b_to = 0.0
+    index = 14
+    r = 0.0
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 1.0248
+
+    [[network.gen]]
+    bsc = 0.0
+    bus = 991
+    gsc = 0.0
+    index = 1
+    [[network.gen]]
+    bsc = 0.0
+    bus = 992
+    gsc = 0.0
+    index = 2
+    [[network.gen]]
+    bsc = 0.0
+    bus = 99
+    gsc = 0.0
+    index = 3
+
+    [[network.load]]
+    bus = 100
+    index = 1
+    multiplier = 1.0
+    ref_angle = 0.0
+    [[network.load]]
+    bus = 200
+    index = 2
+    multiplier = 1.0
+    ref_angle = 0.0
+    [[network.load]]
+    bus = 500
+    index = 3
+    multiplier = 1.0
+    ref_angle = 0.0
+    [[network.load]]
+    bus = 700
+    index = 4
+    multiplier = 1.0
+    ref_angle = 0.0
+    [[network.load]]
+    bus = 800
+    index = 5
+    multiplier = 1.0
+    ref_angle = 0.0
+
+    [[network.shunt]]
+    bs = 0.06
+    bus = 100
+    gs = 0.0
+    key = "1"
+    [[network.shunt]]
+    bs = 0.06
+    bus = 200
+    gs = 0.0
+    key = "2"
+    [[network.shunt]]
+    bs = 0.06
+    bus = 500
+    gs = 0.0
+    key = "3"
+    [[network.shunt]]
+    bs = 0.06
+    bus = 700
+    gs = 0.0
+    key = "4"
+    [[network.shunt]]
+    bs = 0.06
+    bus = 800
+    gs = 0.0
+    key = "5"
+    [[network.shunt]]
+    bs = 0.06
+    bus = 1000
+    gs = 0.0
+    key = "6"
+
+    [[network.xfmr]]
+    gsh = 0.0
+    index = 1
+    r1 = 0.0
+    r2 = 0.0
+    ti = 0.0
+    tr = 1.0
+    xsc = 0.23826000000000003
+    [[network.xfmr]]
+    gsh = 0.0
+    index = 2
+    r1 = 0.0
+    r2 = 0.0
+    ti = 0.0
+    tr = 1.0
+    xsc = 0.24108000000000002
+    [[network.xfmr]]
+    gsh = 0.0
+    index = 3
+    r1 = 0.0
+    r2 = 0.0
+    ti = 0.0
+    tr = 1.0
+    xsc = 0.24108000000000002
+    [[network.xfmr]]
+    gsh = 0.0
+    index = 4
+    r1 = 0.0
+    r2 = 0.0
+    ti = 0.0
+    tr = 1.0
+    xsc = 0.24108000000000002
+    [[network.xfmr]]
+    gsh = 0.0
+    index = 5
+    r1 = 0.0
+    r2 = 0.0
+    ti = 0.0
+    tr = 1.0
+    xsc = 0.9216
+    [[network.xfmr]]
+    gsh = 0.0
+    index = 6
+    r1 = 0.0
+    r2 = 0.0
+    ti = 0.0
+    tr = 1.0
+    xsc = 0.9648
+    [[network.xfmr]]
+    gsh = 0.0
+    index = 7
+    r1 = 0.0
+    r2 = 0.0
+    ti = 0.0
+    tr = 1.0
+    xsc = 0.8273999999999999
+    [[network.xfmr]]
+    gsh = 0.0
+    index = 8
+    r1 = 0.0
+    r2 = 0.0
+    ti = 0.0
+    tr = 1.0
+    xsc = 0.8273999999999999
+    [[network.xfmr]]
+    gsh = 0.0
+    index = 9
+    r1 = 0.0
+    r2 = 0.0
+    ti = 0.0
+    tr = 1.0
+    xsc = 0.8273999999999999
+    [[network.xfmr]]
+    gsh = 0.0
+    index = 10
+    r1 = 0.0
+    r2 = 0.0
+    ti = 0.0
+    tr = 1.0
+    xsc = 0.8160000000000001
+    [[network.xfmr]]
+    gsh = 0.0
+    index = 11
+    r1 = 0.0
+    r2 = 0.0
+    ti = 0.0
+    tr = 1.0
+    xsc = 0.1926
+
+    [network.zero_sequence_view]
+    xfmr = []
+
+        [[network.zero_sequence_view.branch]]
+        b_fr = 0.0
+        b_to = 0.0
+        index = 1
+        r = 0.0007348469228349532
+        shift = 0.0
+        status = 1
+        tap = 1.0
+        x = 0.03468
+        [[network.zero_sequence_view.branch]]
+        b_fr = 0.0
+        b_to = 0.0
+        index = 2
+        r = 0.0007348469228349532
+        shift = 0.0
+        status = 1
+        tap = 1.0
+        x = 0.03468
+        [[network.zero_sequence_view.branch]]
+        b_fr = 0.7488600000000001
+        b_to = 0.7488600000000001
+        index = 3
+        r = 0.0021555509736491964
+        shift = 0.0
+        status = 1
+        tap = 1.0
+        x = 0.03336
+        [[network.zero_sequence_view.branch]]
+        b_fr = 0.7488600000000001
+        b_to = 0.7488600000000001
+        index = 4
+        r = 0.0021555509736491964
+        shift = 0.0
+        status = 1
+        tap = 1.0
+        x = 0.03336
+        [[network.zero_sequence_view.branch]]
+        b_fr = 0.1389
+        b_to = 0.1389
+        index = 5
+        r = 0.00041641325627314027
+        shift = 0.0
+        status = 1
+        tap = 1.0
+        x = 0.0058200000000000005
+        [[network.zero_sequence_view.branch]]
+        b_fr = 0.13524
+        b_to = 0.13524
+        index = 6
+        r = 0.0004654030511288038
+        shift = 0.0
+        status = 1
+        tap = 1.0
+        x = 0.0054
+        [[network.zero_sequence_view.branch]]
+        b_fr = 0.13824
+        b_to = 0.13824
+        index = 7
+        r = 0.0004654030511288038
+        shift = 0.0
+        status = 1
+        tap = 1.0
+        x = 0.005520000000000001
+        [[network.zero_sequence_view.branch]]
+        b_fr = 0.14775
+        b_to = 0.14775
+        index = 8
+        r = 0.00044090815370097204
+        shift = 0.0
+        status = 1
+        tap = 1.0
+        x = 0.006180000000000001
+        [[network.zero_sequence_view.branch]]
+        b_fr = 0.14775
+        b_to = 0.14775
+        index = 9
+        r = 0.00044090815370097204
+        shift = 0.0
+        status = 1
+        tap = 1.0
+        x = 0.006180000000000001
+        [[network.zero_sequence_view.branch]]
+        b_fr = 0.0
+        b_to = 0.0
+        index = 10
+        r = 0.0
+        shift = 0.0
+        status = 1
+        tap = 1.0
+        x = 1.0248
+        [[network.zero_sequence_view.branch]]
+        b_fr = 0.0
+        b_to = 0.0
+        index = 11
+        r = 0.0
+        shift = 0.0
+        status = 1
+        tap = 1.0
+        x = 1.0248
+        [[network.zero_sequence_view.branch]]
+        b_fr = 0.0
+        b_to = 0.0
+        index = 12
+        r = 0.0
+        shift = 0.0
+        status = 1
+        tap = 1.0
+        x = 1.0248
+        [[network.zero_sequence_view.branch]]
+        b_fr = 0.0
+        b_to = 0.0
+        index = 13
+        r = 0.0
+        shift = 0.0
+        status = 1
+        tap = 1.0
+        x = 1.0248
+        [[network.zero_sequence_view.branch]]
+        b_fr = 0.0
+        b_to = 0.0
+        index = 14
+        r = 0.0
+        shift = 0.0
+        status = 1
+        tap = 1.0
+        x = 1.0248
+
+        [[network.zero_sequence_view.gen]]
+        bsc = 0.0
+        bus = 991
+        gsc = 0.0
+        index = 1
+        [[network.zero_sequence_view.gen]]
+        bsc = 0.0
+        bus = 992
+        gsc = 0.0
+        index = 2
+        [[network.zero_sequence_view.gen]]
+        bsc = 0.0
+        bus = 99
+        gsc = 0.0
+        index = 3
+
+        [[network.zero_sequence_view.shunt]]
+        bs = 0.06
+        bus = 100
+        gs = 0.0
+        key = "1"
+        [[network.zero_sequence_view.shunt]]
+        bs = 0.06
+        bus = 200
+        gs = 0.0
+        key = "2"
+        [[network.zero_sequence_view.shunt]]
+        bs = 0.06
+        bus = 500
+        gs = 0.0
+        key = "3"
+        [[network.zero_sequence_view.shunt]]
+        bs = 0.06
+        bus = 700
+        gs = 0.0
+        key = "4"
+        [[network.zero_sequence_view.shunt]]
+        bs = 0.06
+        bus = 800
+        gs = 0.0
+        key = "5"
+        [[network.zero_sequence_view.shunt]]
+        bs = 0.06
+        bus = 1000
+        gs = 0.0
+        key = "6"
+[[network]]
+h = 7
+sequence = "positive"
+
+    [[network.branch]]
+    b_fr = 0.0
+    b_to = 0.0
+    index = 1
+    r = 0.0007937253933193772
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 0.04046
+    [[network.branch]]
+    b_fr = 0.0
+    b_to = 0.0
+    index = 2
+    r = 0.0007937253933193772
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 0.04046
+    [[network.branch]]
+    b_fr = 0.8736700000000001
+    b_to = 0.8736700000000001
+    index = 3
+    r = 0.00232826115373684
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 0.038919999999999996
+    [[network.branch]]
+    b_fr = 0.8736700000000001
+    b_to = 0.8736700000000001
+    index = 4
+    r = 0.00232826115373684
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 0.038919999999999996
+    [[network.branch]]
+    b_fr = 0.16205
+    b_to = 0.16205
+    index = 5
+    r = 0.00044977772288098044
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 0.00679
+    [[network.branch]]
+    b_fr = 0.15778
+    b_to = 0.15778
+    index = 6
+    r = 0.0005026927491022723
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 0.0063
+    [[network.branch]]
+    b_fr = 0.16128
+    b_to = 0.16128
+    index = 7
+    r = 0.0005026927491022723
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 0.00644
+    [[network.branch]]
+    b_fr = 0.172375
+    b_to = 0.172375
+    index = 8
+    r = 0.00047623523599162634
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 0.007210000000000001
+    [[network.branch]]
+    b_fr = 0.172375
+    b_to = 0.172375
+    index = 9
+    r = 0.00047623523599162634
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 0.007210000000000001
+    [[network.branch]]
+    b_fr = 0.0
+    b_to = 0.0
+    index = 10
+    r = 0.0
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 1.1956
+    [[network.branch]]
+    b_fr = 0.0
+    b_to = 0.0
+    index = 11
+    r = 0.0
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 1.1956
+    [[network.branch]]
+    b_fr = 0.0
+    b_to = 0.0
+    index = 12
+    r = 0.0
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 1.1956
+    [[network.branch]]
+    b_fr = 0.0
+    b_to = 0.0
+    index = 13
+    r = 0.0
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 1.1956
+    [[network.branch]]
+    b_fr = 0.0
+    b_to = 0.0
+    index = 14
+    r = 0.0
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 1.1956
+
+    [[network.gen]]
+    bsc = 0.0
+    bus = 991
+    gsc = 0.0
+    index = 1
+    [[network.gen]]
+    bsc = 0.0
+    bus = 992
+    gsc = 0.0
+    index = 2
+    [[network.gen]]
+    bsc = 0.0
+    bus = 99
+    gsc = 0.0
+    index = 3
+
+    [[network.load]]
+    bus = 100
+    index = 1
+    multiplier = 1.0
+    ref_angle = -30.0
+    [[network.load]]
+    bus = 200
+    index = 2
+    multiplier = 1.0
+    ref_angle = -30.0
+    [[network.load]]
+    bus = 500
+    index = 3
+    multiplier = 1.0
+    ref_angle = -30.0
+    [[network.load]]
+    bus = 700
+    index = 4
+    multiplier = 1.0
+    ref_angle = -30.0
+    [[network.load]]
+    bus = 800
+    index = 5
+    multiplier = 1.0
+    ref_angle = -30.0
+
+    [[network.shunt]]
+    bs = 0.07
+    bus = 100
+    gs = 0.0
+    key = "1"
+    [[network.shunt]]
+    bs = 0.07
+    bus = 200
+    gs = 0.0
+    key = "2"
+    [[network.shunt]]
+    bs = 0.07
+    bus = 500
+    gs = 0.0
+    key = "3"
+    [[network.shunt]]
+    bs = 0.07
+    bus = 700
+    gs = 0.0
+    key = "4"
+    [[network.shunt]]
+    bs = 0.07
+    bus = 800
+    gs = 0.0
+    key = "5"
+    [[network.shunt]]
+    bs = 0.07
+    bus = 1000
+    gs = 0.0
+    key = "6"
+
+    [[network.xfmr]]
+    gsh = 0.0
+    index = 1
+    r1 = 0.0
+    r2 = 0.0
+    ti = 0.0
+    tr = 1.0
+    xsc = 0.27797
+    [[network.xfmr]]
+    gsh = 0.0
+    index = 2
+    r1 = 0.0
+    r2 = 0.0
+    ti = 0.0
+    tr = 1.0
+    xsc = 0.28126
+    [[network.xfmr]]
+    gsh = 0.0
+    index = 3
+    r1 = 0.0
+    r2 = 0.0
+    ti = 0.0
+    tr = 1.0
+    xsc = 0.28126
+    [[network.xfmr]]
+    gsh = 0.0
+    index = 4
+    r1 = 0.0
+    r2 = 0.0
+    ti = 0.0
+    tr = 1.0
+    xsc = 0.28126
+    [[network.xfmr]]
+    gsh = 0.0
+    index = 5
+    r1 = 0.0
+    r2 = 0.0
+    ti = 0.5
+    tr = 0.8660254037844386
+    xsc = 1.0752
+    [[network.xfmr]]
+    gsh = 0.0
+    index = 6
+    r1 = 0.0
+    r2 = 0.0
+    ti = 0.5
+    tr = 0.8660254037844386
+    xsc = 1.1256
+    [[network.xfmr]]
+    gsh = 0.0
+    index = 7
+    r1 = 0.0
+    r2 = 0.0
+    ti = 0.5
+    tr = 0.8660254037844386
+    xsc = 0.9652999999999999
+    [[network.xfmr]]
+    gsh = 0.0
+    index = 8
+    r1 = 0.0
+    r2 = 0.0
+    ti = 0.5
+    tr = 0.8660254037844386
+    xsc = 0.9652999999999999
+    [[network.xfmr]]
+    gsh = 0.0
+    index = 9
+    r1 = 0.0
+    r2 = 0.0
+    ti = 0.5
+    tr = 0.8660254037844386
+    xsc = 0.9652999999999999
+    [[network.xfmr]]
+    gsh = 0.0
+    index = 10
+    r1 = 0.0
+    r2 = 0.0
+    ti = 0.5
+    tr = 0.8660254037844386
+    xsc = 0.9520000000000001
+    [[network.xfmr]]
+    gsh = 0.0
+    index = 11
+    r1 = 0.0
+    r2 = 0.0
+    ti = 0.5
+    tr = 0.8660254037844386
+    xsc = 0.22469999999999998
+[[network]]
+h = 9
+sequence = "zero"
+
+    [[network.branch]]
+    b_fr = 0.0
+    b_to = 0.0
+    index = 1
+    r = 0.0009
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 0.052020000000000004
+    [[network.branch]]
+    b_fr = 0.0
+    b_to = 0.0
+    index = 2
+    r = 0.0009
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 0.052020000000000004
+    [[network.branch]]
+    b_fr = 1.1232900000000001
+    b_to = 1.1232900000000001
+    index = 3
+    r = 0.00264
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 0.05004
+    [[network.branch]]
+    b_fr = 1.1232900000000001
+    b_to = 1.1232900000000001
+    index = 4
+    r = 0.00264
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 0.05004
+    [[network.branch]]
+    b_fr = 0.20835
+    b_to = 0.20835
+    index = 5
+    r = 0.00051
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 0.00873
+    [[network.branch]]
+    b_fr = 0.20286
+    b_to = 0.20286
+    index = 6
+    r = 0.00057
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 0.0081
+    [[network.branch]]
+    b_fr = 0.20736000000000002
+    b_to = 0.20736000000000002
+    index = 7
+    r = 0.00057
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 0.008280000000000001
+    [[network.branch]]
+    b_fr = 0.22162500000000002
+    b_to = 0.22162500000000002
+    index = 8
+    r = 0.00054
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 0.00927
+    [[network.branch]]
+    b_fr = 0.22162500000000002
+    b_to = 0.22162500000000002
+    index = 9
+    r = 0.00054
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 0.00927
+    [[network.branch]]
+    b_fr = 0.0
+    b_to = 0.0
+    index = 10
+    r = 0.0
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 1.5372000000000001
+    [[network.branch]]
+    b_fr = 0.0
+    b_to = 0.0
+    index = 11
+    r = 0.0
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 1.5372000000000001
+    [[network.branch]]
+    b_fr = 0.0
+    b_to = 0.0
+    index = 12
+    r = 0.0
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 1.5372000000000001
+    [[network.branch]]
+    b_fr = 0.0
+    b_to = 0.0
+    index = 13
+    r = 0.0
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 1.5372000000000001
+    [[network.branch]]
+    b_fr = 0.0
+    b_to = 0.0
+    index = 14
+    r = 0.0
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 1.5372000000000001
+
+    [[network.gen]]
+    bsc = 0.0
+    bus = 991
+    gsc = 0.0
+    index = 1
+    [[network.gen]]
+    bsc = 0.0
+    bus = 992
+    gsc = 0.0
+    index = 2
+    [[network.gen]]
+    bsc = 0.0
+    bus = 99
+    gsc = 0.0
+    index = 3
+
+    [[network.load]]
+    bus = 100
+    index = 1
+    multiplier = 1.0
+    ref_angle = 0.0
+    [[network.load]]
+    bus = 200
+    index = 2
+    multiplier = 1.0
+    ref_angle = 0.0
+    [[network.load]]
+    bus = 500
+    index = 3
+    multiplier = 1.0
+    ref_angle = 0.0
+    [[network.load]]
+    bus = 700
+    index = 4
+    multiplier = 1.0
+    ref_angle = 0.0
+    [[network.load]]
+    bus = 800
+    index = 5
+    multiplier = 1.0
+    ref_angle = 0.0
+
+    [[network.shunt]]
+    bs = 0.09
+    bus = 100
+    gs = 0.0
+    key = "1"
+    [[network.shunt]]
+    bs = 0.09
+    bus = 200
+    gs = 0.0
+    key = "2"
+    [[network.shunt]]
+    bs = 0.09
+    bus = 500
+    gs = 0.0
+    key = "3"
+    [[network.shunt]]
+    bs = 0.09
+    bus = 700
+    gs = 0.0
+    key = "4"
+    [[network.shunt]]
+    bs = 0.09
+    bus = 800
+    gs = 0.0
+    key = "5"
+    [[network.shunt]]
+    bs = 0.09
+    bus = 1000
+    gs = 0.0
+    key = "6"
+
+    [[network.xfmr]]
+    gsh = 0.0
+    index = 1
+    r1 = 0.0
+    r2 = 0.0
+    ti = 0.0
+    tr = 1.0
+    xsc = 0.35739000000000004
+    [[network.xfmr]]
+    gsh = 0.0
+    index = 2
+    r1 = 0.0
+    r2 = 0.0
+    ti = 0.0
+    tr = 1.0
+    xsc = 0.36162
+    [[network.xfmr]]
+    gsh = 0.0
+    index = 3
+    r1 = 0.0
+    r2 = 0.0
+    ti = 0.0
+    tr = 1.0
+    xsc = 0.36162
+    [[network.xfmr]]
+    gsh = 0.0
+    index = 4
+    r1 = 0.0
+    r2 = 0.0
+    ti = 0.0
+    tr = 1.0
+    xsc = 0.36162
+    [[network.xfmr]]
+    gsh = 0.0
+    index = 5
+    r1 = 0.0
+    r2 = 0.0
+    ti = 0.0
+    tr = 1.0
+    xsc = 1.3823999999999999
+    [[network.xfmr]]
+    gsh = 0.0
+    index = 6
+    r1 = 0.0
+    r2 = 0.0
+    ti = 0.0
+    tr = 1.0
+    xsc = 1.4472
+    [[network.xfmr]]
+    gsh = 0.0
+    index = 7
+    r1 = 0.0
+    r2 = 0.0
+    ti = 0.0
+    tr = 1.0
+    xsc = 1.2410999999999999
+    [[network.xfmr]]
+    gsh = 0.0
+    index = 8
+    r1 = 0.0
+    r2 = 0.0
+    ti = 0.0
+    tr = 1.0
+    xsc = 1.2410999999999999
+    [[network.xfmr]]
+    gsh = 0.0
+    index = 9
+    r1 = 0.0
+    r2 = 0.0
+    ti = 0.0
+    tr = 1.0
+    xsc = 1.2410999999999999
+    [[network.xfmr]]
+    gsh = 0.0
+    index = 10
+    r1 = 0.0
+    r2 = 0.0
+    ti = 0.0
+    tr = 1.0
+    xsc = 1.2240000000000002
+    [[network.xfmr]]
+    gsh = 0.0
+    index = 11
+    r1 = 0.0
+    r2 = 0.0
+    ti = 0.0
+    tr = 1.0
+    xsc = 0.2889
+
+    [network.zero_sequence_view]
+    xfmr = []
+
+        [[network.zero_sequence_view.branch]]
+        b_fr = 0.0
+        b_to = 0.0
+        index = 1
+        r = 0.0009
+        shift = 0.0
+        status = 1
+        tap = 1.0
+        x = 0.052020000000000004
+        [[network.zero_sequence_view.branch]]
+        b_fr = 0.0
+        b_to = 0.0
+        index = 2
+        r = 0.0009
+        shift = 0.0
+        status = 1
+        tap = 1.0
+        x = 0.052020000000000004
+        [[network.zero_sequence_view.branch]]
+        b_fr = 1.1232900000000001
+        b_to = 1.1232900000000001
+        index = 3
+        r = 0.00264
+        shift = 0.0
+        status = 1
+        tap = 1.0
+        x = 0.05004
+        [[network.zero_sequence_view.branch]]
+        b_fr = 1.1232900000000001
+        b_to = 1.1232900000000001
+        index = 4
+        r = 0.00264
+        shift = 0.0
+        status = 1
+        tap = 1.0
+        x = 0.05004
+        [[network.zero_sequence_view.branch]]
+        b_fr = 0.20835
+        b_to = 0.20835
+        index = 5
+        r = 0.00051
+        shift = 0.0
+        status = 1
+        tap = 1.0
+        x = 0.00873
+        [[network.zero_sequence_view.branch]]
+        b_fr = 0.20286
+        b_to = 0.20286
+        index = 6
+        r = 0.00057
+        shift = 0.0
+        status = 1
+        tap = 1.0
+        x = 0.0081
+        [[network.zero_sequence_view.branch]]
+        b_fr = 0.20736000000000002
+        b_to = 0.20736000000000002
+        index = 7
+        r = 0.00057
+        shift = 0.0
+        status = 1
+        tap = 1.0
+        x = 0.008280000000000001
+        [[network.zero_sequence_view.branch]]
+        b_fr = 0.22162500000000002
+        b_to = 0.22162500000000002
+        index = 8
+        r = 0.00054
+        shift = 0.0
+        status = 1
+        tap = 1.0
+        x = 0.00927
+        [[network.zero_sequence_view.branch]]
+        b_fr = 0.22162500000000002
+        b_to = 0.22162500000000002
+        index = 9
+        r = 0.00054
+        shift = 0.0
+        status = 1
+        tap = 1.0
+        x = 0.00927
+        [[network.zero_sequence_view.branch]]
+        b_fr = 0.0
+        b_to = 0.0
+        index = 10
+        r = 0.0
+        shift = 0.0
+        status = 1
+        tap = 1.0
+        x = 1.5372000000000001
+        [[network.zero_sequence_view.branch]]
+        b_fr = 0.0
+        b_to = 0.0
+        index = 11
+        r = 0.0
+        shift = 0.0
+        status = 1
+        tap = 1.0
+        x = 1.5372000000000001
+        [[network.zero_sequence_view.branch]]
+        b_fr = 0.0
+        b_to = 0.0
+        index = 12
+        r = 0.0
+        shift = 0.0
+        status = 1
+        tap = 1.0
+        x = 1.5372000000000001
+        [[network.zero_sequence_view.branch]]
+        b_fr = 0.0
+        b_to = 0.0
+        index = 13
+        r = 0.0
+        shift = 0.0
+        status = 1
+        tap = 1.0
+        x = 1.5372000000000001
+        [[network.zero_sequence_view.branch]]
+        b_fr = 0.0
+        b_to = 0.0
+        index = 14
+        r = 0.0
+        shift = 0.0
+        status = 1
+        tap = 1.0
+        x = 1.5372000000000001
+
+        [[network.zero_sequence_view.gen]]
+        bsc = 0.0
+        bus = 991
+        gsc = 0.0
+        index = 1
+        [[network.zero_sequence_view.gen]]
+        bsc = 0.0
+        bus = 992
+        gsc = 0.0
+        index = 2
+        [[network.zero_sequence_view.gen]]
+        bsc = 0.0
+        bus = 99
+        gsc = 0.0
+        index = 3
+
+        [[network.zero_sequence_view.shunt]]
+        bs = 0.09
+        bus = 100
+        gs = 0.0
+        key = "1"
+        [[network.zero_sequence_view.shunt]]
+        bs = 0.09
+        bus = 200
+        gs = 0.0
+        key = "2"
+        [[network.zero_sequence_view.shunt]]
+        bs = 0.09
+        bus = 500
+        gs = 0.0
+        key = "3"
+        [[network.zero_sequence_view.shunt]]
+        bs = 0.09
+        bus = 700
+        gs = 0.0
+        key = "4"
+        [[network.zero_sequence_view.shunt]]
+        bs = 0.09
+        bus = 800
+        gs = 0.0
+        key = "5"
+        [[network.zero_sequence_view.shunt]]
+        bs = 0.09
+        bus = 1000
+        gs = 0.0
+        key = "6"
+[[network]]
+h = 11
+sequence = "negative"
+
+    [[network.branch]]
+    b_fr = 0.0
+    b_to = 0.0
+    index = 1
+    r = 0.00099498743710662
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 0.06358
+    [[network.branch]]
+    b_fr = 0.0
+    b_to = 0.0
+    index = 2
+    r = 0.00099498743710662
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 0.06358
+    [[network.branch]]
+    b_fr = 1.37291
+    b_to = 1.37291
+    index = 3
+    r = 0.002918629815512752
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 0.06116
+    [[network.branch]]
+    b_fr = 1.37291
+    b_to = 1.37291
+    index = 4
+    r = 0.002918629815512752
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 0.06116
+    [[network.branch]]
+    b_fr = 0.25465
+    b_to = 0.25465
+    index = 5
+    r = 0.000563826214360418
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 0.01067
+    [[network.branch]]
+    b_fr = 0.24794000000000002
+    b_to = 0.24794000000000002
+    index = 6
+    r = 0.000630158710167526
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 0.009899999999999999
+    [[network.branch]]
+    b_fr = 0.25344
+    b_to = 0.25344
+    index = 7
+    r = 0.000630158710167526
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 0.01012
+    [[network.branch]]
+    b_fr = 0.27087500000000003
+    b_to = 0.27087500000000003
+    index = 8
+    r = 0.000596992462263972
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 0.011330000000000002
+    [[network.branch]]
+    b_fr = 0.27087500000000003
+    b_to = 0.27087500000000003
+    index = 9
+    r = 0.000596992462263972
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 0.011330000000000002
+    [[network.branch]]
+    b_fr = 0.0
+    b_to = 0.0
+    index = 10
+    r = 0.0
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 1.8788
+    [[network.branch]]
+    b_fr = 0.0
+    b_to = 0.0
+    index = 11
+    r = 0.0
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 1.8788
+    [[network.branch]]
+    b_fr = 0.0
+    b_to = 0.0
+    index = 12
+    r = 0.0
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 1.8788
+    [[network.branch]]
+    b_fr = 0.0
+    b_to = 0.0
+    index = 13
+    r = 0.0
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 1.8788
+    [[network.branch]]
+    b_fr = 0.0
+    b_to = 0.0
+    index = 14
+    r = 0.0
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 1.8788
+
+    [[network.gen]]
+    bsc = 0.0
+    bus = 991
+    gsc = 0.0
+    index = 1
+    [[network.gen]]
+    bsc = 0.0
+    bus = 992
+    gsc = 0.0
+    index = 2
+    [[network.gen]]
+    bsc = 0.0
+    bus = 99
+    gsc = 0.0
+    index = 3
+
+    [[network.load]]
+    bus = 100
+    index = 1
+    multiplier = 1.0
+    ref_angle = 30.0
+    [[network.load]]
+    bus = 200
+    index = 2
+    multiplier = 1.0
+    ref_angle = 30.0
+    [[network.load]]
+    bus = 500
+    index = 3
+    multiplier = 1.0
+    ref_angle = 30.0
+    [[network.load]]
+    bus = 700
+    index = 4
+    multiplier = 1.0
+    ref_angle = 30.0
+    [[network.load]]
+    bus = 800
+    index = 5
+    multiplier = 1.0
+    ref_angle = 30.0
+
+    [[network.shunt]]
+    bs = 0.11
+    bus = 100
+    gs = 0.0
+    key = "1"
+    [[network.shunt]]
+    bs = 0.11
+    bus = 200
+    gs = 0.0
+    key = "2"
+    [[network.shunt]]
+    bs = 0.11
+    bus = 500
+    gs = 0.0
+    key = "3"
+    [[network.shunt]]
+    bs = 0.11
+    bus = 700
+    gs = 0.0
+    key = "4"
+    [[network.shunt]]
+    bs = 0.11
+    bus = 800
+    gs = 0.0
+    key = "5"
+    [[network.shunt]]
+    bs = 0.11
+    bus = 1000
+    gs = 0.0
+    key = "6"
+
+    [[network.xfmr]]
+    gsh = 0.0
+    index = 1
+    r1 = 0.0
+    r2 = 0.0
+    ti = 0.0
+    tr = 1.0
+    xsc = 0.43681000000000003
+    [[network.xfmr]]
+    gsh = 0.0
+    index = 2
+    r1 = 0.0
+    r2 = 0.0
+    ti = 0.0
+    tr = 1.0
+    xsc = 0.44198
+    [[network.xfmr]]
+    gsh = 0.0
+    index = 3
+    r1 = 0.0
+    r2 = 0.0
+    ti = 0.0
+    tr = 1.0
+    xsc = 0.44198
+    [[network.xfmr]]
+    gsh = 0.0
+    index = 4
+    r1 = 0.0
+    r2 = 0.0
+    ti = 0.0
+    tr = 1.0
+    xsc = 0.44198
+    [[network.xfmr]]
+    gsh = 0.0
+    index = 5
+    r1 = 0.0
+    r2 = 0.0
+    ti = -0.5
+    tr = 0.8660254037844386
+    xsc = 1.6895999999999998
+    [[network.xfmr]]
+    gsh = 0.0
+    index = 6
+    r1 = 0.0
+    r2 = 0.0
+    ti = -0.5
+    tr = 0.8660254037844386
+    xsc = 1.7688
+    [[network.xfmr]]
+    gsh = 0.0
+    index = 7
+    r1 = 0.0
+    r2 = 0.0
+    ti = -0.5
+    tr = 0.8660254037844386
+    xsc = 1.5169
+    [[network.xfmr]]
+    gsh = 0.0
+    index = 8
+    r1 = 0.0
+    r2 = 0.0
+    ti = -0.5
+    tr = 0.8660254037844386
+    xsc = 1.5169
+    [[network.xfmr]]
+    gsh = 0.0
+    index = 9
+    r1 = 0.0
+    r2 = 0.0
+    ti = -0.5
+    tr = 0.8660254037844386
+    xsc = 1.5169
+    [[network.xfmr]]
+    gsh = 0.0
+    index = 10
+    r1 = 0.0
+    r2 = 0.0
+    ti = -0.5
+    tr = 0.8660254037844386
+    xsc = 1.496
+    [[network.xfmr]]
+    gsh = 0.0
+    index = 11
+    r1 = 0.0
+    r2 = 0.0
+    ti = -0.5
+    tr = 0.8660254037844386
+    xsc = 0.35309999999999997
+[[network]]
+h = 13
+sequence = "positive"
+
+    [[network.branch]]
+    b_fr = 0.0
+    b_to = 0.0
+    index = 1
+    r = 0.0010816653826391967
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 0.07514000000000001
+    [[network.branch]]
+    b_fr = 0.0
+    b_to = 0.0
+    index = 2
+    r = 0.0010816653826391967
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 0.07514000000000001
+    [[network.branch]]
+    b_fr = 1.62253
+    b_to = 1.62253
+    index = 3
+    r = 0.0031728851224083103
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 0.07228
+    [[network.branch]]
+    b_fr = 1.62253
+    b_to = 1.62253
+    index = 4
+    r = 0.0031728851224083103
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 0.07228
+    [[network.branch]]
+    b_fr = 0.30095
+    b_to = 0.30095
+    index = 5
+    r = 0.0006129437168288782
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 0.012610000000000001
+    [[network.branch]]
+    b_fr = 0.29302
+    b_to = 0.29302
+    index = 6
+    r = 0.000685054742338158
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 0.0117
+    [[network.branch]]
+    b_fr = 0.29952
+    b_to = 0.29952
+    index = 7
+    r = 0.000685054742338158
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 0.01196
+    [[network.branch]]
+    b_fr = 0.320125
+    b_to = 0.320125
+    index = 8
+    r = 0.000648999229583518
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 0.01339
+    [[network.branch]]
+    b_fr = 0.320125
+    b_to = 0.320125
+    index = 9
+    r = 0.000648999229583518
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 0.01339
+    [[network.branch]]
+    b_fr = 0.0
+    b_to = 0.0
+    index = 10
+    r = 0.0
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 2.2204
+    [[network.branch]]
+    b_fr = 0.0
+    b_to = 0.0
+    index = 11
+    r = 0.0
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 2.2204
+    [[network.branch]]
+    b_fr = 0.0
+    b_to = 0.0
+    index = 12
+    r = 0.0
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 2.2204
+    [[network.branch]]
+    b_fr = 0.0
+    b_to = 0.0
+    index = 13
+    r = 0.0
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 2.2204
+    [[network.branch]]
+    b_fr = 0.0
+    b_to = 0.0
+    index = 14
+    r = 0.0
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 2.2204
+
+    [[network.gen]]
+    bsc = 0.0
+    bus = 991
+    gsc = 0.0
+    index = 1
+    [[network.gen]]
+    bsc = 0.0
+    bus = 992
+    gsc = 0.0
+    index = 2
+    [[network.gen]]
+    bsc = 0.0
+    bus = 99
+    gsc = 0.0
+    index = 3
+
+    [[network.load]]
+    bus = 100
+    index = 1
+    multiplier = 1.0
+    ref_angle = -30.0
+    [[network.load]]
+    bus = 200
+    index = 2
+    multiplier = 1.0
+    ref_angle = -30.0
+    [[network.load]]
+    bus = 500
+    index = 3
+    multiplier = 1.0
+    ref_angle = -30.0
+    [[network.load]]
+    bus = 700
+    index = 4
+    multiplier = 1.0
+    ref_angle = -30.0
+    [[network.load]]
+    bus = 800
+    index = 5
+    multiplier = 1.0
+    ref_angle = -30.0
+
+    [[network.shunt]]
+    bs = 0.13
+    bus = 100
+    gs = 0.0
+    key = "1"
+    [[network.shunt]]
+    bs = 0.13
+    bus = 200
+    gs = 0.0
+    key = "2"
+    [[network.shunt]]
+    bs = 0.13
+    bus = 500
+    gs = 0.0
+    key = "3"
+    [[network.shunt]]
+    bs = 0.13
+    bus = 700
+    gs = 0.0
+    key = "4"
+    [[network.shunt]]
+    bs = 0.13
+    bus = 800
+    gs = 0.0
+    key = "5"
+    [[network.shunt]]
+    bs = 0.13
+    bus = 1000
+    gs = 0.0
+    key = "6"
+
+    [[network.xfmr]]
+    gsh = 0.0
+    index = 1
+    r1 = 0.0
+    r2 = 0.0
+    ti = 0.0
+    tr = 1.0
+    xsc = 0.5162300000000001
+    [[network.xfmr]]
+    gsh = 0.0
+    index = 2
+    r1 = 0.0
+    r2 = 0.0
+    ti = 0.0
+    tr = 1.0
+    xsc = 0.52234
+    [[network.xfmr]]
+    gsh = 0.0
+    index = 3
+    r1 = 0.0
+    r2 = 0.0
+    ti = 0.0
+    tr = 1.0
+    xsc = 0.52234
+    [[network.xfmr]]
+    gsh = 0.0
+    index = 4
+    r1 = 0.0
+    r2 = 0.0
+    ti = 0.0
+    tr = 1.0
+    xsc = 0.52234
+    [[network.xfmr]]
+    gsh = 0.0
+    index = 5
+    r1 = 0.0
+    r2 = 0.0
+    ti = 0.5
+    tr = 0.8660254037844386
+    xsc = 1.9968
+    [[network.xfmr]]
+    gsh = 0.0
+    index = 6
+    r1 = 0.0
+    r2 = 0.0
+    ti = 0.5
+    tr = 0.8660254037844386
+    xsc = 2.0904
+    [[network.xfmr]]
+    gsh = 0.0
+    index = 7
+    r1 = 0.0
+    r2 = 0.0
+    ti = 0.5
+    tr = 0.8660254037844386
+    xsc = 1.7927
+    [[network.xfmr]]
+    gsh = 0.0
+    index = 8
+    r1 = 0.0
+    r2 = 0.0
+    ti = 0.5
+    tr = 0.8660254037844386
+    xsc = 1.7927
+    [[network.xfmr]]
+    gsh = 0.0
+    index = 9
+    r1 = 0.0
+    r2 = 0.0
+    ti = 0.5
+    tr = 0.8660254037844386
+    xsc = 1.7927
+    [[network.xfmr]]
+    gsh = 0.0
+    index = 10
+    r1 = 0.0
+    r2 = 0.0
+    ti = 0.5
+    tr = 0.8660254037844386
+    xsc = 1.7680000000000002
+    [[network.xfmr]]
+    gsh = 0.0
+    index = 11
+    r1 = 0.0
+    r2 = 0.0
+    ti = 0.5
+    tr = 0.8660254037844386
+    xsc = 0.41729999999999995
+[[network]]
+h = 15
+sequence = "zero"
+
+    [[network.branch]]
+    b_fr = 0.0
+    b_to = 0.0
+    index = 1
+    r = 0.001161895003862225
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 0.0867
+    [[network.branch]]
+    b_fr = 0.0
+    b_to = 0.0
+    index = 2
+    r = 0.001161895003862225
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 0.0867
+    [[network.branch]]
+    b_fr = 1.87215
+    b_to = 1.87215
+    index = 3
+    r = 0.0034082253446625272
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 0.0834
+    [[network.branch]]
+    b_fr = 1.87215
+    b_to = 1.87215
+    index = 4
+    r = 0.0034082253446625272
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 0.0834
+    [[network.branch]]
+    b_fr = 0.34725
+    b_to = 0.34725
+    index = 5
+    r = 0.0006584071688552609
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 0.01455
+    [[network.branch]]
+    b_fr = 0.3381
+    b_to = 0.3381
+    index = 6
+    r = 0.0007358668357794093
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 0.0135
+    [[network.branch]]
+    b_fr = 0.3456
+    b_to = 0.3456
+    index = 7
+    r = 0.0007358668357794093
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 0.0138
+    [[network.branch]]
+    b_fr = 0.369375
+    b_to = 0.369375
+    index = 8
+    r = 0.0006971370023173351
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 0.015450000000000002
+    [[network.branch]]
+    b_fr = 0.369375
+    b_to = 0.369375
+    index = 9
+    r = 0.0006971370023173351
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 0.015450000000000002
+    [[network.branch]]
+    b_fr = 0.0
+    b_to = 0.0
+    index = 10
+    r = 0.0
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 2.5620000000000003
+    [[network.branch]]
+    b_fr = 0.0
+    b_to = 0.0
+    index = 11
+    r = 0.0
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 2.5620000000000003
+    [[network.branch]]
+    b_fr = 0.0
+    b_to = 0.0
+    index = 12
+    r = 0.0
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 2.5620000000000003
+    [[network.branch]]
+    b_fr = 0.0
+    b_to = 0.0
+    index = 13
+    r = 0.0
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 2.5620000000000003
+    [[network.branch]]
+    b_fr = 0.0
+    b_to = 0.0
+    index = 14
+    r = 0.0
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 2.5620000000000003
+
+    [[network.gen]]
+    bsc = 0.0
+    bus = 991
+    gsc = 0.0
+    index = 1
+    [[network.gen]]
+    bsc = 0.0
+    bus = 992
+    gsc = 0.0
+    index = 2
+    [[network.gen]]
+    bsc = 0.0
+    bus = 99
+    gsc = 0.0
+    index = 3
+
+    [[network.load]]
+    bus = 100
+    index = 1
+    multiplier = 1.0
+    ref_angle = 0.0
+    [[network.load]]
+    bus = 200
+    index = 2
+    multiplier = 1.0
+    ref_angle = 0.0
+    [[network.load]]
+    bus = 500
+    index = 3
+    multiplier = 1.0
+    ref_angle = 0.0
+    [[network.load]]
+    bus = 700
+    index = 4
+    multiplier = 1.0
+    ref_angle = 0.0
+    [[network.load]]
+    bus = 800
+    index = 5
+    multiplier = 1.0
+    ref_angle = 0.0
+
+    [[network.shunt]]
+    bs = 0.15
+    bus = 100
+    gs = 0.0
+    key = "1"
+    [[network.shunt]]
+    bs = 0.15
+    bus = 200
+    gs = 0.0
+    key = "2"
+    [[network.shunt]]
+    bs = 0.15
+    bus = 500
+    gs = 0.0
+    key = "3"
+    [[network.shunt]]
+    bs = 0.15
+    bus = 700
+    gs = 0.0
+    key = "4"
+    [[network.shunt]]
+    bs = 0.15
+    bus = 800
+    gs = 0.0
+    key = "5"
+    [[network.shunt]]
+    bs = 0.15
+    bus = 1000
+    gs = 0.0
+    key = "6"
+
+    [[network.xfmr]]
+    gsh = 0.0
+    index = 1
+    r1 = 0.0
+    r2 = 0.0
+    ti = 0.0
+    tr = 1.0
+    xsc = 0.59565
+    [[network.xfmr]]
+    gsh = 0.0
+    index = 2
+    r1 = 0.0
+    r2 = 0.0
+    ti = 0.0
+    tr = 1.0
+    xsc = 0.6027
+    [[network.xfmr]]
+    gsh = 0.0
+    index = 3
+    r1 = 0.0
+    r2 = 0.0
+    ti = 0.0
+    tr = 1.0
+    xsc = 0.6027
+    [[network.xfmr]]
+    gsh = 0.0
+    index = 4
+    r1 = 0.0
+    r2 = 0.0
+    ti = 0.0
+    tr = 1.0
+    xsc = 0.6027
+    [[network.xfmr]]
+    gsh = 0.0
+    index = 5
+    r1 = 0.0
+    r2 = 0.0
+    ti = 0.0
+    tr = 1.0
+    xsc = 2.304
+    [[network.xfmr]]
+    gsh = 0.0
+    index = 6
+    r1 = 0.0
+    r2 = 0.0
+    ti = 0.0
+    tr = 1.0
+    xsc = 2.412
+    [[network.xfmr]]
+    gsh = 0.0
+    index = 7
+    r1 = 0.0
+    r2 = 0.0
+    ti = 0.0
+    tr = 1.0
+    xsc = 2.0685
+    [[network.xfmr]]
+    gsh = 0.0
+    index = 8
+    r1 = 0.0
+    r2 = 0.0
+    ti = 0.0
+    tr = 1.0
+    xsc = 2.0685
+    [[network.xfmr]]
+    gsh = 0.0
+    index = 9
+    r1 = 0.0
+    r2 = 0.0
+    ti = 0.0
+    tr = 1.0
+    xsc = 2.0685
+    [[network.xfmr]]
+    gsh = 0.0
+    index = 10
+    r1 = 0.0
+    r2 = 0.0
+    ti = 0.0
+    tr = 1.0
+    xsc = 2.04
+    [[network.xfmr]]
+    gsh = 0.0
+    index = 11
+    r1 = 0.0
+    r2 = 0.0
+    ti = 0.0
+    tr = 1.0
+    xsc = 0.48149999999999993
+
+    [network.zero_sequence_view]
+    xfmr = []
+
+        [[network.zero_sequence_view.branch]]
+        b_fr = 0.0
+        b_to = 0.0
+        index = 1
+        r = 0.001161895003862225
+        shift = 0.0
+        status = 1
+        tap = 1.0
+        x = 0.0867
+        [[network.zero_sequence_view.branch]]
+        b_fr = 0.0
+        b_to = 0.0
+        index = 2
+        r = 0.001161895003862225
+        shift = 0.0
+        status = 1
+        tap = 1.0
+        x = 0.0867
+        [[network.zero_sequence_view.branch]]
+        b_fr = 1.87215
+        b_to = 1.87215
+        index = 3
+        r = 0.0034082253446625272
+        shift = 0.0
+        status = 1
+        tap = 1.0
+        x = 0.0834
+        [[network.zero_sequence_view.branch]]
+        b_fr = 1.87215
+        b_to = 1.87215
+        index = 4
+        r = 0.0034082253446625272
+        shift = 0.0
+        status = 1
+        tap = 1.0
+        x = 0.0834
+        [[network.zero_sequence_view.branch]]
+        b_fr = 0.34725
+        b_to = 0.34725
+        index = 5
+        r = 0.0006584071688552609
+        shift = 0.0
+        status = 1
+        tap = 1.0
+        x = 0.01455
+        [[network.zero_sequence_view.branch]]
+        b_fr = 0.3381
+        b_to = 0.3381
+        index = 6
+        r = 0.0007358668357794093
+        shift = 0.0
+        status = 1
+        tap = 1.0
+        x = 0.0135
+        [[network.zero_sequence_view.branch]]
+        b_fr = 0.3456
+        b_to = 0.3456
+        index = 7
+        r = 0.0007358668357794093
+        shift = 0.0
+        status = 1
+        tap = 1.0
+        x = 0.0138
+        [[network.zero_sequence_view.branch]]
+        b_fr = 0.369375
+        b_to = 0.369375
+        index = 8
+        r = 0.0006971370023173351
+        shift = 0.0
+        status = 1
+        tap = 1.0
+        x = 0.015450000000000002
+        [[network.zero_sequence_view.branch]]
+        b_fr = 0.369375
+        b_to = 0.369375
+        index = 9
+        r = 0.0006971370023173351
+        shift = 0.0
+        status = 1
+        tap = 1.0
+        x = 0.015450000000000002
+        [[network.zero_sequence_view.branch]]
+        b_fr = 0.0
+        b_to = 0.0
+        index = 10
+        r = 0.0
+        shift = 0.0
+        status = 1
+        tap = 1.0
+        x = 2.5620000000000003
+        [[network.zero_sequence_view.branch]]
+        b_fr = 0.0
+        b_to = 0.0
+        index = 11
+        r = 0.0
+        shift = 0.0
+        status = 1
+        tap = 1.0
+        x = 2.5620000000000003
+        [[network.zero_sequence_view.branch]]
+        b_fr = 0.0
+        b_to = 0.0
+        index = 12
+        r = 0.0
+        shift = 0.0
+        status = 1
+        tap = 1.0
+        x = 2.5620000000000003
+        [[network.zero_sequence_view.branch]]
+        b_fr = 0.0
+        b_to = 0.0
+        index = 13
+        r = 0.0
+        shift = 0.0
+        status = 1
+        tap = 1.0
+        x = 2.5620000000000003
+        [[network.zero_sequence_view.branch]]
+        b_fr = 0.0
+        b_to = 0.0
+        index = 14
+        r = 0.0
+        shift = 0.0
+        status = 1
+        tap = 1.0
+        x = 2.5620000000000003
+
+        [[network.zero_sequence_view.gen]]
+        bsc = 0.0
+        bus = 991
+        gsc = 0.0
+        index = 1
+        [[network.zero_sequence_view.gen]]
+        bsc = 0.0
+        bus = 992
+        gsc = 0.0
+        index = 2
+        [[network.zero_sequence_view.gen]]
+        bsc = 0.0
+        bus = 99
+        gsc = 0.0
+        index = 3
+
+        [[network.zero_sequence_view.shunt]]
+        bs = 0.15
+        bus = 100
+        gs = 0.0
+        key = "1"
+        [[network.zero_sequence_view.shunt]]
+        bs = 0.15
+        bus = 200
+        gs = 0.0
+        key = "2"
+        [[network.zero_sequence_view.shunt]]
+        bs = 0.15
+        bus = 500
+        gs = 0.0
+        key = "3"
+        [[network.zero_sequence_view.shunt]]
+        bs = 0.15
+        bus = 700
+        gs = 0.0
+        key = "4"
+        [[network.zero_sequence_view.shunt]]
+        bs = 0.15
+        bus = 800
+        gs = 0.0
+        key = "5"
+        [[network.zero_sequence_view.shunt]]
+        bs = 0.15
+        bus = 1000
+        gs = 0.0
+        key = "6"
