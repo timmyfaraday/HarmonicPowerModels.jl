@@ -1,6 +1,6 @@
 name = "HarmonicPowerModels"
 uuid = "56365af1-a032-4c1d-861b-3c9f15bdb54e"
-version = "0.2.1"
+version = "0.3.0"
 authors = ["Hakan Ergun", "Frederik Geth", "Tom Van Acker"]
 
 [deps]
