@@ -14,11 +14,13 @@
 # v0.4.0 - storage, renewable, flexible load, dc link and switch cut           #
 # v0.4.0 - linearized formulation cut                                          #
 # v0.4.0 - unused formulation tags and stepped taps cut                        #
+# v0.4.0 - harmonic data tests                                                 #
 ################################################################################
 
 using Test
 using Logging
 using Markdown
+using TOML
 
 using Ipopt
 using JuMP
@@ -67,4 +69,5 @@ include("networks.jl")
     include("solution_tables.jl")
     include("thread_safety.jl")
     include("nomenclature.jl")
+    include("harmonic_data.jl")
 end

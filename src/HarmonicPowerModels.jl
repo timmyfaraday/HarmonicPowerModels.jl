@@ -15,6 +15,7 @@
 # v0.4.0 - linearized formulation cut                                          #
 # v0.4.0 - tables, arrow and dashboard input and output cut                    #
 # v0.4.0 - unused formulation tags and stepped taps cut                        #
+# v0.4.0 - harmonic types, limits and the harmonic data of a case              #
 ################################################################################
 
 module HarmonicPowerModels
@@ -37,6 +38,8 @@ module HarmonicPowerModels
     include("core/model.jl")
     include("core/rebuild.jl")
     include("core/window.jl")
+    include("core/harmonic.jl")
+    include("core/limit.jl")
 
     "`include` every `.jl` file under `src/<dir>`, the file named like its own directory first"
     function _include_dir(dir::AbstractString)
@@ -73,6 +76,9 @@ module HarmonicPowerModels
     # include — input and output
     include("io/common.jl")
     include("io/matpower.jl")
+    include("io/case.jl")
+    include("io/line_model.jl")
+    include("io/harmonic_data.jl")
 
     # export — paths
     export BASE_DIR
