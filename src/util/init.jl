@@ -87,6 +87,7 @@ function update_hdata_with_exact_cmdmax!(hdata, model_type::Type, hhc_optimizer;
     # by String in the data, and the fundamental network carries no unit
     # currents to bound
     nws = [n for n in _PMs.nw_ids(pm) if n ≠ fundamental(pm)]
+    JuMP.set_optimizer(pm.model, hhc_optimizer)     # once, the model is reused
     for l in units
         # all other units are fixed at zero, the unit itself has no rating:
         # only the bus voltage and edge current limits bound it
@@ -106,7 +107,7 @@ function update_hdata_with_exact_cmdmax!(hdata, model_type::Type, hhc_optimizer;
         end
 
         # solve the harmonic hosting capacity problem for the single load
-        results_hhc_temp = _PMs.optimize_model!(pm, optimizer=hhc_optimizer)
+        results_hhc_temp = _PMs.optimize_model!(pm)
         status = results_hhc_temp["termination_status"]
         status in (_MOI.OPTIMAL, _MOI.ALMOST_OPTIMAL, _MOI.LOCALLY_SOLVED,
                    _MOI.ALMOST_LOCALLY_SOLVED) || error(

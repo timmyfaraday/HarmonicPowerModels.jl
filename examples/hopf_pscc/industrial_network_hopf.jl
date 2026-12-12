@@ -25,11 +25,34 @@
 # - The core-loss conductance gsh of the data file is in pu since v0.3.0. It   #
 #   held percent values before, i.e., about 9 MW of core loss.                 #
 #                                                                              #
+# Results (12 December 2026), with magnetisation, all solves LOCALLY_SOLVED:   #
+#                      paper set-up          default        paper (Table VIII) #
+#   |U1| buses 2-3     0.979 / -34.86        0.969 / -36.71   0.979 / -34.86   #
+#   |U1| buses 6-8     0.980 / -65.07        0.970 / -66.92   0.979 / -65.07   #
+#   THD every bus      0.000 %               0.001 % or less  about 1e-7       #
+#   slack current *    0.64351 - j0.16929    0.64460 - j0.18652                #
+#   * without magnetisation, the paper gives 0.64354 + j0.16839 for the        #
+#     power, i.e., the conjugate at 1 pu.                                      #
+# The magnetising currents of the paper set-up match Table VI within a few     #
+# percent at every harmonic, e.g., 4.72e-5 at h = 1 for transformer 1. The     #
+# default gives about 17 times these values, i.e., 10 sqrt(3), as intended,    #
+# e.g., 8.04e-4 for transformer 1 at h = 1.                                    #
+#                                                                              #
+# Known differences with the paper that are left as they are:                  #
+# - Transformer 3 at h = 1: 1.78e-6 against 1.8e-5 in Table VI, while its      #
+#   other harmonics match, so the paper most likely has a typo.                #
+# - The fundamental reactive power of the active filter is 4 (without          #
+#   magnetisation) to 145 (with) times that of Table VII, with the same sign   #
+#   and zero active power. The objective only minimises the THD at bus 6, so   #
+#   the fundamental reactive power of the filter is not determined by the      #
+#   optimisation, and Ipopt returns any of the equally optimal values.         #
+#                                                                              #
 ################################################################################
 # Authors: Tom Van Acker, Frederik Geth                                        #
 ################################################################################
 # Changelog:                                                                   #
 # v0.2.0 - reviewed TVA                                                        #
+# v0.3.0 - paper set-up switch, results printed                                #
 ################################################################################
 
 """
