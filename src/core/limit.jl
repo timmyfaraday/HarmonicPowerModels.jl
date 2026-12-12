@@ -7,6 +7,7 @@
 ################################################################################
 # Changelog:                                                                   #
 # v0.4.0 - the limits over the harmonics, data                                 #
+# v0.4.0 - their equations                                                     #
 ################################################################################
 
 export AbstractLimit, VoltageRMSLimit, VoltageTHDLimit, VoltageIHDLimit, CurrentRMSLimit
@@ -169,9 +170,9 @@ A lower bound of zero writes no row.
 function fnct_limit!(nm::NetworkModel{P,F}, lim::VoltageRMSLimit, n1::Int, ns
                     ) where {P<:AbstractProblemType,F<:IVRFormulation}
     rms = sum(_voltages_sq(nm, lim.node, ns))
-    constrain!(nm, :cstr_node_voltage_rms, (lim.node, :max),
+    constrain!(nm, :cstr_node_rms, (lim.node, :max),
                JuMP.@build_constraint(rms <= lim.v_max^2); nw = n1)
-    lim.v_min > 0 && constrain!(nm, :cstr_node_voltage_rms, (lim.node, :min),
+    lim.v_min > 0 && constrain!(nm, :cstr_node_rms, (lim.node, :min),
                                 JuMP.@build_constraint(rms >= lim.v_min^2); nw = n1)
 
     return nothing
@@ -189,7 +190,7 @@ function fnct_limit!(nm::NetworkModel{P,F}, lim::VoltageTHDLimit, n1::Int, ns
     v1 = _voltage_sq(nm, lim.node, n1)
     vh = _voltages_sq(nm, lim.node, filter(!=(n1), ns))
     (v1 === nothing || isempty(vh)) && return nothing
-    constrain!(nm, :cstr_node_voltage_thd, lim.node,
+    constrain!(nm, :cstr_node_thd, lim.node,
                JuMP.@build_constraint(sum(vh) <= lim.thd_max^2 * v1); nw = n1)
 
     return nothing
@@ -213,7 +214,7 @@ function fnct_limit!(nm::NetworkModel{P,F}, lim::VoltageIHDLimit, n1::Int, ns
         (n == n1 || !haskey(lim.ihd_max, h)) && continue
         vh = _voltage_sq(nm, lim.node, n)
         vh === nothing && continue
-        constrain!(nm, :cstr_node_voltage_ihd, (lim.node, h),
+        constrain!(nm, :cstr_node_ihd, (lim.node, h),
                    JuMP.@build_constraint(vh <= lim.ihd_max[h]^2 * v1); nw = n1)
     end
 
@@ -254,7 +255,7 @@ function fnct_limit!(nm::NetworkModel{P,F}, lim::CurrentRMSLimit, n1::Int, ns
         push!(sq, JuMP.@expression(nm.model, ir^2 + ii^2))
     end
     isempty(sq) && return nothing
-    constrain!(nm, :cstr_current_rms, lim.name,
+    constrain!(nm, :cstr_lim_current_rms, lim.name,
                JuMP.@build_constraint(sum(sq) <= lim.i_max^2); nw = n1)
 
     return nothing

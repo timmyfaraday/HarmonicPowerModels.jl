@@ -90,7 +90,7 @@ only. The fundamental is the Matpower case as NetworkModelBuilder reads it.
 
 | Case                                  | At the fundamental     | At a harmonic `h`                                        |
 |:--------------------------------------|:-----------------------|:---------------------------------------------------------|
-| bus of type 4, a clean bus            | reference node         | reference node at zero voltage                           |
+| bus of type 4, a clean bus            | reference node         | reference node at zero voltage, with an ideal source     |
 | any other bus                         | node                   | `PQ` node                                                |
 | branch                                | π-section              | π-section of its line model, `line_models[e]` or `line_model` |
 | branch with a ratio, angle or `vg`, row of `xfmr` | transformer | transformer, vector group shift by sequence, zero-sequence equivalent at triplen `h` |
@@ -596,7 +596,11 @@ subtransient impedance `rsc √h + j xsc h` is a [`Shunt`](@ref) at its node, an
 `gen_sc` (`rsc`, `xsc`, optionally `rsc0`, `xsc0`), or from `gen_imp`, whose
 admittance `gsc + j bsc` is taken as the impedance at the fundamental. A
 generator on a clean bus, one marked `inf = 1` in `gen_imp`, or one without
-impedance data has no shunt. A generator with a current rating `c_rating` in
+impedance data has no shunt.
+
+A clean bus holds its voltage at zero at the harmonics, so it takes whatever
+harmonic current reaches it: an ideal source, i.e., a generator of zero power
+in service at the harmonics only, is its sink there. A generator with a current rating `c_rating` in
 `gen`, `gen_sc` or `gen_imp` is limited over the harmonics.
 """
 function _harmonic_generators!(hb::_HarmonicBuild)
@@ -628,6 +632,14 @@ function _harmonic_generators!(hb::_HarmonicBuild)
 
         c_rating = _first_present(Float64, Inf, "c_rating", sc, imp, _side_row(hb, "gen", k))
         isfinite(c_rating) && push!(hb.limits, CurrentRMSLimit(g.name, terms, c_rating))
+    end
+
+    for i in sort!(collect(hb.clean))
+        u = _next_unit(hb)
+        hb.U[u] = Generator(; id = u, name = "ideal source at bus $i", node = i,
+                            p_min = 0.0, p_max = 0.0, q_min = 0.0, q_max = 0.0,
+                            status = _status_where(hb, hb.fund.node[i].status::Bool, _is_harm),
+                            ext = Dict{Symbol,Any}(:clean_of => i))
     end
 
     return nothing

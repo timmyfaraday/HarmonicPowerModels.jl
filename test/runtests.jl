@@ -70,4 +70,6 @@ include("networks.jl")
     include("thread_safety.jl")
     include("nomenclature.jl")
     include("harmonic_data.jl")
+    include("hpf.jl")
+    include("hopf.jl")
 end

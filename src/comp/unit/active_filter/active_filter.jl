@@ -97,10 +97,10 @@ function fnct_unit_coupling(nm::NetworkModel{P,F}, ::Type{ActiveFilter}
         harmonics = filter(!=(n1), harmonic_ids(nm, n1))
 
         for u in ids(nm, ActiveFilter; nw = n1)
-            constrain!(nm, :cstr_unit_filter, (u, :fund), JuMP.@build_constraint(p(u, n1) == 0.0); nw = n1)
+            constrain!(nm, :cstr_unit_power, (u, :fund), JuMP.@build_constraint(p(u, n1) == 0.0); nw = n1)
             active = [n for n in harmonics if u in ids(nm, ActiveFilter; nw = n)]
             isempty(active) && continue
-            constrain!(nm, :cstr_unit_filter, (u, :harm), JuMP.@build_constraint(
+            constrain!(nm, :cstr_unit_power, (u, :harm), JuMP.@build_constraint(
                 sum(p(u, n) for n in active) == 0.0); nw = n1)
         end
     end
