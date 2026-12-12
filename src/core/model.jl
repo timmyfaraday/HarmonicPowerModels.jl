@@ -10,6 +10,7 @@
 ################################################################################
 # Changelog:                                                                   #
 # v0.4.0 - copied from NetworkModelBuilder.jl 3520cef                          #
+# v0.4.0 - redispatch and rolling horizon cut                                  #
 ################################################################################
 
 ################################################################################
@@ -35,9 +36,8 @@ minimized — and `F` decides *in which variables the physics are written*.
   keyed first by network index and then by name.
 - `sol`: the solution, populated by [`optimize_model!`](@ref).
 - `nws`: the sorted network indices of `data`.
-- `ext`: free-form storage, the caller's: what an extension keeps in a model,
-  and the [`Redispatch`](@ref) a redispatch problem is posed with. Nothing else
-  in the package writes into it.
+- `ext`: free-form storage, the caller's: what an extension keeps in a model.
+  Nothing else in the package writes into it.
 - `registered`: the constraints [`constrain!`](@ref) has added, keyed by network
   index, name and id, see [`registered_constraints`](@ref).
 - `building`: whether [`instantiate_model`](@ref) is building the model for the
@@ -203,8 +203,7 @@ _value(x) = JuMP.value(x)
 
 """
     instantiate_model(data, P, F; jump_model = JuMP.Model(), build = true,
-                      ext = Dict{Symbol,Any}(), islanding = :error, schedule = true,
-                      debug_mode = false)
+                      ext = Dict{Symbol,Any}(), islanding = :error, debug_mode = false)
 
 Create a [`NetworkModel`](@ref) for problem type `P` and formulation type `F`,
 and build it unless `build = false`.
@@ -216,25 +215,19 @@ Before it builds, the model refuses a network it cannot pose a sensible problem
 over, see [`check_islands`](@ref): an island that has load but nothing to supply
 it, and, unless `islanding = :allow`, a free switch whose opening would split an
 island. It refuses storage that holds more than it can, see
-[`check_storage`](@ref), and, in a redispatch, a market schedule the unit cannot
-follow; `schedule = false` leaves the schedule unchecked, as a window of a
-rolling horizon does, which starts from what the window before it left and not
-from where the schedule starts. A network with none of that is built as before.
+[`check_storage`](@ref). A network with none of that is built as before.
 
 `ext` is **copied**, not held: a model may write into its own, as an extension
 does, and two models handed the same dictionary would write over each other.
-That is not hypothetical; it is what a rolling horizon does, building one model
-per window from one setup.
 
 In `debug_mode` the variables and the constraints are named from their network
 index, key and id, `1_p_gen[3]` and `2_i_term_real[4,1]`, an id that is a tuple
 flattened, which a solver log, `print(model)` and an LP file show. By default
 nothing is named and `jump_model` is set to build no names, whatever it was
-given with: on a real step-3 window of a rolling redispatch, 249,118 variables and
-274,523 constraints, that is 29 % off the time to build the model and 44 % off what
-it allocates. `debug_mode = true` sets it to build them. Every solve takes it, as it
-takes `jump_model`: `solve_model`, `solve_lf`, `solve_opf`, `solve_rd`,
-`solve_rolling_horizon` and `solve_zorba`.
+given with: on a model of 249,118 variables and 274,523 constraints, that is 29 %
+off the time to build the model and 44 % off what it allocates. `debug_mode = true`
+sets it to build them. Every solve takes it, as it takes `jump_model`:
+`solve_model`, `solve_lf` and `solve_opf`.
 
 # Examples
 ```julia
@@ -246,12 +239,10 @@ function instantiate_model(data::NetworkData, ::Type{P}, ::Type{F};
                            build::Bool = true,
                            ext::Dict{Symbol,Any} = Dict{Symbol,Any}(),
                            islanding::Symbol = :error,
-                           schedule::Bool = true,
                            debug_mode::Bool = false
                           ) where {P<:AbstractProblemType,F<:AbstractFormulationType}
     build && check_islands(data; islanding, decide = _decides(P))
-    build && check_storage(data; dispatch = P <: AbstractDispatchProblem,
-                           schedule = schedule && P <: RedispatchProblem)
+    build && check_storage(data; dispatch = P <: AbstractDispatchProblem, schedule = false)
     JuMP.set_string_names_on_creation(jump_model, debug_mode)
 
     nws = nw_ids(data)
@@ -365,9 +356,6 @@ says no, which is every type but [`AbstractStorage`](@ref): a storage unit with 
 `exact` that is not `RELAXED` is kept from charging and discharging at once, see
 [`Exclusion`](@ref). An extension type whose solution has to be checked after the
 solve and tightened where it fails adds a method for itself.
-
-A model that changed holds variables and rows its first build did not write, so it is
-not updated for another window: [`solve_rolling_horizon`](@ref) builds the next one again.
 """
 function refine!(nm::NetworkModel)
     changed = false

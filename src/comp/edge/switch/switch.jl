@@ -10,6 +10,7 @@
 ################################################################################
 # Changelog:                                                                   #
 # v0.4.0 - copied from NetworkModelBuilder.jl 3520cef                          #
+# v0.4.0 - redispatch and rolling horizon cut                                  #
 ################################################################################
 
 export AbstractSwitch, Switch, SwitchLock, FREE, LOCKED
@@ -563,21 +564,8 @@ function fnct_edge_limit(nm::NetworkModel{P,F}, ::Type{T}; nw::Int = nw_id_defau
 end
 
 ################################################################################
-# Switch — the redispatch problem and the solution                             #
+# Switch — the solution                                                        #
 ################################################################################
-
-"""
-    redispatch_controls(nm, T)
-
-The position `:z_sw` of a free switch, which a preventive switch holds equal across
-the contingencies and a corrective one does not. A locked switch has no such
-variable, so there is nothing of it to hold.
-
-A switch is a **non-costly** measure: it has no [`redispatch_cost`](@ref) method,
-so it moves for free.
-"""
-redispatch_controls(::NetworkModel{P,F}, ::Type{T}
-                   ) where {P<:AbstractProblemType,F<:_SwitchFormulation,T<:AbstractSwitch} = (:z_sw,)
 
 """
     solution_edge!(entry, nm, T, e, nw)

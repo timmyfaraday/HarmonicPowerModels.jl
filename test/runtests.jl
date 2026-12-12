@@ -10,6 +10,7 @@
 ################################################################################
 # Changelog:                                                                   #
 # v0.4.0 - copied from NetworkModelBuilder.jl 3520cef                          #
+# v0.4.0 - redispatch and rolling horizon cut                                  #
 ################################################################################
 
 using Test
@@ -40,21 +41,19 @@ quiet(f) = Logging.with_logger(f, Logging.NullLogger())
 "the rating of edge `ed` at its terminal `k`, whether it has one rating or one per terminal"
 rating_at(ed, k::Int) = ed.s_max isa AbstractVector ? ed.s_max[k] : ed.s_max
 
-"the `(family, id, key, nw)` of every control a model holds equal to its base case"
-held_controls(nm) = Set((id..., nw) for ((nw, key, id), _) in registered_constraints(nm)
-                                    if key === :cstr_rd_control)
+include("networks.jl")
 
 @testset "HarmonicPowerModels" begin
     include("dimension.jl")
     include("matpower.jl")
     include("network.jl")
+    include("window.jl")
     include("hierarchy.jl")
     include("dispatch.jl")
     include("lf.jl")
     include("opf.jl")
     include("lpf.jl")
     include("powermodels.jl")
-    include("rd.jl")
     include("transformer.jl")
     include("arc_controls.jl")
     include("dc_link.jl")

@@ -10,6 +10,7 @@
 ################################################################################
 # Changelog:                                                                   #
 # v0.4.0 - copied from NetworkModelBuilder.jl 3520cef                          #
+# v0.4.0 - redispatch and rolling horizon cut                                  #
 ################################################################################
 
 module HarmonicPowerModels
@@ -31,7 +32,6 @@ module HarmonicPowerModels
     include("core/network.jl")
     include("core/model.jl")
     include("core/rebuild.jl")
-    include("core/redispatch.jl")
     include("core/window.jl")
 
     "`include` every `.jl` file under `src/<dir>`, the file named like its own directory first"
@@ -65,13 +65,11 @@ module HarmonicPowerModels
     # include — problems
     include("prob/lf.jl")
     include("prob/opf.jl")
-    include("prob/rd.jl")
 
     # include — input and output
     include("io/common.jl")
     include("io/tables.jl")
     include("io/matpower.jl")
-    include("io/zorba.jl")
     include("io/dashboard.jl")
 
     # export — paths
@@ -79,7 +77,7 @@ module HarmonicPowerModels
 
     # export — problem types
     export AbstractProblemType, AbstractPowerFlowProblem, AbstractDispatchProblem
-    export LoadFlowProblem, OptimalPowerFlowProblem, RedispatchProblem
+    export LoadFlowProblem, OptimalPowerFlowProblem
 
     # export — formulation types
     export AbstractFormulationType, AbstractACFormulation, AbstractLinearizedFormulation
@@ -120,34 +118,20 @@ module HarmonicPowerModels
     # export — objective
     export objective, objective_generation_cost, network_weight, default_weight
     export network_cost, minimize_network_cost, dispatch_cost
-    export horizon_cost, period_cost, component_period_cost, period_weight, terminal_cost
-    export objective_redispatch_cost
+    export period_weight, terminal_cost
 
     # export — solution
     export build_solution, nw_solution, print_summary, solution, solution_tables
 
-    # export — the redispatch problem
-    export Redispatch, OverloadPrice, redispatch_setup
-    export is_monitored, monitored_edges, overload_price, overload_cost
-    export control_mode, is_preventive, is_corrective, is_held
-    export redispatch_controls, redispatch_cost
-    export fnct_rd_control, fnct_edge_overload_peak
-    export solution_overload_peak
-
-    # export — the rolling horizon
-    export window, window_indices, initial_state, interior_state
-    export solve_rolling_horizon
+    # export — windows over a dimension
+    export window, window_indices
     export same_topology, same_structure, structure_gates, structure_varies
 
     # export — problems
-    export solve_lf, solve_opf, solve_rd
+    export solve_lf, solve_opf
 
     # export — input and output
     export parse_file, parse_matpower, parse_tables, parse_arrow, component_types
-
-    # export — the zorba adapter
-    export ZorbaLink, ZorbaStudy
-    export parse_zorba, zorba_study, solve_zorba, zorba_tables, write_zorba
 
     # export — security screening output, e.g. towards a dashboard
     export security_tables, write_security_tables

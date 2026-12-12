@@ -10,6 +10,7 @@
 ################################################################################
 # Changelog:                                                                   #
 # v0.4.0 - copied from NetworkModelBuilder.jl 3520cef                          #
+# v0.4.0 - redispatch and rolling horizon cut                                  #
 ################################################################################
 
 # An edge with more than two terminals is the reason the extended graph carries
@@ -292,23 +293,5 @@ apparent(result, k) = hypot(nw_solution(result)["edge"]["1"]["terminal"]["$k"]["
             @test nw_solution(free)["node"]["$i"]["v_angl"] ≈
                   nw_solution(split)["node"]["$i"]["v_angl"] atol = 1e-6
         end
-    end
-
-    # 0.15 over the rating is relieved at 100 + 10 per pu, so a price above 110 buys
-    # the relief and one below it buys the overload instead
-    @testset "a rating on one terminal can be priced instead of enforced" begin
-        data = section_network(section_branch(; s_max = [0.5, Inf, Inf]))
-
-        dear = quiet(() -> solve_rd(data, LPFFormulation, OPTIMIZER;
-                                    redispatch = Redispatch(; overload = 500.0)))
-        @test dear["termination_status"] == JuMP.LOCALLY_SOLVED
-        @test dear["objective"] ≈ 0.15 * 110.0 atol = 1e-5
-        @test nw_solution(dear)["edge"]["1"]["s_ovl"] ≈ 0.0 atol = 1e-6
-
-        cheap = quiet(() -> solve_rd(data, LPFFormulation, OPTIMIZER;
-                                     redispatch = Redispatch(; overload = 20.0)))
-        @test cheap["termination_status"] == JuMP.LOCALLY_SOLVED
-        @test cheap["objective"] ≈ 0.15 * 20.0 atol = 1e-5
-        @test nw_solution(cheap)["edge"]["1"]["s_ovl"] ≈ 0.15 atol = 1e-6
     end
 end

@@ -10,6 +10,7 @@
 ################################################################################
 # Changelog:                                                                   #
 # v0.4.0 - copied from NetworkModelBuilder.jl 3520cef                          #
+# v0.4.0 - redispatch and rolling horizon cut                                  #
 ################################################################################
 
 ################################################################################
@@ -24,8 +25,7 @@ The data set `data` restricted to `coordinates` along dimension `name`.
 The result is an ordinary [`NetworkData`](@ref) over a smaller
 [`Dimension`](@ref) — one that a model is instantiated from exactly like any
 other — with `name` reduced to `length(coordinates)` coordinates and every other
-dimension left alone. It is what a rolling horizon cuts one step of its problem
-out of, see [`solve_rolling_horizon`](@ref).
+dimension left alone, e.g., the harmonics of a problem without its fundamental.
 
 Three things follow the cut:
 
@@ -186,47 +186,6 @@ function _sliced(x::NetworkVector, dim::Dimension, indices::Vector{Int})
 end
 
 ################################################################################
-# What a component carries from one window to the next                         #
-################################################################################
-
-"""
-    initial_state(component, nm, n)
-
-`component` as it should start the next window, with whatever it carries across
-windows read from the solved model `nm` at network index `n`.
-
-Returned unchanged unless the type says otherwise, which is what makes this the
-one thing a rolling horizon needs from a component. A [`Storage`](@ref) unit
-carries its state of charge and the cycles it has counted in the last 24 hours, a
-[`Generator`](@ref) with an energy limit what it has produced of the period it is in;
-nothing else in the package carries anything, and neither does an extension type until
-it is given one.
-
-The distinction it draws is between a *decision*, which each window makes afresh
-over its own horizon, and a *state*, which the previous window has already fixed
-and the next one inherits. Only the second survives the roll.
-"""
-initial_state(c::AbstractComponent, ::NetworkModel, ::Int) = c
-
-"""
-    interior_state(component)
-
-`component` as a window that does **not** reach the end of the horizon should
-see it, with every end-of-horizon target released.
-
-The counterpart of [`initial_state`](@ref), and the pair is what makes a rolling
-horizon ask the same question the problem it is rolling asks. `initial_state`
-carries the start of a window forward from the one before it; this holds the end
-back, because a window's last time step is the horizon's last time step only for
-the window that closes it.
-
-Returned unchanged unless the type says otherwise. A [`Storage`](@ref) unit with
-an `e_fin` has a method; nothing else in the package aims at anything, so
-nothing else needs one.
-"""
-interior_state(c::AbstractComponent) = c
-
-################################################################################
 # Whether two network indices give the same model                              #
 ################################################################################
 
@@ -320,16 +279,6 @@ The test is **conservative**: it compares what each gate decides, so it may call
 indices different where the model would in fact have come out the same. It never
 calls them the same where the model would differ, which is the direction that
 matters for anything built on top of it.
-
-# Examples
-A rolling horizon reuses a model between two windows only where the whole window
-agrees, and its windows are offset by `step`, so what it needs is not that the
-structure is *constant* but that it survives a shift:
-
-```julia
-stable = [same_structure(net, n, n + step) for n in 1:steps-step]
-breaks = cumsum(.!stable)            # then any window is answered in O(1)
-```
 
 Ask [`structure_varies`](@ref) first: where it is `false` this is `true` for
 every pair and neither loop is needed.

@@ -10,6 +10,7 @@
 ################################################################################
 # Changelog:                                                                   #
 # v0.4.0 - copied from NetworkModelBuilder.jl 3520cef                          #
+# v0.4.0 - redispatch and rolling horizon cut                                  #
 ################################################################################
 
 ################################################################################
@@ -36,7 +37,7 @@ radians.
 
 `nws` says which network indices the entry holds, all of them by default. Building
 a solution is most of what asking for one costs, so a caller that keeps a few of
-the indices, as a rolling horizon does, asks for those. An index the model does
+the indices asks for those. An index the model does
 not have is an error.
 
 `report` says which components the entry holds, all of them by default. It is a
@@ -54,7 +55,7 @@ is from a full solution.
 
 !!! warning
     [`solution_tables`](@ref) and [`print_summary`](@ref) show what the result
-    holds, no more. [`zorba_tables`](@ref) and [`security_tables`](@ref) read every
+    holds, no more. [`security_tables`](@ref) reads every
     edge, and read one that is not held as one an outage took out, with no flow:
     leave `report` alone for a result they are to read.
 """
@@ -162,8 +163,7 @@ nested dictionary stays exactly as it is, the direct read of `result`.
 `solution_tables` is for a caller who wants to slice, filter or plot the same
 numbers instead: every column is a plain `Vector`, so `DataFrame(tables.node)`
 (with DataFrames.jl, not a dependency of this package) is an ordinary table —
-the same shape [`zorba_tables`](@ref) and [`security_tables`](@ref) already
-return.
+the same shape [`security_tables`](@ref) already returns.
 
 # Examples
 ```julia

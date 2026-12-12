@@ -10,6 +10,7 @@
 ################################################################################
 # Changelog:                                                                   #
 # v0.4.0 - copied from NetworkModelBuilder.jl 3520cef                          #
+# v0.4.0 - redispatch and rolling horizon cut                                  #
 ################################################################################
 
 # The names of fields, variable keys and solution keys follow one grammar
@@ -222,16 +223,8 @@ function nom_solution_keys()
 end
 
 "a name a file spells on purpose, as a word or as the name of something that is not a quantity: `(file, name)`"
-const NOM_EXEMPT = Set([("test/rd.jl", "overload"),                         # a word in the `show` of `Redispatch`
-                        ("scripts/run_year_redispatch.jl", "overload"),     # the name of an output table
-                        ("scripts/compare_runs.jl", "overload"),            # the same table, read back
-                        ("src/core/redispatch.jl", "overload"),             # the field of `Redispatch`, a word
-                        ("docs/src/problems/redispatch/index.md", "overload"), # the same field, in its table
-                        ("docs/src/manual/nomenclature.md", "loss"),         # a descriptor of the grammar
-                        ("test/zorba.jl", "overload"),                      # the same field, read back
-                        ("src/io/matpower.jl", "baseMVA"),                  # Matpower's own key and local
-                        ("src/io/zorba.jl", "cost"),                       # the `cost` column of Zorba's hvdc table
-                        ("scripts/SteeringPlanData.jl", "energy_capacity")])  # a column of the steering plan's CSV
+const NOM_EXEMPT = Set([("docs/src/manual/nomenclature.md", "loss"),         # a descriptor of the grammar
+                        ("src/io/matpower.jl", "baseMVA")])                 # Matpower's own key and local
 
 "where the old names of the map are still written: `(file, line, name)`"
 function nom_stragglers()
@@ -358,10 +351,8 @@ const CST_FUNCTIONS = [
     "constraint_node_balance" => "fnct_node_balance", "constraint_node_voltage_reference" => "fnct_node_voltage_reference",
     "constraint_node_voltage_setpoint" => "fnct_node_voltage_setpoint", "constraint_node_voltage_limits" => "fnct_node_voltage_limit",
     "constraint_node_voltage_anchor" => "fnct_node_voltage_anchor",
-    "constraint_pi_section" => "fnct_br_pi_section", "constraint_overload_peak" => "fnct_edge_overload_peak",
-    "constraint_redispatch_control" => "fnct_rd_control",
+    "constraint_pi_section" => "fnct_br_pi_section",
     "constraint_storage_final_energy" => "fnct_stor_final_energy", "constraint_storage_cycles" => "fnct_stor_cycle",
-    "constraint_storage_range" => "fnct_stor_range",
     "constraint_unit" => "fnct_unit", "constraint_unit_coupling" => "fnct_unit_coupling",
     "constraint_unit_power" => "fnct_unit_power", "constraint_unit_injection" => "fnct_unit_injection"]
 
@@ -538,7 +529,7 @@ end
 
     @testset "every name there is is a word, follows the grammar, or is in the map" begin
         types = [T for T in values(component_types()) if parentmodule(T) === HarmonicPowerModels]
-        push!(types, NetworkData, OverloadPrice)
+        push!(types, NetworkData)
 
         known(map) = name -> nom_follows(name) || name in first.(map)
 
@@ -549,7 +540,7 @@ end
 
     @testset "a field is a word or follows the grammar" begin
         types = [T for T in values(component_types()) if parentmodule(T) === HarmonicPowerModels]
-        push!(types, NetworkData, OverloadPrice)
+        push!(types, NetworkData)
 
         @test length(types) >= 12
         @test nom_none("fields", Set((nameof(T), f) for T in types for f in fieldnames(T)
@@ -559,7 +550,8 @@ end
     @testset "a variable key follows the grammar" begin
         keys = nom_variable_keys()
 
-        @test length(keys) >= 40
+        # 39 remain since v0.4.0 cut the redispatch and the variable keys it created
+        @test length(keys) >= 39
         @test nom_none("variable keys", filter(!nom_key_follows, keys))
     end
 

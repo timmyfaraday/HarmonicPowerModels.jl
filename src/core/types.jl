@@ -10,6 +10,7 @@
 ################################################################################
 # Changelog:                                                                   #
 # v0.4.0 - copied from NetworkModelBuilder.jl 3520cef                          #
+# v0.4.0 - redispatch and rolling horizon cut                                  #
 ################################################################################
 
 ################################################################################
@@ -33,7 +34,7 @@ they are never instantiated. Extension packages specialise a problem by
 subtyping an existing leaf, e.g.,
 
 ```julia
-abstract type SecurityConstrainedRedispatchProblem <: RedispatchProblem end
+abstract type MyOptimalPowerFlowProblem <: OptimalPowerFlowProblem end
 ```
 """
 abstract type AbstractProblemType end
@@ -64,33 +65,6 @@ active and reactive power are free within their bounds, node voltage magnitudes
 are bounded, and the reference node fixes the voltage angle only.
 """
 abstract type OptimalPowerFlowProblem <: AbstractDispatchProblem end
-
-"""
-    RedispatchProblem <: AbstractDispatchProblem
-
-Minimize the price of the measures needed to relieve congestion on a dispatch
-that has already been decided — typically one a market cleared without regard
-to the network.
-
-The network side is that of an [`OptimalPowerFlowProblem`](@ref); what makes it
-a different question is what is minimized and what is watched. Each generator
-and storage unit splits its dispatch into the market schedule it carries as a
-setpoint and the volumes it moved away from it, and only those volumes are
-priced. The rating is enforced on the edges the problem watches, which may be a
-subset of them, and a control that costs nothing to move — a winding of a
-[`Transformer`](@ref) that can move — is taken first because it is
-free.
-
-Posed over a `:contingency` dimension the problem asks the same question of
-every state at once, with each measure either **preventive**, one setting that
-has to serve every contingency, or **corrective**, free per contingency. Posed
-over a `:time` dimension it is a horizon rather than a snapshot, which is what a
-[`Storage`](@ref) unit needs to be a measure at all.
-
-See [`Redispatch`](@ref) for the two choices it takes beyond the data, and
-[`solve_rd`](@ref) for the entry point.
-"""
-abstract type RedispatchProblem <: AbstractDispatchProblem end
 
 ################################################################################
 # Formulation types                                                            #

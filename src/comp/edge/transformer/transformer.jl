@@ -10,6 +10,7 @@
 ################################################################################
 # Changelog:                                                                   #
 # v0.4.0 - copied from NetworkModelBuilder.jl 3520cef                          #
+# v0.4.0 - redispatch and rolling horizon cut                                  #
 ################################################################################
 
 export AbstractTransformer, Transformer, TapMode, FIXED, CONTINUOUS, STEPPED
@@ -307,23 +308,14 @@ _stepped(::NetworkModel{P,F}, tf::Transformer, k::Int) where {P<:AbstractProblem
 
 One binary `:z_step` for each position winding `k` can take, keyed by `(a, s)` with `a`
 its [`Arc`](@ref), and starting at 1 for the position of the setpoint.
-
-A winding that is held, see [`is_held`](@ref), takes the position of the base case,
-so it does not have binaries of its own: it reuses the ones of the base case, where
-ties between copies would only give a mixed-integer solver more to branch on.
 """
 function _variable_steps!(nm::NetworkModel, tf::Transformer, a::Arc, k::Int; nw::Int)
     start = _step_start(nm, tf, k)
-    base  = is_held(nm, :edge, a.edge; nw) ? first_id(nm, nw, :contingency) : nothing
 
-    zt = variable_container!(nm, :z_step; nw, idtype = Tuple{Arc,Int})
+    variable_container!(nm, :z_step; nw, idtype = Tuple{Arc,Int})
     for s in eachindex(_step_values(nm, tf, k))
-        if base === nothing
-            variable!(nm, :z_step, (a, s); nw,
-                      start = s == start ? 1.0 : 0.0, binary = true)
-        else
-            zt[(a, s)] = var(nm, :z_step, (a, s); nw = base)
-        end
+        variable!(nm, :z_step, (a, s); nw,
+                  start = s == start ? 1.0 : 0.0, binary = true)
     end
 
     return nothing
@@ -332,12 +324,10 @@ end
 """
     _constraint_steps!(nm, tf, e, A; nw)
 
-One position for every stepped winding of transformer `e`, `Σₛ zt = 1`, written
-where the transformer is not held, see [`is_held`](@ref).
+One position for every stepped winding of transformer `e`, `Σₛ zt = 1`.
 """
 function _constraint_steps!(nm::NetworkModel, tf::Transformer, e::Int, A::Vector{Arc}; nw::Int)
     step = get!(() -> Dict{Arc,Any}(), con(nm; nw), :cstr_tf_tap_step)
-    is_held(nm, :edge, e; nw) && return nothing
 
     for (k, a) in enumerate(A)
         _stepped(nm, tf, k) || continue
@@ -617,17 +607,12 @@ end
     fnct_edge_limit(nm, Transformer; nw)
 
 The limits of every in-service transformer: the apparent power rating at each
-terminal, where the problem watches the transformer for congestion, see
-[`is_monitored`](@ref); the limits on the voltage angle difference across a
+terminal; the limits on the voltage angle difference across a
 two-winding one; and, for a winding whose angle the problem chooses, that the
 ratio keeps its magnitude, `tr² + ti² = tm²`, and its angle stays between
 `t_angl_min` and `t_angl_max`. Where the magnitude is chosen too, the ratio stays in the
 ring `tm_min² ≤ tr² + ti² ≤ tm_max²` instead. A winding that steps takes exactly one
 of its positions, `Σₛ zt = 1`.
-
-In a redispatch the ratio of a preventive winding is tied to the base case, whose
-rows already restrict it, so the other network indices do not write them again,
-see [`is_held`](@ref).
 """
 function fnct_edge_limit(nm::NetworkModel{P,F}, ::Type{Transformer}; nw::Int = nw_id_default(nm)
                                ) where {P<:AbstractDispatchProblem,F<:IVRFormulation}
@@ -644,7 +629,6 @@ function fnct_edge_limit(nm::NetworkModel{P,F}, ::Type{Transformer}; nw::Int = n
             (angle[e] = fnct_edge_angle_difference!(nm, A[1], A[2], tf.v_angl_min, tf.v_angl_max; nw))
 
         _constraint_steps!(nm, tf, e, A; nw)
-        is_held(nm, :edge, e; nw) && continue
 
         for (k, a) in enumerate(A)
             _moves_angle(nm, tf, k) || continue
@@ -814,9 +798,8 @@ end
 The rating and the angle difference limits of every in-service transformer. With
 no losses, what leaves one terminal of a two-winding transformer arrives at the
 other, so the tighter of the two ratings is the one that binds; a transformer with
-more windings is rated at each terminal. The rating is skipped where the problem
-does not watch the transformer for congestion, see [`is_monitored`](@ref). A winding
-that steps takes exactly one of its positions, `Σₛ zt = 1`.
+more windings is rated at each terminal. A winding that steps takes exactly one
+of its positions, `Σₛ zt = 1`.
 """
 function fnct_edge_limit(nm::NetworkModel{P,F}, ::Type{Transformer}; nw::Int = nw_id_default(nm)
                                ) where {P<:AbstractDispatchProblem,F<:LPFFormulation}
@@ -838,30 +821,6 @@ function fnct_edge_limit(nm::NetworkModel{P,F}, ::Type{Transformer}; nw::Int = n
 end
 
 ################################################################################
-# Transformer — the redispatch problem                                         #
-################################################################################
-
-"""
-    redispatch_controls(nm, Transformer)
-
-The ratio of a preventive winding, held equal across the contingencies: `:t_magn`, `:t_real`
-and `:t_imag` in the current based formulation, the angle `:t_angl` in the linearized one,
-each of them keyed by the [`Arc`](@ref) of the winding it belongs to. The binaries
-of a winding that steps are not tied: a preventive winding reuses the ones of the
-base case, see [`is_held`](@ref).
-
-A winding that is `oltc` or `pst` is a **non-costly** measure: there is no
-[`redispatch_cost`](@ref) method for a transformer, so moving it is free. In the
-linearized formulation a magnitude is inert and has no variable, so it holds
-nothing there.
-"""
-redispatch_controls(::NetworkModel{P,F}, ::Type{Transformer}
-                   ) where {P<:AbstractProblemType,F<:IVRFormulation} = (:t_magn, :t_real, :t_imag)
-
-redispatch_controls(::NetworkModel{P,F}, ::Type{Transformer}
-                   ) where {P<:AbstractProblemType,F<:LPFFormulation} = (:t_angl,)
-
-################################################################################
 # Transformer — solution                                                       #
 ################################################################################
 
@@ -871,11 +830,7 @@ redispatch_controls(::NetworkModel{P,F}, ::Type{Transformer}
 Add the tap setting of every winding to the entry of its terminal, under `tap`: the
 magnitude `"t_magn"` and the angle `"t_angl"` of the ratio, and `"t_real"` and `"t_imag"` in the current
 based formulation. For a winding that holds its ratio this reports back what was
-given; for one the problem chose it is what the optimizer chose.
-
-In a redispatch the setpoint is reported too, as `"t_magn_mkt"` and `"t_angl_mkt"`: the
-ratio the market schedule left the winding at, so that what the redispatch moved is
-the difference. A winding that steps reports the index of its position as `"z_step"`,
+given; for one the problem chose it is what the optimizer chose. A winding that steps reports the index of its position as `"z_step"`,
 counted as the positions of [`Transformer`](@ref) run: for a winding that steps
 both in the current based formulation, the magnitudes in turn for every angle.
 """
@@ -887,7 +842,6 @@ function solution_edge!(entry::Dict{String,Any}, nm::NetworkModel{P,F}, ::Type{T
         tr, ti = map(_value, tap_ratio(nm, tf, e, k; nw))
         tap    = Dict{String,Any}("t_real" => tr, "t_imag" => ti, "t_magn" => hypot(tr, ti), "t_angl" => atan(ti, tr))
         _stepped(nm, tf, k) && (tap["z_step"] = _chosen_step(nm, tf, a, k; nw))
-        _market!(tap, nm, tf, k)
 
         entry["terminal"]["$(a.terminal)"]["tap"] = tap
     end
@@ -902,14 +856,9 @@ function solution_edge!(entry::Dict{String,Any}, nm::NetworkModel{P,F}, ::Type{T
     for (k, a) in enumerate(edge_arcs(nm, e; nw))
         tap = Dict{String,Any}("t_magn" => tf.t_magn[k], "t_angl" => _value(phase_shift(nm, tf, e, k; nw)))
         _stepped(nm, tf, k) && (tap["z_step"] = _chosen_step(nm, tf, a, k; nw))
-        _market!(tap, nm, tf, k)
 
         entry["terminal"]["$(a.terminal)"]["tap"] = tap
     end
 
     return nothing
 end
-
-"add the setpoint of winding `k` to `tap` where the problem is a redispatch"
-_market!(tap::Dict{String,Any}, ::NetworkModel{P}, tf::Transformer, k::Int) where {P<:AbstractProblemType} =
-    P <: RedispatchProblem ? (tap["t_magn_mkt"] = tf.t_magn[k]; tap["t_angl_mkt"] = tf.t_angl[k]; nothing) : nothing

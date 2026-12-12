@@ -10,6 +10,7 @@
 ################################################################################
 # Changelog:                                                                   #
 # v0.4.0 - copied from NetworkModelBuilder.jl 3520cef                          #
+# v0.4.0 - redispatch and rolling horizon cut                                  #
 ################################################################################
 
 # A fixed load is demand that is given, and, once it is given prices, demand that
@@ -100,11 +101,6 @@ const CL_HIGHS = JuMP.optimizer_with_attributes(HiGHS.Optimizer, "output_flag" =
 
         @test !haskey(_HPM.var(nm), :p_curt)
         @test dispatch_cost(nm, FixedLoad, 2; nw = 1) == 0.0
-        @test redispatch_cost(nm, FixedLoad, 2; nw = 1) == 0.0
-
-        # a load is a measure only where something curtails
-        rd = instantiate_model(cl_line(ld), RedispatchProblem, LPFFormulation)
-        @test redispatch_controls(rd, FixedLoad) == ()
 
         result = solve_opf(cl_node(ld), LPFFormulation, OPTIMIZER)
         sol    = nw_solution(result, 1)["unit"]["2"]
@@ -219,65 +215,6 @@ const CL_HIGHS = JuMP.optimizer_with_attributes(HiGHS.Optimizer, "output_flag" =
         @test nw_solution(result, 1)["unit"]["2"]["q_set"] ≈ 0.1 atol = 1e-4
     end
 
-    @testset "a redispatch curtails what the branch cannot carry" begin
-        ld     = FixedLoad(; id = 2, node = 2, p_set = 1.0, c_curt = [1000.0])
-        result = quiet(() -> solve_rd(cl_line(ld), LPFFormulation, OPTIMIZER;
-                                      redispatch = Redispatch(; monitored = [1])))
-
-        sol = nw_solution(result, 1)["unit"]
-        @test sol["2"]["p_curt"]   ≈ 0.5 atol = 1e-6            # half the load goes unserved
-        @test sol["1"]["p_gen_dn"] ≈ 0.5 atol = 1e-6            # and the generator backs off
-
-        # 1000 · 0.5 of lost load plus 10 · 0.5 of the generator moving down
-        @test result["objective"] ≈ 505.0 atol = 1e-4
-    end
-
-    @testset "a preventive curtailment holds across the contingencies" begin
-        dim  = Dimension(:contingency => 2)
-        ld   = FixedLoad(; id = 2, node = 2, p_set = 1.0, c_curt = [1000.0])
-        data = cl_line(ld; dim, parallel = true)
-
-        nm = instantiate_model(data, RedispatchProblem, LPFFormulation)
-        @test redispatch_controls(nm, FixedLoad) == (:p_curt,)
-        @test (:unit, (2, 1), :p_curt, 2) in held_controls(nm)
-        @test (:unit, (2, 1), :p_curt, 1) ∉ held_controls(nm)
-
-        # preventive: one volume serves both states, so what the outage needs is
-        # shed in the base case too, and paid for in both
-        preventive = quiet(() -> solve_rd(data, LPFFormulation, OPTIMIZER;
-                                          redispatch = Redispatch(; monitored = [1, 2])))
-        @test nw_solution(preventive, 1)["unit"]["2"]["p_curt"] ≈
-              nw_solution(preventive, 2)["unit"]["2"]["p_curt"] atol = 1e-6
-        @test nw_solution(preventive, 2)["unit"]["2"]["p_curt"] ≈ 0.5 atol = 1e-6
-        @test preventive["objective"] ≈ 505.0 atol = 1e-4
-
-        # corrective: the load is shed only in the state that needs it, and only it pays
-        corrective = quiet(() -> solve_rd(data, LPFFormulation, OPTIMIZER;
-                                          redispatch = Redispatch(; monitored = [1, 2],
-                                                                    control = :corrective)))
-        @test nw_solution(corrective, 1)["unit"]["2"]["p_curt"] ≈ 0.0 atol = 1e-6
-        @test nw_solution(corrective, 2)["unit"]["2"]["p_curt"] ≈ 0.5 atol = 1e-6
-        @test corrective["objective"] ≈ 252.5 atol = 1e-4
-    end
-
-    @testset "a load that is lost is a measure only if it has levels" begin
-        dim  = Dimension(:contingency => 2)
-        lost(; kw...) = FixedLoad(; id = 3, node = 2, p_set = 0.1,
-                                    status = nw_vector(dim, (n, c) -> n == 1), kw...)
-        data(extra) = cl_line(FixedLoad(; id = 2, node = 2, p_set = 0.9, c_curt = [1000.0]);
-                              dim, parallel = true, extra = Dict{Int,AbstractUnit}(3 => extra))
-
-        # one that has none holds nothing, so there is nothing for an outage to break
-        @test instantiate_model(data(lost()), RedispatchProblem, LPFFormulation) isa NetworkModel
-
-        # one that has some is a preventive measure it cannot take in the state it is lost in
-        @test_throws ArgumentError instantiate_model(data(lost(c_curt = [1000.0])),
-                                                     RedispatchProblem, LPFFormulation)
-        @test instantiate_model(data(lost(c_curt = [1000.0])), RedispatchProblem, LPFFormulation;
-                                ext = Dict{Symbol,Any}(:redispatch => Redispatch(;
-                                    exception = Dict((:unit, 3) => :corrective)))) isa NetworkModel
-    end
-
     @testset "it is a generator that can only be switched on, to the cent" begin
         # a curtailable load is the load, and next to it a generator that sheds it at the same price
         load  = [1.0, 0.8, 0.4, 1.0]
@@ -310,26 +247,5 @@ const CL_HIGHS = JuMP.optimizer_with_attributes(HiGHS.Optimizer, "output_flag" =
         for n in 1:length(load)
             @test nw_solution(a, n)["unit"]["2"]["p_curt"] ≈ nw_solution(b, n)["unit"]["3"]["p_gen"] atol = 1e-7
         end
-    end
-
-    @testset "a roll updates its curtailment in place" begin
-        load = [1.0, 0.8, 0.4, 0.5]
-        dim  = Dimension(:time => length(load))
-        ld   = FixedLoad(; id = 2, node = 2, c_curt = [1000.0], p_set = nw_vector(dim, :time, load))
-        data = cl_line(ld; dim, market = nw_vector(dim, :time, load))
-        rd   = Redispatch(; monitored = [1])
-
-        # no step couples to another, so a window of two committing one is the whole problem,
-        # whether each is built or the first is updated into the next
-        whole  = solve_rd(data, LPFFormulation, CL_HIGHS; redispatch = rd)
-        built  = solve_rd(data, LPFFormulation, CL_HIGHS; redispatch = rd, horizon = 2, step = 1)
-        reused = solve_rd(data, LPFFormulation, CL_HIGHS; redispatch = rd, horizon = 2, step = 1,
-                          reuse = true)
-
-        # the branch carries 0.5: the part of the load above it is shed at 1000 and backed off at 10
-        @test whole["objective"] ≈ 1010.0 * (0.5 + 0.3) atol = 1e-6
-        @test built["objective"] ≈ whole["objective"] rtol = 1e-9
-        @test reused["objective"] ≈ whole["objective"] rtol = 1e-9
-        @test reused["horizon"]["built"] < built["horizon"]["built"]
     end
 end

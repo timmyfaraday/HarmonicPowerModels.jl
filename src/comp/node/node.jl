@@ -10,6 +10,7 @@
 ################################################################################
 # Changelog:                                                                   #
 # v0.4.0 - copied from NetworkModelBuilder.jl 3520cef                          #
+# v0.4.0 - redispatch and rolling horizon cut                                  #
 ################################################################################
 
 export Node, NodeType, PQ, PV, REF, ISOLATED, reference_nodes
@@ -422,11 +423,8 @@ The marginal cost of one more per unit **withdrawn** at node `i` at network
 index `nw` [currency/pu/h], or `nothing` where the solve provided no duals.
 
 This is the nodal price — the locational marginal price of an
-[`OptimalPowerFlowProblem`](@ref), and under a [`RedispatchProblem`](@ref) the
-marginal cost of relieving one more per unit of withdrawal with the measures
-that problem is allowed to take. Both are the same question asked of a different
-objective, which is why this reads the objective's dual rather than knowing
-anything about either.
+[`OptimalPowerFlowProblem`](@ref). It reads the objective's dual rather than
+knowing anything about the problem.
 
 # The sign
 

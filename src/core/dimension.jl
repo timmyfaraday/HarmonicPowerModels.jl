@@ -10,6 +10,7 @@
 ################################################################################
 # Changelog:                                                                   #
 # v0.4.0 - copied from NetworkModelBuilder.jl 3520cef                          #
+# v0.4.0 - redispatch and rolling horizon cut                                  #
 ################################################################################
 
 ################################################################################
@@ -298,7 +299,7 @@ next_ids(dim::Dimension, n::Int, name::Symbol) = _range_ids(dim, n, name, :after
 # A *period* groups the coordinates of one dimension into sub-horizons: the days
 # of a year of hours, the weeks of a season. It is what a constraint that holds
 # once per day rather than once per horizon is written against — a daily energy
-# limit, a storage cycle limit, the worst overload of a day.
+# limit, a storage cycle limit.
 #
 # There are two ways to say what the periods are, and they answer different
 # questions. A **regular** grouping is one number on the dimension as a whole,
@@ -428,8 +429,7 @@ Whether any field of the component `c` varies over the network index.
 The method is generated per component type: a field whose declared type cannot
 hold a [`NetworkVector`](@ref) is dropped when the type is compiled and the rest
 are read by a constant index. This is asked for every component at every network
-index, so a field loop with a runtime index, which boxes every field, was the
-largest single cost of a rolling horizon.
+index, where a field loop with a runtime index would box every field.
 """
 @generated function has_nw_data(c::T) where T
     checks = [:(is_nw_varying(getfield(c, $k))) for k in 1:fieldcount(T)

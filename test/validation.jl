@@ -10,6 +10,7 @@
 ################################################################################
 # Changelog:                                                                   #
 # v0.4.0 - copied from NetworkModelBuilder.jl 3520cef                          #
+# v0.4.0 - redispatch and rolling horizon cut                                  #
 ################################################################################
 
 # An impossible value used to travel on to the solver, which answered
@@ -100,12 +101,11 @@ end
         @test err isa ArgumentError
         @test occursin("generator 7", err.msg) && occursin("p_min", err.msg)
 
-        # an unbounded limit, a pinned one and the default price are not refused
+        # an unbounded limit and a pinned one are not refused
         @test Generator(; id = 1, node = 1).p_max == Inf
         @test Generator(; id = 1, node = 1).e_per_init == 0.0
         @test Generator(; id = 1, node = 1).q_min == -Inf
         @test Generator(; id = 1, node = 1, p_min = 0.4, p_max = 0.4).p_min == 0.4
-        @test isnan(Generator(; id = 1, node = 1).c_up)
     end
 
     @testset "a load and a shunt" begin
@@ -227,7 +227,6 @@ end
                     battery(e_min = 0.1, e_init = 0.05), battery(e_min = 0.1, e_fin = 0.05))
             @test_throws ArgumentError check_storage(data(bad))
             @test_throws ArgumentError instantiate_model(data(bad), OptimalPowerFlowProblem, LPFFormulation)
-            @test_throws ArgumentError instantiate_model(data(bad), RedispatchProblem, LPFFormulation)
         end
 
         # a load flow holds the setpoint and has no state of charge to bound
@@ -270,71 +269,6 @@ end
 
         # without a `:time` dimension nothing couples, and there is nothing to check
         @test check_storage(bounded_network(Dimension(), battery(e_init = 0.6))) === nothing
-    end
-
-    @testset "a market schedule is checked against the energy and the cycle budget" begin
-        dim = Dimension(:time => 3)
-        scheduled(p; dim = dim, kw...) = bounded_network(dim, Storage(;
-            id = 3, node = 2, e_max = 0.5, e_init = 0.5, p_chg_max = 0.5, p_dch_max = 0.5,
-            η_chg = 1.0, η_dch = 1.0, p_set = p, kw...))
-
-        # 0.3 discharged for three steps from a full 0.5 runs out in the second
-        over = scheduled(0.3)
-        @test scheduled_energy(over, 3) isa NetworkVector
-        @test scheduled_energy(over, 3).data ≈ [0.2, -0.1, -0.4]
-        @test scheduled_energy(scheduled(0.1), 3).data ≈ [0.4, 0.3, 0.2]
-
-        @test check_storage(scheduled(0.1)) === nothing
-        err = refusal(() -> check_storage(over))
-        @test err isa ArgumentError
-        @test occursin("storage 3", err.msg) && occursin("network index 2", err.msg)
-        @test check_storage(over; schedule = false) === nothing
-
-        # only a redispatch reads `p_set` as a schedule: an optimal power flow
-        # chooses the dispatch and a load flow holds it
-        @test_throws ArgumentError instantiate_model(over, RedispatchProblem, LPFFormulation)
-        @test instantiate_model(over, RedispatchProblem, LPFFormulation; schedule = false) isa NetworkModel
-        @test instantiate_model(over, OptimalPowerFlowProblem, LPFFormulation) isa NetworkModel
-        @test instantiate_model(over, LoadFlowProblem, LPFFormulation) isa NetworkModel
-
-        # the losses are in the energy: 0.1 out of the unit costs 0.2 of the store
-        lossy = scheduled(0.1; η_dch = 0.5)
-        @test scheduled_energy(lossy, 3).data ≈ [0.3, 0.1, -0.1]
-        @test_throws ArgumentError check_storage(lossy)
-        charging = scheduled(-0.1; η_chg = 0.5, e_init = 0.0)
-        @test scheduled_energy(charging, 3).data ≈ [0.05, 0.10, 0.15]
-
-        # a step of a quarter of an hour moves a quarter of the energy
-        quarter = Dimension(:time => [Dict{Symbol,Any}(:duration => 0.25) for _ in 1:4])
-        @test scheduled_energy(scheduled(0.4; dim = quarter), 3).data ≈ [0.4, 0.3, 0.2, 0.1]
-
-        # a unit out of service holds what it has
-        away = scheduled(0.1; status = nw_vector(dim, [true, false, true]))
-        @test scheduled_energy(away, 3).data ≈ [0.4, 0.4, 0.3]
-
-        # what it can be asked of is a unit that exists and stores
-        @test_throws ArgumentError scheduled_energy(over, 1)
-        @test_throws ArgumentError scheduled_energy(over, 99)
-        @test_throws ArgumentError scheduled_energy(scheduled(0.1; dim = Dimension()), 3)
-
-        # the cycle budget: a cycle counts half of what goes in and what comes out of
-        # the store, and the budget holds over any 24 hours, not only a calendar day
-        hourly = Dimension(:time => 48)
-        swing(k, active) = bounded_network(hourly, Storage(;
-            id = 3, node = 2, e_max = 0.5, e_init = 0.2, p_chg_max = 0.5, p_dch_max = 0.5,
-            η_chg = 1.0, η_dch = 1.0, k_cycl_max = k,
-            p_set = nw_vector(hourly, [n in active ? (isodd(n) ? 0.2 : -0.2) : 0.0 for n in 1:48])))
-
-        # 24 hours of swinging 0.2 up and down count 24 * 0.1 = 2.4 pu·h
-        @test check_storage(swing(5.0, 1:48)) === nothing            # budget 5 * 0.5 = 2.5
-        @test_throws ArgumentError check_storage(swing(4.0, 1:48))   # budget 2.0
-        @test check_storage(swing(Inf, 1:48)) === nothing
-
-        # eight steps across midnight count 0.8, 0.4 on each side of it
-        @test_throws ArgumentError check_storage(swing(1.0, 21:28))  # budget 0.5
-        @test check_storage(swing(1.6, 21:28)) === nothing           # budget 0.8
-        err = refusal(() -> check_storage(swing(1.0, 21:28)))
-        @test occursin("storage 3", err.msg) && occursin("k_cycl_max", err.msg)
     end
 
     @testset "a terminal condition" begin

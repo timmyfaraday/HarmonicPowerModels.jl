@@ -10,6 +10,7 @@
 ################################################################################
 # Changelog:                                                                   #
 # v0.4.0 - copied from NetworkModelBuilder.jl 3520cef                          #
+# v0.4.0 - redispatch and rolling horizon cut                                  #
 ################################################################################
 
 "case5 with edge 5, which has a turns ratio, rebuilt as a transformer carrying `extra`"
@@ -499,10 +500,7 @@ const PRICES = [10.0, 100.0, 50.0]
                                LPFFormulation)
         for key in (:p_chg, :p_dch)
             @test JuMP.coefficient(network_cost(nm, 2), _HPM.var(nm, key, 3; nw = 2)) ≈ 20.0 / (2 * 0.5)
-            @test JuMP.coefficient(horizon_cost(nm), _HPM.var(nm, key, 3; nw = 2)) ≈ 0.0
         end
-        @test period_cost(nm, Storage, 3; nw = 1) == 0.0
-        @test period_cost(nm, FixedLoad, 2; nw = 1) == 0.0
     end
 
     @testset "a price per cycle counts the length of a step once" begin
@@ -744,20 +742,6 @@ const PRICES = [10.0, 100.0, 50.0]
         @test !occursin("relaxation gap", sprint(print_summary, unrefined))
     end
 
-    @testset "a roll builds a window again when the one before it refined" begin
-        highs = JuMP.optimizer_with_attributes(HiGHS.Optimizer, "output_flag" => false)
-        roll(st) = quiet(() -> solve_rolling_horizon(surplus_network(st; steps = 4), OptimalPowerFlowProblem,
-                                                     LPFFormulation, highs; horizon = 2, step = 1,
-                                                     reuse = true))
-
-        # a model that refined holds binaries and rows its successor would not have written
-        relaxed = roll(surplus_battery())
-        refined = roll(surplus_battery(exact = EXACT))
-        @test refined["horizon"]["built"] > relaxed["horizon"]["built"]
-        @test any(haskey(w, "relaxation_gap") for w in refined["horizon"]["window"])
-        @test !any(haskey(w, "relaxation_gap") for w in relaxed["horizon"]["window"])
-    end
-
     @testset "an outage of a storage unit is its status, and it holds its energy across the gap" begin
         prices = [10.0, 10.0, 100.0, 10.0, 100.0]
         dim    = Dimension(:time => 5)
@@ -803,14 +787,6 @@ const PRICES = [10.0, 100.0, 50.0]
         @test energy_at(nm, 3, 1) == 0.3
         @test energy_at(nm, 3, 2) === _HPM.var(nm, :e_stor, 3; nw = 2)
         @test energy_at(nm, 3, 3) === energy_at(nm, 3, 2) && energy_at(nm, 3, 4) === energy_at(nm, 3, 2)
-
-        # a roll whose boundary falls inside the gap carries the energy it held, not the one it started with
-        roll(data) = quiet(() -> solve_rolling_horizon(data, OptimalPowerFlowProblem, LPFFormulation, highs;
-                                                       horizon = 3, step = 1))
-        rolled = roll(network(dim, prices; status = gone))
-        stalled = roll(network(dim, prices; p_chg_max = none, p_dch_max = none))
-        @test rolled["objective"] ≈ stalled["objective"] atol = 1e-6
-        @test energy(rolled, [1, 4, 5]) ≈ energy(stalled, [1, 4, 5]) atol = 1e-6
 
         # the cycle limit holds over the steps it is in service for, also when it is out at the first
         capped = network(dim4, [10.0, 100.0, 10.0, 100.0]; k_cycl_max = 0.2,
@@ -1004,62 +980,6 @@ const PRICES = [10.0, 100.0, 50.0]
 
         @test_throws ArgumentError Storage(; id = 3, node = 2, e_fin = -1.0)
         @test isnan(Storage(; id = 3, node = 2).e_fin)
-    end
-
-    @testset "only the window that closes a horizon carries its target" begin
-        pinned = Storage(; id = 3, node = 2, e_max = 0.5, e_init = 0.2,
-                         e_fin = 0.2, p_chg_max = 0.2, p_dch_max = 0.2)
-
-        # the target is released, and nothing else about the unit is touched
-        released = interior_state(pinned)
-        @test isnan(released.e_fin)
-        @test released.e_init == pinned.e_init
-        @test released.e_max == pinned.e_max
-        @test released.p_chg_max == pinned.p_chg_max
-
-        # a unit with no target, and anything that is not a storage unit, is
-        # returned as it is
-        loose = Storage(; id = 3, node = 2, e_max = 0.5)
-        @test interior_state(loose) === loose
-        @test interior_state(Node(; id = 1)) isa Node
-
-        # a pin, a cyclic end and a floor belong to the end of the problem; a price on the end
-        # belongs to the end of every window, which is what it is for
-        kept = Storage(; id = 3, node = 2, e_max = 0.5, e_init = 0.2, p_chg_max = 0.2, p_dch_max = 0.2,
-                       terminal = [Floor(0.1), Value(90.0)])
-        @test only(interior_state(kept).terminal) isa Value
-        @test isempty(interior_state(Storage(; id = 3, node = 2, e_max = 0.5, terminal = Cyclic())).terminal)
-        @test isempty(interior_state(Storage(; id = 3, node = 2, e_max = 0.5, terminal = [Pin(0.2), Floor(0.1)])).terminal)
-        for priced in (Soft(0.2; c_dn = 1.0), Quad(0.2; weight = 1.0))
-            st = Storage(; id = 3, node = 2, e_max = 0.5, terminal = priced)
-            @test only(interior_state(st).terminal) isa typeof(priced)
-        end
-        @test interior_state(kept) !== kept
-    end
-
-    @testset "a price on the end of every window stops a roll from draining the unit" begin
-        prices = [10.0, 10.0, 10.0, 10.0, 10.0, 100.0, 100.0, 100.0]
-        drain(terminal) = price_network(prices; extra = Dict{Int,AbstractUnit}(3 => Storage(;
-            id = 3, node = 2, e_max = 0.5, e_init = 0.0, p_chg_max = 0.2, p_dch_max = 0.2,
-            η_chg = 0.95, η_dch = 0.95, terminal)))
-        # a simplex solver, which picks a vertex among equal costs where an interior point picks the middle
-        highs   = JuMP.optimizer_with_attributes(HiGHS.Optimizer, "output_flag" => false)
-        perfect = quiet(() -> solve_model(drain(AbstractTerminal[]), OptimalPowerFlowProblem,
-                                          LPFFormulation, highs))["objective"]
-        extra(h, terminal = AbstractTerminal[]) = quiet(() -> solve_rolling_horizon(
-            drain(terminal), OptimalPowerFlowProblem, LPFFormulation, highs;
-            horizon = h, step = 1))["objective"] - perfect
-
-        # with no price on the end a roll spends the energy before a peak it cannot see
-        @test perfect ≈ 27.763 atol = 5e-3
-        @test [extra(h) for h in 2:5] ≈ [26.2, 10.1, 8.4, 0.0] atol = 0.1
-
-        # priced below what the peak pays after the losses, 100 x 0.95 = 95, it does not
-        @test all(abs(extra(h, Value(90.0))) < 1e-6 for h in 2:5)
-
-        # priced above it the unit keeps its energy to the end and the roll pays for the steps it
-        # did not sell, 47.5 for 0.5 pu·h at 95; the value it keeps is not in what a roll reports
-        @test extra(3, Value(500.0)) ≈ 47.5 atol = 1e-3
     end
 
 

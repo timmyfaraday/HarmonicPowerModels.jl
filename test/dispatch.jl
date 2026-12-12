@@ -10,6 +10,7 @@
 ################################################################################
 # Changelog:                                                                   #
 # v0.4.0 - copied from NetworkModelBuilder.jl 3520cef                          #
+# v0.4.0 - redispatch and rolling horizon cut                                  #
 ################################################################################
 
 @testset "problem and formulation dispatch" begin
@@ -17,7 +18,6 @@
     @testset "the type hierarchies" begin
         @test LoadFlowProblem          <: AbstractPowerFlowProblem <: AbstractProblemType
         @test OptimalPowerFlowProblem  <: AbstractDispatchProblem  <: AbstractProblemType
-        @test RedispatchProblem        <: AbstractDispatchProblem
         @test IVRFormulation           <: AbstractCurrentFormulation <: AbstractACFormulation
         @test ACPFormulation           <: AbstractPowerFormulation   <: AbstractACFormulation
         @test LPFFormulation           <: AbstractLinearizedFormulation      <: AbstractFormulationType
@@ -41,7 +41,6 @@
     @testset "the implemented combinations" begin
         @test (LoadFlowProblem, IVRFormulation) in implemented_models()
         @test (OptimalPowerFlowProblem, IVRFormulation) in implemented_models()
-        @test (RedispatchProblem, IVRFormulation) in implemented_models()
     end
 
     @testset "an unsupported combination reports what is available" begin
@@ -58,13 +57,13 @@
         @test occursin("LoadFlowProblem with IVRFormulation", err.msg)
 
         err = try
-            instantiate_model(data, RedispatchProblem, ACRFormulation)
+            instantiate_model(data, OptimalPowerFlowProblem, ACRFormulation)
         catch e
             e
         end
         @test err isa ErrorException
         @test occursin("ACRFormulation", err.msg)
-        @test occursin("RedispatchProblem with IVRFormulation", err.msg)
+        @test occursin("OptimalPowerFlowProblem with IVRFormulation", err.msg)
     end
 
     @testset "the problem type changes the model" begin
