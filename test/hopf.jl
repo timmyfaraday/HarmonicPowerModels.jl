@@ -110,8 +110,10 @@ Example considering harmonic optimal power flow for a two-bus example.
             # solved: a feasibility problem (zero objective), on which Ipopt stops at its
             # acceptable tolerance on some platforms (Linux CI)
             @test results_w["termination_status"] in (LOCALLY_SOLVED, ALMOST_LOCALLY_SOLVED)
-            # objective value
-            @test results_w["objective"] ≈ 0.0
+            # objective value: zero up to Ipopt's tolerance, which leaves about
+            # 3e-6 on macOS (aarch64) since the magnetising current is in the
+            # phase base
+            @test isapprox(results_w["objective"], 0.0, atol=1e-5)
         end
     end
 
