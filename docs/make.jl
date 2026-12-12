@@ -1,27 +1,15 @@
 using Documenter
 using HarmonicPowerModels
 
+# v0.4.0 is being rebuilt; the manual and the API pages, with checkdocs = :all,
+# return in phase 7 of the rebuild
 makedocs(
-    modules     = [HarmonicPowerModels],
-    format      = Documenter.HTML(mathengine = Documenter.MathJax()),
-    sitename    = "HarmonicPowerModels.jl",
-    authors     = "Tom Van Acker",
-    pages       =   [    "Home"                   => "index.md",
-                         "Components"             => 
-                         [    "Bus"               => "bus.md",
-                              "Reference Bus"     => "ref_bus.md",
-                              "Branch"            => "branch.md",
-                              "Transformer"       => "xfmr.md",
-                              "Harmonic Load"     => "load.md"
-                         ],
-                         "Problem Formulation"    =>
-                         [    "HPF"               => "power_flow.md",
-                              "HOPF"              => "optimal_power_flow.md",
-                              "HHC"               => "hosting_capacity.md"
-                         ],
-                         "Extensions" => ["LineCableModels" => "linecablemodels.md",
-                                          "Physical-input studies" => "linecablemodels_studies.md"]
-                    ]
+    modules  = [HarmonicPowerModels],
+    format   = Documenter.HTML(mathengine = Documenter.MathJax()),
+    sitename = "HarmonicPowerModels.jl",
+    authors  = "Tom Van Acker",
+    checkdocs = :none,
+    pages    = ["Home" => "index.md"]
 )
 
 deploydocs(
