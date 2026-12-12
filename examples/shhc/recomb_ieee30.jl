@@ -21,7 +21,7 @@
 # Author: Tom Van Acker                                                          #
 ################################################################################
 
-include(joinpath(@__DIR__, "diag_binding_ieee30.jl"))
+include(joinpath(@__DIR__, "binding_ieee30.jl"))
 
 iec_alpha(h) = h < 10 ? 1.4 : 2.0
 lawsum(m, α) = sum(m .^ α)^(1 / α)

@@ -1,121 +1,139 @@
 ################################################################################
 # HarmonicPowerModels.jl                                                       #
-# Extension package of PowerModels.jl for Steady-State Power System            #
-# Optimization with Power Harmonics.                                           #
+# Steady-state power system optimization with power harmonics.                 #
 # See http://github.com/timmyfaraday/HarmonicPowerModels.jl                    #
 ################################################################################
-# Authors: Tom Van Acker, Frederik Geth, Hakan Ergun                           #
+# Authors: Tom Van Acker                                                       #
+################################################################################
+# Copied from NetworkModelBuilder.jl 3520cef (its v0.17.0):                    #
+#   src/NetworkModelBuilder.jl                                                 #
 ################################################################################
 # Changelog:                                                                   #
-# v0.2.0 - reviewed TVA                                                        #
-# v0.2.1 - reviewed TVA                                                        #
+# v0.4.0 - copied from NetworkModelBuilder.jl 3520cef                          #
+# v0.4.0 - redispatch and rolling horizon cut                                  #
 ################################################################################
 
 module HarmonicPowerModels
 
-    # using pkgs 
-    using ProgressMeter
-
     # import pkgs
-    import ForwardDiff
     import JuMP
-    import MathOptInterface
+    import MathOptInterface as MOI
+    import Printf
 
-    import PowerModels
-    import InfrastructureModels
-
-    import SignalDecomposition
-    import Interpolations
-    import Distributions
-    import Random
-    import Statistics
-    import LinearAlgebra
-    import SparseArrays
-
-    # import function to overwrite
-    import InfrastructureModels: replicate
-
-    # pkg constants 
+    # pkg constants
     const _HPM = HarmonicPowerModels
-
-    const _MOI = MathOptInterface
-
-    const _PMs = PowerModels
-    const _IMs = InfrastructureModels
-    
-    const _SPA = SparseArrays
-
-    const _SDC = SignalDecomposition
-    const _INT = Interpolations
-
-    # const 
-    const freq = 50.0
-
-    # funct
-    fundamental(pm) = 1
-    sorted_nw_ids(pm) = sort(collect(_PMs.nw_ids(pm)))
 
     # paths
     const BASE_DIR = dirname(@__DIR__)
 
-    # include
-    include("core/base.jl")
-    include("core/pce_basis.jl")    # unified PolyChaos-based PCE workspace
-    include("core/exact_moments.jl") # exact moments of squared harmonic magnitudes
+    # include — core
     include("core/types.jl")
-    include("core/constraint_template.jl")
-    include("core/data.jl")
-    include("core/zero_sequence.jl")
-    include("core/variable.jl")
+    include("core/dimension.jl")
+    include("core/network.jl")
+    include("core/model.jl")
+    include("core/rebuild.jl")
+    include("core/window.jl")
 
-    include("form/iv.jl")
-    include("form/iv_pce.jl")
+    "`include` every `.jl` file under `src/<dir>`, the file named like its own directory first"
+    function _include_dir(dir::AbstractString)
+        root = joinpath(@__DIR__, dir)
+        for (path, subdirs, files) in walkdir(root)
+            # a file added here changes no file the compiled package already tracks
+            include_dependency(path)
+            sort!(subdirs)
+            jl      = sort!(filter(f -> endswith(f, ".jl"), files))
+            self    = basename(path) * ".jl"
+            ordered = self in jl ? [self; filter(!=(self), jl)] : jl
+            for f in ordered
+                include(joinpath(path, f))
+            end
+        end
+        return nothing
+    end
 
-    include("prob/hopf.jl")
-    include("prob/hpf.jl")
-    include("prob/hhc.jl")
-    include("prob/shhc.jl")
+    # include — components, following the (I, E, U) hierarchy; each directory
+    # is walked rather than listed, so a new component type needs no edit here
+    _include_dir("comp/node")
+    _include_dir("comp/edge")
+    _include_dir("comp/unit")
 
-    include("robust/threads.jl")
-    include("robust/network_model.jl")
-    include("robust/fast_eval.jl")
-    include("robust/sampling.jl")
-    include("robust/oracle.jl")
-    include("robust/cutting_set.jl")
+    # include — core, depending on the components
+    include("core/island.jl")
+    include("core/objective.jl")
+    include("core/solution.jl")
 
-    include("util/imp.jl")
-    include("util/init.jl")
-    include("util/ref.jl")
-    include("util/sol.jl")
-    include("util/xfmr_magn.jl")
-    include("util/harmonic_admittance.jl")
-    include("core/lp_reduction.jl")
+    # include — problems
+    include("prob/lf.jl")
+    include("prob/opf.jl")
 
-    # export
+    # include — input and output
+    include("io/common.jl")
+    include("io/tables.jl")
+    include("io/matpower.jl")
+    include("io/dashboard.jl")
+
+    # export — paths
     export BASE_DIR
-    export dHHC_NLP, dHHC_SOC
-    export sHHC_QCQP, sHHC_SOC
 
-    export replicate, merge_bus_couplers!
-    export solve_hpf, solve_hopf, solve_hhc, solve_shhc
-    export update_hdata_with_pce_data!, update_hdata_with_angle_offsets!
+    # export — problem types
+    export AbstractProblemType, AbstractPowerFlowProblem, AbstractDispatchProblem
+    export LoadFlowProblem, OptimalPowerFlowProblem
 
-    export calculate_pos_seq_harmonic_impedance
-    export build_harmonic_Ybus, harmonic_transfer_impedance, bus_voltage_limits
-    export reduced_harmonic_impedance, constructive_worst_case_angles, recentre_angle_ranges
-    export empirical_lambdas, solve_shhc_calibrated
-    export shhc_moments, shhc_master, add_shhc_constraints!
-    export ShhcConstraint, shhc_constraints, add_shhc_constraint!, constraint_value, normalized_violation
-    export ParameterBox, latent, nominal_point
-    export AbstractNetworkModel, ScaledBranchModel, ExactPiModel, uncertain_branches, branch_data
-    export networks_at, hdata_at, harmonic_network, harmonic_sequence, admittance_at, moments_at
-    export Resonance, reduced_admittance, modal_scan, locate_resonance, resonance_sensitivity
-    export Seed, resonance_seeds, background_points
-    export ParameterDictionary, build_dictionary, dictionary_violations, add_point!, add_points!
-    export OracleResult, pessimize!, max_violation
-    export solve_rhhc, posterior_check
-    export NetworkCache, ConstraintEvaluator, fast_admittance, fast_violation, fast_violation_gradient
-    export compute_C_coefficients, compute_alpha, compute_C_scalar
-    export lp_solution, compare_shared_vs_independent
-    
+    # export — formulation types
+    export AbstractFormulationType, AbstractACFormulation, AbstractLinearizedFormulation
+    export AbstractCurrentFormulation, AbstractPowerFormulation
+    export IVRFormulation, ACPFormulation, ACRFormulation, LPFFormulation
+
+    # export — network index
+    export Dimension, add_dimension
+    export dim_names, has_dim, dim_length, dim_position, dim_prop, dim_meta, coordinates
+    export nw_ids, similar_id, similar_ids, first_id, last_id, is_first_id, is_last_id
+    export prev_id, next_id, prev_ids, next_ids
+    export period_id, period_ids, is_first_period_id, is_last_period_id, period_count
+
+    # export — network dependent data
+    export NetworkVector, NetworkQuantity
+    export nw_value, nw_values, nw_vector, nw_component
+    export is_nw_varying, has_nw_data, all_nw
+
+    # export — extended graph
+    export AbstractComponent, AbstractNode, AbstractEdge, AbstractUnit
+    export Arc, Topology, Network, NetworkData
+    export set_dimension, replicate
+    export network, dimension, s_base_mva, topology, topologies, switchable, nw_id_default
+    export nodes, edges, units, arcs, node, edge, unit
+    export node_arcs, node_units, edge_arcs, ids, islands
+    export component_id, status, is_active, terminals, nterminals, connects, can_open
+    export edge_id, terminal_id, node_id
+
+    # export — model
+    export constrain!, variable!, variables!, variable_container!, bound!
+    export registered_constraints
+    export NetworkModel, problem_type, formulation_type
+    export instantiate_model, build_model!, update_model!, optimize_model!, solve_model
+    export refine!
+    export check_islands
+    export register_model!, implemented_models
+
+    # export — objective
+    export objective, objective_generation_cost, network_weight, default_weight
+    export network_cost, minimize_network_cost, dispatch_cost
+    export period_weight, terminal_cost
+
+    # export — solution
+    export build_solution, nw_solution, print_summary, solution, solution_tables
+
+    # export — windows over a dimension
+    export window, window_indices
+    export same_topology, same_structure, structure_gates, structure_varies
+
+    # export — problems
+    export solve_lf, solve_opf
+
+    # export — input and output
+    export parse_file, parse_matpower, parse_tables, parse_arrow, component_types
+
+    # export — security screening output, e.g. towards a dashboard
+    export security_tables, write_security_tables
+
 end

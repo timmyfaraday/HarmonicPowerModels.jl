@@ -1,79 +1,174 @@
 ################################################################################
 # HarmonicPowerModels.jl                                                       #
-# Extension package of PowerModels.jl for Steady-State Power System            #
-# Optimization with Power Harmonics.                                           #
+# Steady-state power system optimization with power harmonics.                 #
 # See http://github.com/timmyfaraday/HarmonicPowerModels.jl                    #
 ################################################################################
 # Authors: Tom Van Acker                                                       #
 ################################################################################
+# Copied from NetworkModelBuilder.jl 3520cef (its v0.17.0):                    #
+#   src/core/types.jl                                                          #
+################################################################################
 # Changelog:                                                                   #
-# v0.2.0 - reviewed TVA                                                        #
-# v0.2.1 - reviewed TVA                                                        #
+# v0.4.0 - copied from NetworkModelBuilder.jl 3520cef                          #
+# v0.4.0 - redispatch and rolling horizon cut                                  #
+################################################################################
+
+################################################################################
+# Problem types                                                                #
 ################################################################################
 
 """
-Deterministic Harmonic Hosting Capacity (NLP)
+    AbstractProblemType
+
+Root of the problem type hierarchy. A problem type answers the question *which
+question is being asked of the network*: which components are modelled, which
+degrees of freedom are free, which are fixed by a setpoint, and what is being
+optimized.
+
+Together with an [`AbstractFormulationType`](@ref) it fully determines the
+variables, constraints and objective of the resulting optimization problem
+through multiple dispatch on [`NetworkModel{P,F}`](@ref).
+
+All types in this hierarchy are abstract and are used purely as dispatch tags:
+they are never instantiated. Extension packages specialise a problem by
+subtyping an existing leaf, e.g.,
+
+```julia
+abstract type MyOptimalPowerFlowProblem <: OptimalPowerFlowProblem end
+```
 """
-mutable struct dHHC_NLP <: _PMs.AbstractIVRModel _PMs.@pm_fields end
+abstract type AbstractProblemType end
 
-"""
-Deterministic Harmonic Hosting Capacity (SOC)
-"""
-mutable struct dHHC_SOC <: _PMs.AbstractIVRModel _PMs.@pm_fields end
-
-"""
-    sHHC_QCQP <: _PMs.AbstractIVRModel
-
-Stochastic Harmonic Hosting Capacity solved as a non-convex Quadratically
-Constrained Quadratic Program (QCQP).
-
-Each harmonic unit's phase angle is modelled as a Beta-distributed random
-variable expanded in a degree-2 Jacobi polynomial chaos expansion (PCE).
-The resulting network equations couple PCE coefficients through the
-multiplication tensor, producing quadratic constraints:
-
-- Lifting (product) constraints for the k=0 PCE index are second-order cone
-  (SOC) inequalities that bound the 0-th moment of squared current magnitudes.
-- Lifting constraints for k≠0 PCE indices are quadratic equalities linking
-  higher-order coefficients.
-- Chance constraints on bus-voltage distortion and line-current magnitude are
-  enforced as SOC inequalities derived via the one-sided Cantelli bound:
-      P(X > μ + λ·σ) ≤ ε  ⟺  μ + λ(ε)·σ ≤ limit,  λ(ε) = √((1-ε)/ε)
-
-Recommended solvers: Ipopt (non-convex NLP mode) or Gurobi (non-convex QCQP).
-"""
-mutable struct sHHC_QCQP <: _PMs.AbstractIVRModel _PMs.@pm_fields end
+""
+abstract type AbstractPowerFlowProblem <: AbstractProblemType end
 
 """
-    sHHC_SOC <: _PMs.AbstractIVRModel
+    LoadFlowProblem <: AbstractPowerFlowProblem
 
-Stochastic Harmonic Hosting Capacity solved as a Second-Order Cone Program (SOCP).
-
-Applicable under the absolute-equality fairness assumption: all harmonic units
-are assigned an equal scalar hosting capacity I_h. The squared bus voltages and
-branch currents are then quadratic in I_h (computed analytically via the harmonic
-admittance matrix Y_h and the PCE multiplication tensor), so the chance
-constraints reduce to a small program in the per-harmonic variables I_h:
-
-- The individual-harmonic-distortion (IHD) chance constraint is per harmonic and
-  factorises into a LINEAR bound on I_h².
-- The total-harmonic-distortion (THD), RMS-voltage (per bus) and RMS-current
-  (per branch) chance constraints couple the harmonics quadratically and become
-  SECOND-ORDER CONE constraints in I_h².
-
-Unit d hosts w_d·I_h, with w_d = 1 under `"absolute equality"` and
-`load["fairness_weight"]` under `"weighted equality"`. Each I_h is capped by the
-smallest `c_rating/w_d` among the harmonic units, mirroring the `cmd ≤ c_rating`
-bound of the dHHC and QCQP models.
-
-Because the single scalar I_h is what makes the formulation conic, only principles
-with fixed allocation ratios can be represented. `solve_shhc` rejects any other
-`hdata["principle"]` rather than ignoring it; use `sHHC_QCQP`, which carries a
-per-unit current variable.
-
-Both the Cantelli (one-sided Chebyshev) and the Gaussian chance-constraint
-bounds are supported via `pce_params["bound"]` (see `update_hdata_with_pce_data!`).
-Requires a conic (SOCP) solver — e.g. Mosek or Clarabel (HiGHS cannot handle the
-second-order cones).
+Determine the steady-state operating point of a network with all injections
+fixed by their setpoints. The reference node fixes the complex voltage, PV nodes
+fix the voltage magnitude and the active power of their generators, and PQ nodes
+fix the active and reactive power of their units. The problem is a feasibility
+problem: its objective is identically zero.
 """
-mutable struct sHHC_SOC <: _PMs.AbstractIVRModel _PMs.@pm_fields end
+abstract type LoadFlowProblem <: AbstractPowerFlowProblem end
+
+""
+abstract type AbstractDispatchProblem <: AbstractProblemType end
+
+"""
+    OptimalPowerFlowProblem <: AbstractDispatchProblem
+
+Minimize the total generation cost subject to the network physics, the operating
+limits of the units and the thermal and angular limits of the edges. Generator
+active and reactive power are free within their bounds, node voltage magnitudes
+are bounded, and the reference node fixes the voltage angle only.
+"""
+abstract type OptimalPowerFlowProblem <: AbstractDispatchProblem end
+
+################################################################################
+# Formulation types                                                            #
+################################################################################
+
+"""
+    AbstractFormulationType
+
+Root of the formulation type hierarchy. A formulation type answers the question
+*in which variables are the network physics written*: rectangular or polar
+voltage, current or power flow, exact or relaxed.
+
+Together with an [`AbstractProblemType`](@ref) it fully determines the
+variables, constraints and objective of the resulting optimization problem
+through multiple dispatch on [`NetworkModel{P,F}`](@ref).
+
+All types in this hierarchy are abstract and are used purely as dispatch tags:
+they are never instantiated. Extension packages specialise a formulation by
+subtyping an existing leaf, e.g.,
+
+```julia
+abstract type HarmonicIVRFormulation <: IVRFormulation end
+```
+"""
+abstract type AbstractFormulationType end
+
+""
+abstract type AbstractACFormulation <: AbstractFormulationType end
+
+"""
+    AbstractCurrentFormulation <: AbstractACFormulation
+
+Formulations whose edge and unit flow variables are currents.
+"""
+abstract type AbstractCurrentFormulation <: AbstractACFormulation end
+
+"""
+    IVRFormulation <: AbstractCurrentFormulation
+
+Current-voltage formulation in rectangular coordinates. Node voltages are
+represented by their real and imaginary part, and all flows by their real and
+imaginary current. The network physics are quadratic, which keeps the
+nonlinearity of the model low compared to the power based formulations.
+"""
+abstract type IVRFormulation <: AbstractCurrentFormulation end
+
+"""
+    AbstractPowerFormulation <: AbstractACFormulation
+
+Formulations whose edge and unit flow variables are active and reactive power.
+"""
+abstract type AbstractPowerFormulation <: AbstractACFormulation end
+
+"""
+    ACPFormulation <: AbstractPowerFormulation
+
+Power-voltage formulation in polar coordinates. Declared for completeness; no
+variables or constraints are implemented yet.
+"""
+abstract type ACPFormulation <: AbstractPowerFormulation end
+
+"""
+    ACRFormulation <: AbstractPowerFormulation
+
+Power-voltage formulation in rectangular coordinates. Declared for
+completeness; no variables or constraints are implemented yet.
+"""
+abstract type ACRFormulation <: AbstractPowerFormulation end
+
+"""
+    AbstractLinearizedFormulation <: AbstractFormulationType
+
+Formulations that linearize the network physics, giving up exactness for a model
+an ordinary linear or quadratic programming solver can take.
+
+These are deliberately not [`AbstractACFormulation`](@ref)s: a linearized model
+has no voltage magnitude and no reactive power, so the methods that write those
+must not apply to it.
+"""
+abstract type AbstractLinearizedFormulation <: AbstractFormulationType end
+
+"""
+    LPFFormulation <: AbstractLinearizedFormulation
+
+Linearized power flow: active power only, in the voltage angles.
+
+Three approximations get you here — every voltage magnitude is one per unit,
+reactive power is omitted, and angle differences are small enough that
+`sin θ ≈ θ` and `cos θ ≈ 1` — after which the flow of a two-terminal edge is
+
+```math
+p_{a^{\\text{f}}} = -b_{e} \\left(v^{\\text{a}}_{i} - v^{\\text{a}}_{j} - t^{\\text{a}}_{e}\\right),
+\\qquad
+p_{a^{\\text{t}}} = -p_{a^{\\text{f}}} ,
+```
+
+and the model is lossless, linear, and solvable without a nonlinear solver.
+
+This is what the literature calls the DC power flow, a name this package avoids:
+nothing about it involves direct current. It is a linearization of the
+alternating current equations around a flat voltage profile.
+
+See the manual for what survives the approximations and what does not — most
+notably that the angle of a [`Transformer`](@ref) winding remains a control here
+while its magnitude becomes inert.
+"""
+abstract type LPFFormulation <: AbstractLinearizedFormulation end

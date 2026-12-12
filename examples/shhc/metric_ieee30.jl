@@ -13,7 +13,7 @@
 # Author: Tom Van Acker                                                          #
 ################################################################################
 
-include(joinpath(@__DIR__, "diag_binding_ieee30.jl"))
+include(joinpath(@__DIR__, "binding_ieee30.jl"))
 
 function metric(scen, N, aref)
     data = ieee30_scenario(scen, ipopt)
