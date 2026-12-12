@@ -12,6 +12,7 @@
 # v0.4.0 - copied from NetworkModelBuilder.jl 3520cef                          #
 # v0.4.0 - redispatch and rolling horizon cut                                  #
 # v0.4.0 - storage, renewable, flexible load, dc link and switch cut           #
+# v0.4.0 - linearized formulation cut                                          #
 ################################################################################
 
 ################################################################################
@@ -228,9 +229,8 @@ conditionally needs a method here, or the answers [`same_structure`](@ref) gives
 about it will be wrong.
 
 The methods in this package correspond one for one to the guards in the model:
-the `isfinite` tests in `fnct_edge_rating!`, `fnct_edge_rating_linear!`,
-`_variable_generator_power` and `_variable_generator_active`, and the `±π/2`
-test in `fnct_edge_angle_difference!`.
+the `isfinite` tests in `fnct_edge_rating!` and `_variable_generator_power`,
+and the `±π/2` test in `fnct_edge_angle_difference!`.
 """
 structure_gates(::AbstractComponent) = ()
 

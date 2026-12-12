@@ -12,6 +12,7 @@
 # v0.4.0 - copied from NetworkModelBuilder.jl 3520cef                          #
 # v0.4.0 - redispatch and rolling horizon cut                                  #
 # v0.4.0 - storage, renewable, flexible load, dc link and switch cut           #
+# v0.4.0 - linearized formulation cut                                          #
 ################################################################################
 
 using Test
@@ -53,7 +54,6 @@ include("networks.jl")
     include("dispatch.jl")
     include("lf.jl")
     include("opf.jl")
-    include("lpf.jl")
     include("powermodels.jl")
     include("transformer.jl")
     include("arc_controls.jl")

@@ -11,16 +11,15 @@
 # Changelog:                                                                   #
 # v0.4.0 - copied from NetworkModelBuilder.jl 3520cef                          #
 # v0.4.0 - redispatch and rolling horizon cut                                  #
+# v0.4.0 - linearized formulation cut                                          #
 ################################################################################
 
 export register_edge_type!, edge_types
 export variable_edge, variable_edge_terminal_current
-export variable_edge_terminal_flow, variable_edge_terminal_power
+export variable_edge_terminal_flow
 export fnct_edge, fnct_edge_limit, fnct_edge_coupling
 export solution_edge, solution_edge!
-export susceptance
 export fnct_edge_rating!, fnct_edge_angle_difference!
-export fnct_edge_flow_linear!, fnct_edge_rating_linear!, fnct_edge_angle_difference_linear!
 
 ################################################################################
 # Edge — registry                                                              #
@@ -123,9 +122,8 @@ end
 """
     variable_edge_terminal_flow(nm; nw)
 
-The flow variables every edge terminal has, whichever formulation is being
-built: currents under a [`IVRFormulation`](@ref), active power under a
-[`LPFFormulation`](@ref). A problem builder calls [`variable_edge`](@ref),
+The flow variables every edge terminal has: currents under a
+[`IVRFormulation`](@ref). A problem builder calls [`variable_edge`](@ref),
 which calls this, and so never has to ask which.
 """
 function variable_edge_terminal_flow end
@@ -133,26 +131,6 @@ function variable_edge_terminal_flow end
 variable_edge_terminal_flow(nm::NetworkModel{P,F}; nw::Int = nw_id_default(nm)
                            ) where {P<:AbstractProblemType,F<:IVRFormulation} =
     variable_edge_terminal_current(nm; nw)
-
-variable_edge_terminal_flow(nm::NetworkModel{P,F}; nw::Int = nw_id_default(nm)
-                           ) where {P<:AbstractProblemType,F<:LPFFormulation} =
-    variable_edge_terminal_power(nm; nw)
-
-"""
-    variable_edge_terminal_power(nm; nw)
-
-The active power flowing from a node into an edge terminal, one variable per
-arc, shared by every edge type. The linearized counterpart of
-[`variable_edge_terminal_current`](@ref).
-"""
-function variable_edge_terminal_power(nm::NetworkModel{P,F}; nw::Int = nw_id_default(nm)
-                                     ) where {P<:AbstractProblemType,F<:LPFFormulation}
-    A = arcs(nm; nw)
-
-    variables!(nm, :p_term, A; nw)
-
-    return nothing
-end
 
 """
     variable_edge(nm; nw)
@@ -299,106 +277,6 @@ function fnct_edge_angle_difference!(nm::NetworkModel, a_fr::Arc, a_to::Arc,
 end
 
 ################################################################################
-# Edge — the linearized two-terminal flow                                      #
-################################################################################
-
-"""
-    susceptance(r, x)
-
-The series susceptance of an impedance `z = r + jx`, i.e., the imaginary part of
-`1/z`:
-
-```math
-b = \\frac{-x}{r^2 + x^2} .
-```
-
-The resistance is kept. Dropping it as well, `b = -1/x`, is the other common
-convention and gives Matpower's DC model; the three approximations this package
-makes — unit voltage magnitude, no reactive power, small angles — do not require
-it.
-"""
-susceptance(r::Real, x::Real) = -x / (r^2 + x^2)
-
-"""
-    fnct_edge_flow_linear!(nm, e, a_fr, a_to, b, shift; nw)
-
-Add the linearized flow of a two-terminal edge,
-
-```math
-p_{a^{\\text{f}}} = -b_{e} \\left(v^{\\text{a}}_{i} - v^{\\text{a}}_{j} - t^{\\text{a}}_{e}\\right),
-\\qquad
-p_{a^{\\text{t}}} = -p_{a^{\\text{f}}} ,
-```
-
-where `shift` is the phase shift the edge applies, zero for a branch. The second
-equation is what makes the model lossless: whatever leaves one terminal arrives
-at the other.
-
-`shift` may be a number or a variable, which is what lets a winding of a
-[`Transformer`](@ref) that is a `pst` be a control here.
-"""
-function fnct_edge_flow_linear!(nm::NetworkModel, e::Int, a_fr::Arc, a_to::Arc,
-                                 b::Real, shift; nw::Int)
-    v_angl = var(nm, :v_angl; nw)
-    p_term = var(nm, :p_term; nw)
-    i, j = a_fr.node, a_to.node
-
-    return (
-        constrain!(nm, :cstr_edge_flow, (e, :fr),
-                   JuMP.@build_constraint(p_term[a_fr] == -b * (v_angl[i] - v_angl[j] - shift)); nw),
-        constrain!(nm, :cstr_edge_flow, (e, :to),
-                   JuMP.@build_constraint(p_term[a_to] == -p_term[a_fr]); nw),
-    )
-end
-
-"""
-    fnct_edge_rating_linear!(nm, e, arcs, s_max; nw)
-
-The rating at each terminal of an edge with any number of them in a linearized
-formulation: a bound on the terminal power, since with no reactive power in the
-model apparent power is active power. `s_max` is one number for every terminal
-or one per terminal, and a terminal whose rating is not finite has no row.
-Skipped where no terminal has a finite rating.
-
-```math
--s^{\\text{max}}_{a} \\le p_{a} \\le s^{\\text{max}}_{a} .
-```
-"""
-function fnct_edge_rating_linear!(nm::NetworkModel, e::Int, arcs,
-                                    s_max::Union{Real,AbstractVector}; nw::Int)
-    _any_finite(s_max) || return nothing
-
-    p_term = var(nm, :p_term; nw)
-
-    return [constrain!(nm, :cstr_edge_rating, (e, t),
-                       JuMP.@build_constraint(-_rating_at(s_max, t) <= p_term[a] <= _rating_at(s_max, t)); nw)
-            for (t, a) in enumerate(arcs) if isfinite(_rating_at(s_max, t))]
-end
-
-"""
-    fnct_edge_angle_difference_linear!(nm, a_fr, a_to, v_angl_min, v_angl_max; nw)
-
-Bound the voltage angle difference across a two-terminal edge in a linearized
-formulation, where the limit is already linear,
-
-```math
-\\theta^{\\text{min}}_{e} \\le v^{\\text{a}}_{i} - v^{\\text{a}}_{j} \\le \\theta^{\\text{max}}_{e} .
-```
-
-Skipped where the data leaves it unbounded.
-"""
-function fnct_edge_angle_difference_linear!(nm::NetworkModel, a_fr::Arc, a_to::Arc,
-                                             v_angl_min::Real, v_angl_max::Real; nw::Int)
-    v_angl_min > -pi / 2 || v_angl_max < pi / 2 || return nothing
-
-    v_angl = var(nm, :v_angl; nw)
-    i, j   = a_fr.node, a_to.node
-
-    return constrain!(nm, :cstr_edge_angle_difference, a_fr.edge,
-                      JuMP.@build_constraint(v_angl_min <= v_angl[i] - v_angl[j] <= v_angl_max); nw)
-end
-
-################################################################################
 # Edge — solution                                                              #
 ################################################################################
 
@@ -451,31 +329,3 @@ end
 "add the type specific entries of edge `e` to its solution dictionary"
 solution_edge!(::Dict{String,Any}, ::NetworkModel, ::Type{T}, ::Int, ::Int) where {T<:AbstractEdge} =
     nothing
-
-"the edge part of the solution under a linearized formulation"
-function solution_edge(nm::NetworkModel{P,F}, nw::Int; only::Union{Bool,Set{Int}} = true
-                      ) where {P<:AbstractProblemType,F<:LPFFormulation}
-    sol = Dict{String,Any}()
-    only === false && return sol
-    sizehint!(sol, _room(length(topology(nm; nw).edge), only))
-    for T in _EDGE_TYPES
-        es = _asked(ids(nm, T; nw), only)
-        isempty(es) && continue
-
-        p_term = var(nm, :p_term; nw)
-        for e in es
-            terminals = Dict{String,Any}()
-            for a in edge_arcs(nm, e; nw)
-                terminal         = Dict{String,Any}()
-                terminal["node"] = a.node
-                terminal["p_term"]    = JuMP.value(p_term[a])
-                terminals[string(a.terminal)] = terminal
-            end
-            entry = Dict{String,Any}("terminal" => terminals)
-            solution_edge!(entry, nm, T, e, nw)
-            sol[string(e)] = entry
-        end
-    end
-
-    return sol
-end

@@ -11,6 +11,7 @@
 # Changelog:                                                                   #
 # v0.4.0 - copied from NetworkModelBuilder.jl 3520cef                          #
 # v0.4.0 - storage, renewable, flexible load, dc link and switch cut           #
+# v0.4.0 - linearized formulation cut                                          #
 ################################################################################
 
 # Which nodes can exchange power, what a model does about an island that cannot
@@ -51,7 +52,7 @@
         @test islands(data; nw = 1) == islands(data)
         @test islands(data; without = [2]) == [[1, 2], [3], [4, 5]]
         @test islands(data; without = [1, 2, 3]) == [[i] for i in 1:5]
-        @test islands(instantiate_model(data, OptimalPowerFlowProblem, LPFFormulation;
+        @test islands(instantiate_model(data, OptimalPowerFlowProblem, IVRFormulation;
                                         build = false)) == islands(data)
 
         # an edge out of service is not there to join anything
@@ -84,16 +85,14 @@
         @test occursin("[3, 4]", msg) && occursin("network index 1", msg)
         @test occursin("no reference node and no source", msg)
 
-        # the model refuses it before it builds, in every formulation and problem
-        for (P, F) in ((LoadFlowProblem, IVRFormulation), (LoadFlowProblem, LPFFormulation),
-                       (OptimalPowerFlowProblem, IVRFormulation),
-                       (OptimalPowerFlowProblem, LPFFormulation))
-            @test_throws ArgumentError instantiate_model(data, P, F)
+        # the model refuses it before it builds, in every problem
+        for P in (LoadFlowProblem, OptimalPowerFlowProblem)
+            @test_throws ArgumentError instantiate_model(data, P, IVRFormulation)
         end
-        @test_throws ArgumentError solve_opf(data, LPFFormulation, OPTIMIZER)
+        @test_throws ArgumentError solve_opf(data, IVRFormulation, OPTIMIZER)
 
         # unless nobody asked for it to be built
-        @test instantiate_model(data, OptimalPowerFlowProblem, LPFFormulation;
+        @test instantiate_model(data, OptimalPowerFlowProblem, IVRFormulation;
                                 build = false) isa NetworkModel
 
         # a source is enough, a reference node is enough, and units are not needed
@@ -120,15 +119,13 @@
         @test islands(island) == [collect(1:13), [14]]
 
         for solve in (() -> solve_lf(island, IVRFormulation, OPTIMIZER),
-                      () -> solve_lf(island, LPFFormulation, OPTIMIZER),
-                      () -> solve_opf(island, IVRFormulation, OPTIMIZER),
-                      () -> solve_opf(island, LPFFormulation, OPTIMIZER))
+                      () -> solve_opf(island, IVRFormulation, OPTIMIZER))
             msg = message(() -> quiet(solve))
             @test msg !== nothing && occursin("[14]", msg)
         end
 
         # the network it was cut from is still fine
-        @test solve_lf(data, LPFFormulation, OPTIMIZER)["termination_status"] ==
+        @test solve_lf(data, IVRFormulation, OPTIMIZER)["termination_status"] ==
               JuMP.LOCALLY_SOLVED
     end
 
@@ -136,7 +133,7 @@
         data = toy(edges = [br(1, 1, 2), br(2, 3, 4)],
                    units = [gen(1, 1), load(2, 2), gen(3, 3), load(4, 4)])
 
-        for F in (IVRFormulation, LPFFormulation)
+        for F in (IVRFormulation,)
             nm = instantiate_model(data, OptimalPowerFlowProblem, F)
 
             @test collect(keys(_HPM.con(nm)[:cstr_node_voltage_reference])) == [1]
@@ -153,13 +150,13 @@
         # a network that has its reference node needs none
         whole = toy(edges = [br(1, 1, 2), br(2, 2, 3), br(3, 3, 4)],
                     units = [gen(1, 1), load(2, 2), load(3, 4)])
-        nm    = instantiate_model(whole, OptimalPowerFlowProblem, LPFFormulation)
+        nm    = instantiate_model(whole, OptimalPowerFlowProblem, IVRFormulation)
         @test isempty(_HPM.con(nm)[:cstr_node_voltage_anchor])
 
         # and a load flow anchors the same way
         lf = toy(edges = [br(1, 1, 2), br(2, 3, 4)],
                  units = [gen(1, 1), load(2, 2), gen(3, 3; p_set = 1.0), load(4, 4)])
-        pf = quiet(() -> solve_lf(lf, LPFFormulation, OPTIMIZER))
+        pf = quiet(() -> solve_lf(lf, IVRFormulation, OPTIMIZER))
         @test pf["termination_status"] == JuMP.LOCALLY_SOLVED
         @test nw_solution(pf)["node"]["3"]["v_angl"] ≈ 0 atol = 1e-6
     end

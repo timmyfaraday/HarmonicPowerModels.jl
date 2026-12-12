@@ -11,6 +11,7 @@
 # Changelog:                                                                   #
 # v0.4.0 - copied from NetworkModelBuilder.jl 3520cef                          #
 # v0.4.0 - redispatch and rolling horizon cut                                  #
+# v0.4.0 - linearized formulation cut                                          #
 ################################################################################
 
 export Node, NodeType, PQ, PV, REF, ISOLATED, reference_nodes
@@ -277,80 +278,8 @@ function fnct_node_voltage_limit(nm::NetworkModel{P,F}; nw::Int = nw_id_default(
 end
 
 ################################################################################
-# Node — the linearized formulation                                            #
+# Node — the anchor of an island                                               #
 ################################################################################
-
-"""
-    variable_node_voltage(nm; nw)
-
-Under a [`LPFFormulation`](@ref) the voltage magnitude is one by assumption, so
-the only voltage variable a node has is its angle.
-
-The angle is left unbounded whatever the problem: there is no magnitude to
-limit, and the angle differences that matter are bounded on the edges that span
-them.
-"""
-function variable_node_voltage(nm::NetworkModel{P,F}; nw::Int = nw_id_default(nm)
-                              ) where {P<:AbstractProblemType,F<:LPFFormulation}
-    I = ids(nm, Node; nw)
-
-    variables!(nm, :v_angl, I; nw,
-               start = i -> get(node(nm, i; nw).ext, :v_angl_init, 0.0))
-
-    return nothing
-end
-
-"""
-    fnct_node_balance(nm; nw)
-
-Active power balance at every in-service node,
-
-```math
-\\sum_{a \\in A(i)} p_{a} = \\sum_{u \\in U(i)} p_{u} .
-```
-
-The same statement as in the current based formulation, in active power alone:
-the arcs incident to a node against the units connected to it, with neither side
-needing to know what the other contains.
-"""
-function fnct_node_balance(nm::NetworkModel{P,F}; nw::Int = nw_id_default(nm)
-                                ) where {P<:AbstractProblemType,F<:LPFFormulation}
-    p_term, p_unit = var(nm, :p_term; nw), var(nm, :p_unit; nw)
-
-    balance = get!(() -> Dict{Int,Any}(), con(nm; nw), :cstr_node_balance)
-    for i in ids(nm, Node; nw)
-        A, U = node_arcs(nm, i; nw), node_units(nm, i; nw)
-
-        balance[i] = constrain!(nm, :cstr_node_balance, i, JuMP.@build_constraint(
-            sum(p_term[a] for a in A; init = 0.0) == sum(p_unit[u] for u in U; init = 0.0)); nw)
-    end
-
-    return nothing
-end
-
-"""
-    fnct_node_voltage_reference(nm; nw)
-
-Fix the angle of every reference node, `v^{\\text{a}}_{i} = v^{\\text{a,set}}_{i}`.
-
-Unlike the current based formulation this does not depend on the problem: the
-angle is the only thing a reference node has to give, so a power flow and a
-dispatch problem anchor it the same way.
-"""
-function fnct_node_voltage_reference(nm::NetworkModel{P,F}; nw::Int = nw_id_default(nm)
-                                          ) where {P<:AbstractProblemType,F<:LPFFormulation}
-    v_angl = var(nm, :v_angl; nw)
-
-    reference = get!(() -> Dict{Int,Any}(), con(nm; nw), :cstr_node_voltage_reference)
-    for i in reference_nodes(nm; nw)
-        reference[i] = constrain!(nm, :cstr_node_voltage_reference, i,
-            JuMP.@build_constraint(v_angl[i] == node(nm, i; nw).v_angl_set); nw)
-    end
-
-    fnct_node_voltage_anchor(nm; nw)
-
-    return nothing
-end
 
 """
     fnct_node_voltage_anchor(nm; nw)
@@ -385,33 +314,6 @@ function fnct_node_voltage_anchor(nm::NetworkModel{P,F}; nw::Int = nw_id_default
     return nothing
 end
 
-function fnct_node_voltage_anchor(nm::NetworkModel{P,F}; nw::Int = nw_id_default(nm)
-                                       ) where {P<:AbstractProblemType,F<:LPFFormulation}
-    v_angl = var(nm, :v_angl; nw)
-
-    anchor = get!(() -> Dict{Int,Any}(), con(nm; nw), :cstr_node_voltage_anchor)
-    for i in anchor_nodes(nm; nw)
-        anchor[i] = constrain!(nm, :cstr_node_voltage_anchor, i,
-            JuMP.@build_constraint(v_angl[i] == 0.0); nw)
-    end
-
-    return nothing
-end
-
-"""
-    fnct_node_voltage_setpoint(nm; nw)
-    fnct_node_voltage_limit(nm; nw)
-
-Nothing to do: a linearized formulation has no voltage magnitude to hold at a
-setpoint or between limits. The methods exist so that a problem builder can call
-them without asking which formulation it is building.
-"""
-fnct_node_voltage_setpoint(::NetworkModel{P,F}; nw::Int = 0
-                                ) where {P<:AbstractPowerFlowProblem,F<:LPFFormulation} = nothing
-
-fnct_node_voltage_limit(::NetworkModel{P,F}; nw::Int = 0
-                              ) where {P<:AbstractDispatchProblem,F<:LPFFormulation} = nothing
-
 ################################################################################
 # Node — the price of a node                                                   #
 ################################################################################
@@ -440,9 +342,8 @@ rather than left to the caller.
 Under an [`IVRFormulation`](@ref) the balance is Kirchhoff's current law, so its
 two duals price a per unit of **current** rather than of energy — see
 [`nodal_prices`](@ref) for how the active and reactive price are recovered from
-them. `active_nodal_price` returns the active one either way, so it means the same thing
-in both formulations, and [`reactive_nodal_price`](@ref) returns the other half, which
-a linearized formulation cannot produce at all.
+them. `active_nodal_price` returns the active one, and
+[`reactive_nodal_price`](@ref) returns the other half.
 
 # When there is none
 
@@ -456,16 +357,6 @@ Note that a [`LoadFlowProblem`](@ref) has a zero objective, so every price in on
 is zero. That is correct and says only that nothing was being minimized.
 """
 function active_nodal_price end
-
-function active_nodal_price(nm::NetworkModel{P,F}, i::Int; nw::Int = nw_id_default(nm)
-                           ) where {P,F<:LPFFormulation}
-    JuMP.has_duals(nm.model) || return nothing
-
-    balance = get(con(nm; nw), :cstr_node_balance, nothing)
-    (balance === nothing || !haskey(balance, i)) && return nothing
-
-    return _balance_price(balance[i])
-end
 
 function active_nodal_price(nm::NetworkModel{P,F}, i::Int; nw::Int = nw_id_default(nm)
                            ) where {P,F<:IVRFormulation}
@@ -485,9 +376,7 @@ end
 The marginal cost of one more per unit of **reactive** power withdrawn at node
 `i` at network index `nw`, or `nothing` where the solve provided no duals.
 
-The other half of [`nodal_prices`](@ref), and something only a formulation
-that carries reactive power has: a [`LPFFormulation`](@ref) drops it, so there is
-nothing there to price and asking says so rather than answering zero.
+The other half of [`nodal_prices`](@ref).
 """
 function reactive_nodal_price end
 
@@ -497,11 +386,6 @@ function reactive_nodal_price(nm::NetworkModel{P,F}, i::Int; nw::Int = nw_id_def
 
     return λ === nothing ? nothing : last(λ)
 end
-
-reactive_nodal_price(::NetworkModel{P,F}, ::Int; nw::Int = 0
-                    ) where {P,F<:AbstractLinearizedFormulation} =
-    error("reactive power plays no part in a linearized formulation, so a node has no " *
-          "reactive price in one; `active_nodal_price` gives the one it does have.")
 
 reactive_nodal_price(::NetworkModel{P,F}, ::Int; nw::Int = 0) where {P,F} =
     error("`reactive_nodal_price` is not defined for formulation `$F`; it needs a node " *
@@ -564,11 +448,6 @@ function nodal_prices(nm::NetworkModel{P,F}, i::Int; nw::Int = nw_id_default(nm)
     return _rotate_price(_balance_price(real), _balance_price(imag),
                          JuMP.value(var(nm, :v_real, i; nw)), JuMP.value(var(nm, :v_imag, i; nw)))
 end
-
-nodal_prices(::NetworkModel{P,F}, ::Int; nw::Int = 0
-            ) where {P,F<:AbstractLinearizedFormulation} =
-    error("a linearized formulation carries no reactive power, so a node has only the " *
-          "one price in one; `active_nodal_price` gives it.")
 
 nodal_prices(::NetworkModel{P,F}, ::Int; nw::Int = 0) where {P,F} =
     error("`nodal_prices` is not defined for formulation `$F`; it needs a node balance " *
@@ -641,32 +520,6 @@ function solution_node(nm::NetworkModel{P,F}, nw::Int; only::Union{Bool,Set{Int}
         λ === nothing && continue
         entry["dual_node_balance_p"]   = first(λ)
         entry["dual_node_balance_q"] = last(λ)
-    end
-
-    return sol
-end
-
-"the node part of the solution under a linearized formulation"
-function solution_node(nm::NetworkModel{P,F}, nw::Int; only::Union{Bool,Set{Int}} = true
-                      ) where {P<:AbstractProblemType,F<:LPFFormulation}
-    sol     = Dict{String,Any}()
-    only === false && return sol
-    balance = get(con(nm; nw), :cstr_node_balance, nothing)
-    duals   = JuMP.has_duals(nm.model) && balance !== nothing
-
-    is = _asked(ids(nm, Node; nw), only)
-    isempty(is) && return sol
-    sizehint!(sol, length(is))
-    v_angl = var(nm, :v_angl; nw)
-
-    for i in is
-        entry = Dict{String,Any}()
-        entry["v_angl"] = JuMP.value(v_angl[i])
-        entry["v_magn"] = 1.0
-        sol[string(i)] = entry
-
-        duals && haskey(balance, i) || continue
-        entry["dual_node_balance_p"] = _balance_price(balance[i])
     end
 
     return sol

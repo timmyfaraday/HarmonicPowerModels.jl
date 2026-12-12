@@ -11,6 +11,7 @@
 # Changelog:                                                                   #
 # v0.4.0 - copied from NetworkModelBuilder.jl 3520cef                          #
 # v0.4.0 - redispatch and rolling horizon cut                                  #
+# v0.4.0 - linearized formulation cut                                          #
 ################################################################################
 
 ################################################################################
@@ -133,42 +134,3 @@ Power-voltage formulation in rectangular coordinates. Declared for
 completeness; no variables or constraints are implemented yet.
 """
 abstract type ACRFormulation <: AbstractPowerFormulation end
-
-"""
-    AbstractLinearizedFormulation <: AbstractFormulationType
-
-Formulations that linearize the network physics, giving up exactness for a model
-an ordinary linear or quadratic programming solver can take.
-
-These are deliberately not [`AbstractACFormulation`](@ref)s: a linearized model
-has no voltage magnitude and no reactive power, so the methods that write those
-must not apply to it.
-"""
-abstract type AbstractLinearizedFormulation <: AbstractFormulationType end
-
-"""
-    LPFFormulation <: AbstractLinearizedFormulation
-
-Linearized power flow: active power only, in the voltage angles.
-
-Three approximations get you here — every voltage magnitude is one per unit,
-reactive power is omitted, and angle differences are small enough that
-`sin θ ≈ θ` and `cos θ ≈ 1` — after which the flow of a two-terminal edge is
-
-```math
-p_{a^{\\text{f}}} = -b_{e} \\left(v^{\\text{a}}_{i} - v^{\\text{a}}_{j} - t^{\\text{a}}_{e}\\right),
-\\qquad
-p_{a^{\\text{t}}} = -p_{a^{\\text{f}}} ,
-```
-
-and the model is lossless, linear, and solvable without a nonlinear solver.
-
-This is what the literature calls the DC power flow, a name this package avoids:
-nothing about it involves direct current. It is a linearization of the
-alternating current equations around a flat voltage profile.
-
-See the manual for what survives the approximations and what does not — most
-notably that the angle of a [`Transformer`](@ref) winding remains a control here
-while its magnitude becomes inert.
-"""
-abstract type LPFFormulation <: AbstractLinearizedFormulation end

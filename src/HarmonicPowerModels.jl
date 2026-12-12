@@ -12,6 +12,7 @@
 # v0.4.0 - copied from NetworkModelBuilder.jl 3520cef                          #
 # v0.4.0 - redispatch and rolling horizon cut                                  #
 # v0.4.0 - storage, renewable, flexible load, dc link and switch cut           #
+# v0.4.0 - linearized formulation cut                                          #
 ################################################################################
 
 module HarmonicPowerModels
@@ -81,9 +82,8 @@ module HarmonicPowerModels
     export LoadFlowProblem, OptimalPowerFlowProblem
 
     # export — formulation types
-    export AbstractFormulationType, AbstractACFormulation, AbstractLinearizedFormulation
-    export AbstractCurrentFormulation, AbstractPowerFormulation
-    export IVRFormulation, ACPFormulation, ACRFormulation, LPFFormulation
+    export AbstractFormulationType, AbstractACFormulation, AbstractCurrentFormulation
+    export AbstractPowerFormulation, IVRFormulation, ACPFormulation, ACRFormulation
 
     # export — network index
     export Dimension, add_dimension

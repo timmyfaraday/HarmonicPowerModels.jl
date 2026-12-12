@@ -11,13 +11,14 @@
 # Changelog:                                                                   #
 # v0.4.0 - copied from NetworkModelBuilder.jl 3520cef                          #
 # v0.4.0 - storage, renewable, flexible load, dc link and switch cut           #
+# v0.4.0 - linearized formulation cut                                          #
 ################################################################################
 
 export register_unit_type!, unit_types
 export variable_unit, variable_unit_injection
-export variable_unit_injection_current, variable_unit_injection_power
+export variable_unit_injection_current
 export fnct_unit, fnct_unit_coupling
-export fnct_unit_injection!, fnct_unit_power!
+export fnct_unit_power!
 export solution_unit, solution_unit!
 export time_step, require_time_dimension
 
@@ -73,36 +74,14 @@ end
 """
     variable_unit_injection(nm; nw)
 
-The injection variables every unit has, whichever formulation is being built:
-currents under a [`IVRFormulation`](@ref), active power under a
-[`LPFFormulation`](@ref).
+The injection variables every unit has: currents under a
+[`IVRFormulation`](@ref).
 """
 function variable_unit_injection end
 
 variable_unit_injection(nm::NetworkModel{P,F}; nw::Int = nw_id_default(nm)
                        ) where {P<:AbstractProblemType,F<:IVRFormulation} =
     variable_unit_injection_current(nm; nw)
-
-variable_unit_injection(nm::NetworkModel{P,F}; nw::Int = nw_id_default(nm)
-                       ) where {P<:AbstractProblemType,F<:LPFFormulation} =
-    variable_unit_injection_power(nm; nw)
-
-"""
-    variable_unit_injection_power(nm; nw)
-
-The active power a unit injects into its node, one variable per in-service unit,
-shared by every unit type. The linearized counterpart of
-[`variable_unit_injection_current`](@ref), and what makes
-[`fnct_node_balance`](@ref) a sum over `U(i)` here too.
-"""
-function variable_unit_injection_power(nm::NetworkModel{P,F}; nw::Int = nw_id_default(nm)
-                                      ) where {P<:AbstractProblemType,F<:LPFFormulation}
-    U = ids(nm, AbstractUnit; nw)
-
-    variables!(nm, :p_unit, U; nw)
-
-    return nothing
-end
 
 """
     variable_unit(nm; nw)
@@ -174,17 +153,6 @@ function fnct_unit_power!(nm::NetworkModel, u::Int, p, q; nw::Int)
         constrain!(nm, :cstr_unit_power, (u, :q),
                    JuMP.@build_constraint(q == v_imag[i] * i_unit_real[u] - v_real[i] * i_unit_imag[u]); nw))
 end
-
-"""
-    fnct_unit_injection!(nm, u, p; nw)
-
-Fix the active power unit `u` injects into its node, the linearized counterpart
-of [`fnct_unit_power!`](@ref). `p` is an injection, so a load hands in the
-negative of what it withdraws.
-"""
-fnct_unit_injection!(nm::NetworkModel, u::Int, p; nw::Int) =
-    constrain!(nm, :cstr_unit_injection, u,
-               JuMP.@build_constraint(var(nm, :p_unit, u; nw) == p); nw)
 
 ################################################################################
 # Unit — constraints across network indices                                    #
@@ -290,28 +258,3 @@ end
 "add the type specific entries of unit `u` to its solution dictionary"
 solution_unit!(::Dict{String,Any}, ::NetworkModel, ::Type{T}, ::Int, ::Int) where {T<:AbstractUnit} =
     nothing
-
-"the unit part of the solution under a linearized formulation"
-function solution_unit(nm::NetworkModel{P,F}, nw::Int; only::Union{Bool,Set{Int}} = true
-                      ) where {P<:AbstractProblemType,F<:LPFFormulation}
-    sol = Dict{String,Any}()
-    only === false && return sol
-    sizehint!(sol, _room(length(topology(nm; nw).unit), only))
-    for T in _UNIT_TYPES
-        us = _asked(ids(nm, T; nw), only)
-        isempty(us) && continue
-
-        type   = string(nameof(T))
-        p_unit = var(nm, :p_unit; nw)
-        for u in us
-            entry         = Dict{String,Any}()
-            entry["type"] = type
-            entry["node"] = node(unit(nm, u; nw))
-            entry["p_unit"]    = JuMP.value(p_unit[u])
-            solution_unit!(entry, nm, T, u, nw)
-            sol[string(u)] = entry
-        end
-    end
-
-    return sol
-end

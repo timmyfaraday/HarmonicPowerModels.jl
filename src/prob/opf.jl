@@ -10,6 +10,7 @@
 ################################################################################
 # Changelog:                                                                   #
 # v0.4.0 - copied from NetworkModelBuilder.jl 3520cef                          #
+# v0.4.0 - linearized formulation cut                                          #
 ################################################################################
 
 ################################################################################
@@ -36,15 +37,14 @@ objective stops being zero.
 | objective  | the total generation cost                                         |
 """
 build_model!(nm::NetworkModel{P,F}) where {P<:OptimalPowerFlowProblem,F<:IVRFormulation} = _build_optimal_power_flow!(nm)
-build_model!(nm::NetworkModel{P,F}) where {P<:OptimalPowerFlowProblem,F<:LPFFormulation} = _build_optimal_power_flow!(nm)
 
 """
     _build_optimal_power_flow!(nm)
 
-The body both formulations share. Every call in it is a dispatch point, so the
+The body every formulation shares. Every call in it is a dispatch point, so the
 definition of the problem says nothing about the formulation it is being built
-in; swapping `IVRFormulation` for `LPFFormulation` changes which methods these
-names resolve to and nothing else.
+in; another formulation changes which methods these names resolve to and nothing
+else.
 """
 function _build_optimal_power_flow!(nm::NetworkModel)
     for n in nw_ids(nm)
@@ -69,7 +69,6 @@ function _build_optimal_power_flow!(nm::NetworkModel)
 end
 
 register_model!(OptimalPowerFlowProblem, IVRFormulation)
-register_model!(OptimalPowerFlowProblem, LPFFormulation)
 
 """
     solve_opf(data, F, optimizer; kwargs...)

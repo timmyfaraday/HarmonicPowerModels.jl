@@ -11,12 +11,12 @@
 # Changelog:                                                                   #
 # v0.4.0 - copied from NetworkModelBuilder.jl 3520cef                          #
 # v0.4.0 - redispatch and rolling horizon cut                                  #
+# v0.4.0 - linearized formulation cut                                          #
 ################################################################################
 
 # Two nodes, a cheap generator on one and a dear one on the other, and a branch
-# between them that may or may not be able to carry the difference. The
-# linearized formulation is lossless, so every price below is one of the two
-# generation costs and nothing in between.
+# between them that may or may not be able to carry the difference. The branch
+# is lossless, so every price below is one of the two generation costs.
 
 "a two node network whose branch carries `rate`, or as much as it likes"
 function priced_network(; rate = Inf, pd = 1.0, dim::Dimension = Dimension())
@@ -40,7 +40,7 @@ prices(result, n = 1) = [nw_solution(result, n)["node"]["$i"]["dual_node_balance
 @testset "nodal prices" begin
 
     @testset "an uncongested network prices every node the same" begin
-        result = quiet(() -> solve_opf(priced_network(), LPFFormulation, OPTIMIZER))
+        result = quiet(() -> solve_opf(priced_network(), IVRFormulation, OPTIMIZER))
 
         @test result["dual_status"] == JuMP.FEASIBLE_POINT
         @test result["objective"] ≈ 10.0 atol = 1e-4
@@ -50,11 +50,12 @@ prices(result, n = 1) = [nw_solution(result, n)["node"]["$i"]["dual_node_balance
     end
 
     @testset "a congested corridor splits the price" begin
-        # the branch carries 0.4 of the 1.0 the load needs, so the dear
-        # generator makes the rest: 10(0.4) + 100(0.6) = 64
-        result = quiet(() -> solve_opf(priced_network(; rate = 0.4), LPFFormulation,
+        # the branch carries about 0.4 of the 1.0 the load needs, its rating being on the
+        # power at the voltage it finds, so the dear one makes the rest: 10(0.4) + 100(0.6)
+        result = quiet(() -> solve_opf(priced_network(; rate = 0.4), IVRFormulation,
                                        OPTIMIZER))
-        @test result["objective"] ≈ 64.0 atol = 1e-4
+        @test result["objective"] ≈ 64.0 atol = 1e-2
+        p = [nw_solution(result)["unit"]["$g"]["p_gen"] for g in 1:2]
 
         λ = prices(result)
         @test λ ≈ [10.0, 100.0] atol = 1e-4
@@ -63,18 +64,18 @@ prices(result, n = 1) = [nw_solution(result, n)["node"]["$i"]["dual_node_balance
         # load pays its node's price, the generators are paid theirs, and what is
         # left over is the congestion rent of the branch
         paid_by_load  = λ[2] * 1.0
-        paid_to_gens  = λ[1] * 0.4 + λ[2] * 0.6
-        @test paid_by_load - paid_to_gens ≈ (λ[2] - λ[1]) * 0.4 atol = 1e-4
+        paid_to_gens  = λ[1] * p[1] + λ[2] * p[2]
+        @test paid_by_load - paid_to_gens ≈ (λ[2] - λ[1]) * p[1] atol = 1e-4
         @test paid_to_gens ≈ result["objective"] atol = 1e-4
     end
 
     @testset "a price is the cost of one more per unit withdrawn" begin
         # the sign is the whole of this: solve the same problem with a fraction
         # more demand and the objective rises by the price of the node it is at
-        base  = quiet(() -> solve_opf(priced_network(; rate = 0.4), LPFFormulation,
+        base  = quiet(() -> solve_opf(priced_network(; rate = 0.4), IVRFormulation,
                                       OPTIMIZER))
         more  = quiet(() -> solve_opf(priced_network(; rate = 0.4, pd = 1.01),
-                                      LPFFormulation, OPTIMIZER))
+                                      IVRFormulation, OPTIMIZER))
 
         @test more["objective"] - base["objective"] ≈ 0.01 * prices(base)[2] atol = 1e-3
         @test all(>(0), prices(base))
@@ -85,14 +86,14 @@ prices(result, n = 1) = [nw_solution(result, n)["node"]["$i"]["dual_node_balance
         dim  = Dimension(:time => 2)
         data = priced_network(; rate = 0.4, pd = NetworkVector([0.2, 1.0]), dim)
 
-        result = quiet(() -> solve_opf(data, LPFFormulation, OPTIMIZER))
+        result = quiet(() -> solve_opf(data, IVRFormulation, OPTIMIZER))
         @test prices(result, 1) ≈ [10.0, 10.0]  atol = 1e-4
         @test prices(result, 2) ≈ [10.0, 100.0] atol = 1e-4
     end
 
     @testset "the accessor and the solution agree" begin
         nm = instantiate_model(priced_network(; rate = 0.4), OptimalPowerFlowProblem,
-                               LPFFormulation)
+                               IVRFormulation)
 
         # a model that has not been solved has no duals to report
         @test active_nodal_price(nm, 1) === nothing
@@ -110,7 +111,7 @@ prices(result, n = 1) = [nw_solution(result, n)["node"]["$i"]["dual_node_balance
     @testset "a feasibility problem prices nothing" begin
         # a load flow minimizes zero, so every price in one is zero; that is
         # correct and says only that nothing was being minimized
-        result = quiet(() -> solve_lf(priced_network(), LPFFormulation, OPTIMIZER))
+        result = quiet(() -> solve_lf(priced_network(), IVRFormulation, OPTIMIZER))
 
         @test result["dual_status"] == JuMP.FEASIBLE_POINT
         @test prices(result) ≈ [0.0, 0.0] atol = 1e-6
@@ -142,17 +143,15 @@ prices(result, n = 1) = [nw_solution(result, n)["node"]["$i"]["dual_node_balance
               node["2"]["v_imag"] * node["2"]["dual_node_balance_q"] atol = 1e-6
     end
 
-    @testset "the rotation recovers the price the linearization gives" begin
-        # the branch is lossless and nothing prices reactive power, so the two
-        # formulations agree on the price exactly — which is what makes this a
-        # test of the rotation rather than of the approximation
-        for rate in (Inf, 0.4)
-            lpf = quiet(() -> solve_opf(priced_network(; rate), LPFFormulation, OPTIMIZER))
+    @testset "the rotation recovers the generation cost as the price" begin
+        # the branch is lossless and nothing prices reactive power, so the price is
+        # exactly a generation cost — which is what makes this a test of the rotation
+        for (rate, λ) in ((Inf, [10.0, 10.0]), (0.4, [10.0, 100.0]))
             ivr = quiet(() -> solve_opf(priced_network(; rate), IVRFormulation, OPTIMIZER))
 
             for i in ("1", "2")
                 @test ivr["solution"]["nw"]["1"]["node"][i]["dual_node_balance_p"] ≈
-                      lpf["solution"]["nw"]["1"]["node"][i]["dual_node_balance_p"] atol = 1e-4
+                      λ[parse(Int, i)] atol = 1e-4
 
                 # nothing pays for reactive power here, so its price is zero —
                 # even where `dual_node_balance_imag` is not, the angle alone putting it there
@@ -162,7 +161,7 @@ prices(result, n = 1) = [nw_solution(result, n)["node"]["$i"]["dual_node_balance
         end
     end
 
-    @testset "the accessors agree with the solution under both formulations" begin
+    @testset "the accessors agree with the solution" begin
         nm = instantiate_model(priced_network(; rate = 0.4), OptimalPowerFlowProblem,
                                IVRFormulation)
         @test active_nodal_price(nm, 1) === nothing
@@ -177,16 +176,5 @@ prices(result, n = 1) = [nw_solution(result, n)["node"]["$i"]["dual_node_balance
         @test reactive_nodal_price(nm, 2) ≈ 0.0 atol = 1e-6
         @test nodal_prices(nm, 2) == (node["2"]["dual_node_balance_p"], node["2"]["dual_node_balance_q"])
         @test active_nodal_price(nm, 99) === nothing
-
-        # a linearized formulation has no reactive power to price, and says so
-        # rather than answering zero
-        lpf = instantiate_model(priced_network(), OptimalPowerFlowProblem, LPFFormulation)
-        err = try
-            reactive_nodal_price(lpf, 1)
-        catch e
-            e
-        end
-        @test err isa ErrorException
-        @test occursin("no reactive price", err.msg)
     end
 end

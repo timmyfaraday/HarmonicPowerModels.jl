@@ -11,10 +11,11 @@
 # Changelog:                                                                   #
 # v0.4.0 - copied from NetworkModelBuilder.jl 3520cef                          #
 # v0.4.0 - redispatch and rolling horizon cut                                  #
+# v0.4.0 - linearized formulation cut                                          #
 ################################################################################
 
 export AbstractTransformer, Transformer, TapMode, FIXED, CONTINUOUS, STEPPED
-export tap_ratio, phase_shift
+export tap_ratio
 
 ################################################################################
 # Transformer — data                                                           #
@@ -106,11 +107,10 @@ A `STEPPED` winding takes one of the positions of its range, a binary variable f
 each, which makes a dispatch problem mixed-integer: there are no duals, and in the
 current based formulation it is nonconvex as well, so it needs a solver for that.
 The setpoint has to be one of the positions, and the limits and the step of a
-stepped winding cannot vary over the network index. In the current based
-formulation a winding steps its magnitude, its angle or both, over every pair, the
-other part of the ratio being its setpoint; in the linearized one only the angle
-exists, so only `pst` steps and `oltc` is inert as it is when continuous. A winding
-that steps one of the two and moves the other continuously is not built.
+stepped winding cannot vary over the network index. A winding steps its
+magnitude, its angle or both, over every pair, the other part of the ratio being
+its setpoint. A winding that steps one of the two and moves the other continuously
+is not built.
 
 # Examples
 ```julia
@@ -292,16 +292,12 @@ _moves(nm::NetworkModel, tf::Transformer, k::Int) =
     _stepped(nm, tf, k)
 
 Whether the problem chooses the ratio of winding `k` from the positions of a
-range. In the linearized formulation that is only an angle, since a magnitude does
-nothing there.
+range.
 """
 function _stepped end
 
 _stepped(::NetworkModel{P,F}, tf::Transformer, k::Int) where {P<:AbstractProblemType,F<:IVRFormulation} =
     _decides(P) && (tf.oltc[k] === STEPPED || tf.pst[k] === STEPPED)
-
-_stepped(::NetworkModel{P,F}, tf::Transformer, k::Int) where {P<:AbstractProblemType,F<:LPFFormulation} =
-    _decides(P) && tf.pst[k] === STEPPED
 
 """
     _variable_steps!(nm, tf, a, k; nw)
@@ -359,20 +355,6 @@ function tap_ratio end
 
 tap_ratio(::NetworkModel, tf::Transformer, ::Int, k::Int; nw::Int) =
     (tf.t_magn[k] * cos(tf.t_angl[k]), tf.t_magn[k] * sin(tf.t_angl[k]))
-
-"""
-    phase_shift(nm, tf, e, k; nw)
-
-The angle winding `k` of transformer `e` shifts, `t_angl`.
-
-The counterpart of [`tap_ratio`](@ref) for the linearized formulation, where only
-the angle survives: a number where the winding holds it, the variable the problem
-chooses where `pst` is `CONTINUOUS`, and an expression in the binaries of its
-positions where `pst` is `STEPPED`.
-"""
-function phase_shift end
-
-phase_shift(::NetworkModel, tf::Transformer, ::Int, k::Int; nw::Int) = tf.t_angl[k]
 
 ################################################################################
 # Transformer — variables                                                      #
@@ -656,171 +638,6 @@ function fnct_edge_limit(nm::NetworkModel{P,F}, ::Type{Transformer}; nw::Int = n
 end
 
 ################################################################################
-# Transformer — the linearized formulation                                     #
-################################################################################
-
-"""
-    variable_edge(nm, Transformer; nw)
-
-The angle of the star point of every in-service transformer with three or more
-windings, `:v_star_angl`, and the angle of every winding whose `pst` is `CONTINUOUS` where
-the problem chooses, held between `t_angl_min` and `t_angl_max`. A winding whose `pst` is
-`STEPPED` has a binary `:z_step` for each of its positions instead.
-
-A transformer with two windings has no star point here: its windings are in series
-and only the sum of their impedances matters, so nothing is left to be a variable.
-
-!!! note "The tap magnitude does nothing here"
-    With every voltage magnitude equal to one there is nothing for a ratio
-    magnitude to change, so `t_magn` does not appear in the linearized equations at
-    all. A winding that is `oltc` is therefore **inert** in this formulation: it is
-    built and solved as an ordinary winding at its setpoint, and the control it
-    offers an alternating current model is simply absent. If it is also `pst`, its
-    angle still moves. Use an [`IVRFormulation`](@ref) where the magnitude is the
-    point.
-"""
-function variable_edge(nm::NetworkModel{P,F}, ::Type{Transformer}; nw::Int = nw_id_default(nm)
-                      ) where {P<:AbstractProblemType,F<:LPFFormulation}
-    variable_container!(nm, :v_star_angl; nw)
-
-    for e in ids(nm, Transformer; nw)
-        tf = edge(nm, e; nw)::Transformer
-        A  = edge_arcs(nm, e; nw)
-
-        length(A) > 2 && variable!(nm, :v_star_angl, e; nw, start = 0.0)
-
-        for (k, a) in enumerate(A)
-            if _stepped(nm, tf, k)
-                _variable_steps!(nm, tf, a, k; nw)
-                continue
-            end
-
-            _moves_angle(nm, tf, k) || continue
-            variable!(nm, :t_angl, a; nw,
-                      start = clamp(tf.t_angl[k], tf.t_angl_min[k], tf.t_angl_max[k]),
-                      lower = tf.t_angl_min[k], upper = tf.t_angl_max[k])
-        end
-    end
-
-    return nothing
-end
-
-function phase_shift(nm::NetworkModel{P,F}, tf::Transformer, e::Int, k::Int; nw::Int
-                    ) where {P<:AbstractProblemType,F<:LPFFormulation}
-    a = edge_arcs(nm, e; nw)[k]
-    if _stepped(nm, tf, k)
-        z_step, S = var(nm, :z_step; nw), _step_values(nm, tf, k)
-
-        return JuMP.@expression(nm.model, sum(S[s] * z_step[(a, s)] for s in eachindex(S)))
-    end
-
-    return _moves_angle(nm, tf, k) ? var(nm, :t_angl, a; nw) : tf.t_angl[k]
-end
-
-"the angles winding `k` can take where it steps, one binary for each"
-_step_values(::NetworkModel{P,F}, tf::Transformer, k::Int
-            ) where {P<:AbstractProblemType,F<:LPFFormulation} =
-    _positions(tf.t_angl_min[k], tf.t_angl_max[k], tf.t_angl_step[k])
-
-"the index, among [`_step_values`](@ref), of the setpoint of winding `k`"
-_step_start(::NetworkModel{P,F}, tf::Transformer, k::Int
-           ) where {P<:AbstractProblemType,F<:LPFFormulation} =
-    _position(tf.t_angl[k], tf.t_angl_min[k], tf.t_angl_max[k], tf.t_angl_step[k])
-
-"""
-    fnct_edge(nm, Transformer; nw)
-
-The linearized flow of every in-service transformer. With `va^t_k = va_{i_k} -
-ta_k` the angle behind the ratio of winding `k`, a transformer with two windings
-is a line across the sum of their impedances,
-
-```math
-p_{a_1} = -b_{e} \\left( v^{\\text{at}}_{1} - v^{\\text{at}}_{2} \\right),
-\\qquad
-p_{a_2} = -p_{a_1},
-```
-
-and one with more windings is a star, each winding flowing into the star point
-and the flows balancing there,
-
-```math
-p_{a_k} = -b_{e,k} \\left( v^{\\text{at}}_{k} - v^{\\text{as}}_{e} \\right),
-\\qquad
-\\sum_{k} p_{a_k} = 0 .
-```
-
-The phase shift survives the approximations and the ratio magnitude does not,
-which is what makes a winding that is `pst` a real control in this formulation
-and one that is `oltc` an inert one. The magnetising branch and the shunts play no
-part, for the same reason a branch's shunt does not.
-"""
-function fnct_edge(nm::NetworkModel{P,F}, ::Type{Transformer}; nw::Int = nw_id_default(nm)
-                        ) where {P<:AbstractProblemType,F<:LPFFormulation}
-    v_angl, p_term = var(nm, :v_angl; nw), var(nm, :p_term; nw)
-
-    branch  = get!(() -> Dict{Int,Any}(), con(nm; nw), :cstr_br_equation)
-    winding = get!(() -> Dict{Int,Any}(), con(nm; nw), :cstr_tf_winding)
-    star    = get!(() -> Dict{Int,Any}(), con(nm; nw), :cstr_tf_star_balance)
-
-    for e in ids(nm, Transformer; nw)
-        tf = edge(nm, e; nw)::Transformer
-        A  = edge_arcs(nm, e; nw)
-
-        if length(A) == 2
-            shift = phase_shift(nm, tf, e, 1; nw) - phase_shift(nm, tf, e, 2; nw)
-            b     = susceptance(sum(tf.r), sum(tf.x))
-
-            branch[e] = fnct_edge_flow_linear!(nm, e, A[1], A[2], b, shift; nw)
-            continue
-        end
-
-        v_star_angl = var(nm, :v_star_angl; nw)
-        winding[e] = map(enumerate(A)) do (k, a)
-            tf.r[k]^2 + tf.x[k]^2 > 0 ||
-                throw(ArgumentError("winding $k of transformer $e has no impedance, which a " *
-                                    "transformer with $(length(A)) windings cannot have in a " *
-                                    "linearized formulation: its susceptance would be infinite"))
-
-            constrain!(nm, :cstr_tf_winding, a, JuMP.@build_constraint(p_term[a] ==
-                -susceptance(tf.r[k], tf.x[k]) *
-                (v_angl[a.node] - phase_shift(nm, tf, e, k; nw) - v_star_angl[e])); nw)
-        end
-        star[e] = constrain!(nm, :cstr_tf_star_balance, e,
-                             JuMP.@build_constraint(sum(p_term[a] for a in A) == 0.0); nw)
-    end
-
-    return nothing
-end
-
-"""
-    fnct_edge_limit(nm, Transformer; nw)
-
-The rating and the angle difference limits of every in-service transformer. With
-no losses, what leaves one terminal of a two-winding transformer arrives at the
-other, so the tighter of the two ratings is the one that binds; a transformer with
-more windings is rated at each terminal. A winding that steps takes exactly one
-of its positions, `Σₛ zt = 1`.
-"""
-function fnct_edge_limit(nm::NetworkModel{P,F}, ::Type{Transformer}; nw::Int = nw_id_default(nm)
-                               ) where {P<:AbstractDispatchProblem,F<:LPFFormulation}
-    limits = get!(() -> Dict{Int,Any}(), con(nm; nw), :cstr_edge_limit)
-
-    for e in ids(nm, Transformer; nw)
-        tf = edge(nm, e; nw)::Transformer
-        A  = edge_arcs(nm, e; nw)
-
-        limits[e] = length(A) == 2 ?
-            (fnct_edge_rating_linear!(nm, e, A, tf.s_max; nw),
-             fnct_edge_angle_difference_linear!(nm, A[1], A[2], tf.v_angl_min, tf.v_angl_max; nw)) :
-            fnct_edge_rating_linear!(nm, e, A, tf.s_max; nw)
-
-        _constraint_steps!(nm, tf, e, A; nw)
-    end
-
-    return nothing
-end
-
-################################################################################
 # Transformer — solution                                                       #
 ################################################################################
 
@@ -841,20 +658,6 @@ function solution_edge!(entry::Dict{String,Any}, nm::NetworkModel{P,F}, ::Type{T
     for (k, a) in enumerate(edge_arcs(nm, e; nw))
         tr, ti = map(_value, tap_ratio(nm, tf, e, k; nw))
         tap    = Dict{String,Any}("t_real" => tr, "t_imag" => ti, "t_magn" => hypot(tr, ti), "t_angl" => atan(ti, tr))
-        _stepped(nm, tf, k) && (tap["z_step"] = _chosen_step(nm, tf, a, k; nw))
-
-        entry["terminal"]["$(a.terminal)"]["tap"] = tap
-    end
-
-    return nothing
-end
-
-function solution_edge!(entry::Dict{String,Any}, nm::NetworkModel{P,F}, ::Type{Transformer},
-                        e::Int, nw::Int) where {P<:AbstractProblemType,F<:LPFFormulation}
-    tf = edge(nm, e; nw)::Transformer
-
-    for (k, a) in enumerate(edge_arcs(nm, e; nw))
-        tap = Dict{String,Any}("t_magn" => tf.t_magn[k], "t_angl" => _value(phase_shift(nm, tf, e, k; nw)))
         _stepped(nm, tf, k) && (tap["z_step"] = _chosen_step(nm, tf, a, k; nw))
 
         entry["terminal"]["$(a.terminal)"]["tap"] = tap

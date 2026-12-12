@@ -12,6 +12,7 @@
 # v0.4.0 - copied from NetworkModelBuilder.jl 3520cef                          #
 # v0.4.0 - redispatch and rolling horizon cut                                  #
 # v0.4.0 - storage, renewable, flexible load, dc link and switch cut           #
+# v0.4.0 - linearized formulation cut                                          #
 ################################################################################
 
 "case5 with edge 5, which has a turns ratio, rebuilt as a transformer carrying `extra`"
@@ -153,9 +154,8 @@ end
 ################################################################################
 
 """
-A two node network whose cheap generator carries an energy limit, with an
-expensive one behind the load to pick up whatever the limit will not let it
-produce. The linearized formulation is lossless, so every number below is exact.
+A lossless two node network whose cheap generator has an energy limit, and whose
+dear one behind the load makes up the rest: every number below is exact.
 """
 function allocation_network(prices, limit; period::Union{Nothing,Int} = nothing)
     dim = Dimension(:time => length(prices))
@@ -190,13 +190,13 @@ end
         cheap(result) = [nw_solution(result, n)["unit"]["1"]["p_gen"] for n in 1:4]
 
         free = quiet(() -> solve_model(allocation_network(prices, Inf),
-                                       OptimalPowerFlowProblem, LPFFormulation, OPTIMIZER))
+                                       OptimalPowerFlowProblem, IVRFormulation, OPTIMIZER))
         @test cheap(free) ≈ [0.2, 0.2, 0.2, 0.2] atol = 1e-6
         @test free["objective"] ≈ 44.0 atol = 1e-4
 
         # one period spanning the horizon: the allowance goes to the cheap steps
         loose = quiet(() -> solve_model(allocation_network(prices, 0.3),
-                                        OptimalPowerFlowProblem, LPFFormulation, OPTIMIZER))
+                                        OptimalPowerFlowProblem, IVRFormulation, OPTIMIZER))
         pg = cheap(loose)
         @test sum(pg) ≈ 0.3 atol = 1e-6
         @test pg[2] < 1e-6
@@ -205,7 +205,7 @@ end
 
         # grouped into two days, it gets the same allowance in each of them
         grouped = quiet(() -> solve_model(allocation_network(prices, 0.3; period = 2),
-                                          OptimalPowerFlowProblem, LPFFormulation, OPTIMIZER))
+                                          OptimalPowerFlowProblem, IVRFormulation, OPTIMIZER))
         pg = cheap(grouped)
         @test sum(pg[1:2]) ≈ 0.3 atol = 1e-6
         @test sum(pg[3:4]) ≈ 0.3 atol = 1e-6
@@ -213,7 +213,7 @@ end
 
         # one row per limited generator per period, and none for the others
         nm = instantiate_model(allocation_network(prices, 0.3; period = 2),
-                               OptimalPowerFlowProblem, LPFFormulation)
+                               OptimalPowerFlowProblem, IVRFormulation)
         @test haskey(_HPM.registered_constraints(nm), (1, :cstr_gen_energy, 1))
         @test haskey(_HPM.registered_constraints(nm), (3, :cstr_gen_energy, 1))
         @test !haskey(_HPM.registered_constraints(nm), (2, :cstr_gen_energy, 1))
@@ -221,7 +221,7 @@ end
 
         # an infinite limit is the absence of a row, not a row against infinity
         open = instantiate_model(allocation_network(prices, Inf), OptimalPowerFlowProblem,
-                                 LPFFormulation)
+                                 IVRFormulation)
         @test !haskey(_HPM.registered_constraints(open), (1, :cstr_gen_energy, 1))
 
         @test_throws ArgumentError Generator(; id = 1, node = 1,

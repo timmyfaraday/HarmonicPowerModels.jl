@@ -11,6 +11,7 @@
 # Changelog:                                                                   #
 # v0.4.0 - copied from NetworkModelBuilder.jl 3520cef                          #
 # v0.4.0 - storage, renewable, flexible load, dc link and switch cut           #
+# v0.4.0 - linearized formulation cut                                          #
 ################################################################################
 
 # lf.jl, lpf.jl and opf.jl check against PowerModels.jl v0.21 values frozen at
@@ -37,13 +38,6 @@
     @testset "optimal power flow (IVR) matches a live IVR solve" begin
         nmb = quiet(() -> solve_opf(case("case14"), IVRFormulation, OPTIMIZER))
         pm  = PowerModels.solve_opf(case("case14"), PowerModels.IVRPowerModel, OPTIMIZER)
-
-        @test nmb["objective"] ≈ pm["objective"] rtol = 1e-6
-    end
-
-    @testset "optimal power flow (LPF) matches a live DC solve" begin
-        nmb = quiet(() -> solve_opf(case("case14"), LPFFormulation, OPTIMIZER))
-        pm  = PowerModels.solve_dc_opf(case("case14"), OPTIMIZER)
 
         @test nmb["objective"] ≈ pm["objective"] rtol = 1e-6
     end

@@ -11,6 +11,7 @@
 # Changelog:                                                                   #
 # v0.4.0 - copied from NetworkModelBuilder.jl 3520cef                          #
 # v0.4.0 - storage, renewable, flexible load, dc link and switch cut           #
+# v0.4.0 - linearized formulation cut                                          #
 ################################################################################
 
 export AbstractLoad, demand
@@ -87,36 +88,6 @@ function solution_unit!(sol::Dict{String,Any}, nm::NetworkModel{P,F}, ::Type{T},
     p_set, q_set = demand(nm, unit(nm, u; nw)::T, u; nw)
     sol["p_set"] = _value(p_set)
     sol["q_set"] = _value(q_set)
-
-    return nothing
-end
-
-function solution_unit!(sol::Dict{String,Any}, nm::NetworkModel{P,F}, ::Type{T},
-                        u::Int, nw::Int) where {P<:AbstractProblemType,F<:LPFFormulation,T<:AbstractLoad}
-    sol["p_set"] = _value(first(demand(nm, unit(nm, u; nw)::T, u; nw)))
-
-    return nothing
-end
-
-################################################################################
-# Load — the linearized formulation                                            #
-################################################################################
-
-"""
-    fnct_unit(nm, T; nw)
-
-Fix the active power a load injects at minus its withdrawal,
-`p_{u} = -p^{\\text{d}}_{u}`. The reactive demand plays no part in a linearized
-formulation.
-"""
-function fnct_unit(nm::NetworkModel{P,F}, ::Type{T}; nw::Int = nw_id_default(nm)
-                        ) where {P<:AbstractProblemType,F<:LPFFormulation,T<:AbstractLoad}
-    power = get!(() -> Dict{Int,Any}(), con(nm; nw), :cstr_unit_injection)
-
-    for u in ids(nm, T; nw)
-        p_set = first(demand(nm, unit(nm, u; nw)::T, u; nw))
-        power[u] = fnct_unit_injection!(nm, u, -p_set; nw)
-    end
 
     return nothing
 end

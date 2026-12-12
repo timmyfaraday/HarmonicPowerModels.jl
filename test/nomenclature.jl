@@ -12,6 +12,7 @@
 # v0.4.0 - copied from NetworkModelBuilder.jl 3520cef                          #
 # v0.4.0 - redispatch and rolling horizon cut                                  #
 # v0.4.0 - storage, renewable, flexible load, dc link and switch cut           #
+# v0.4.0 - linearized formulation cut                                          #
 ################################################################################
 
 # The names of fields, variable keys and solution keys follow one grammar
@@ -325,7 +326,7 @@ const CST_KEYS = [
     "storage_cycles" => "cstr_stor_cycle", "storage_redispatch" => "cstr_stor_redispatch",
     "storage_range" => "cstr_stor_range", "redispatch_control" => "cstr_rd_control"]
 
-"a key of `con`, old and new; the four unit keys hold `cstr_unit_injection` in the linearized formulation"
+"a key of `con`, old and new"
 const CST_CON = [
     "branch" => "cstr_br_equation", "dc_link" => "cstr_dcl_power", "dc_link_limits" => "cstr_dcl_limit",
     "dc_link_redispatch" => "cstr_dcl_redispatch", "edge_angle_difference" => "cstr_edge_angle_difference",
@@ -347,14 +348,12 @@ const CST_FUNCTIONS = [
     "constraint_edge" => "fnct_edge", "constraint_edge_limits" => "fnct_edge_limit",
     "constraint_edge_coupling" => "fnct_edge_coupling", "constraint_edge_rating" => "fnct_edge_rating",
     "constraint_edge_angle_difference" => "fnct_edge_angle_difference",
-    "constraint_linear_flow" => "fnct_edge_flow_linear", "constraint_linear_ratings" => "fnct_edge_rating_linear",
-    "constraint_linear_angle_difference" => "fnct_edge_angle_difference_linear",
     "constraint_node_balance" => "fnct_node_balance", "constraint_node_voltage_reference" => "fnct_node_voltage_reference",
     "constraint_node_voltage_setpoint" => "fnct_node_voltage_setpoint", "constraint_node_voltage_limits" => "fnct_node_voltage_limit",
     "constraint_node_voltage_anchor" => "fnct_node_voltage_anchor",
     "constraint_pi_section" => "fnct_br_pi_section",
     "constraint_unit" => "fnct_unit", "constraint_unit_coupling" => "fnct_unit_coupling",
-    "constraint_unit_power" => "fnct_unit_power", "constraint_unit_injection" => "fnct_unit_injection"]
+    "constraint_unit_power" => "fnct_unit_power"]
 
 "a dual of a node, old and new"
 const CST_DUALS = ["lambda" => "dual_node_balance_p", "lambda_q" => "dual_node_balance_q",
@@ -550,8 +549,8 @@ end
     @testset "a variable key follows the grammar" begin
         keys = nom_variable_keys()
 
-        # 26 remain since the v0.4.0 cuts removed the redispatch and five component types
-        @test length(keys) >= 26
+        # 20 remain since the v0.4.0 cuts, see the changelog of this file
+        @test length(keys) >= 20
         @test nom_none("variable keys", filter(!nom_key_follows, keys))
     end
 
@@ -565,7 +564,7 @@ end
     @testset "an ext key the package reads follows the grammar" begin
         keys = nom_ext_keys()
 
-        @test length(keys) >= 3
+        @test length(keys) >= 2                # fewer since the v0.4.0 cuts
         @test nom_none("ext keys", filter(!nom_key_follows, keys))
     end
 
@@ -583,7 +582,6 @@ end
         extra[:v_real_init], extra[:v_imag_init], extra[:v_angl_init] = 0.9, -0.1, 0.2
         nm = instantiate_model(data, LoadFlowProblem, IVRFormulation)
         @test start(nm, :v_real, i) == 0.9 && start(nm, :v_imag, i) == -0.1
-        @test start(instantiate_model(data, LoadFlowProblem, LPFFormulation), :v_angl, i) == 0.2
 
         for (old, _) in NOM_EXT
             extra[Symbol(old)] = 5.0
@@ -661,8 +659,8 @@ end
     @testset "a key a row is registered under follows the grammar" begin
         rows = cst_rows()
 
-        @test length(rows) >= 53               # fewer since the v0.4.0 cuts
-        @test length(unique(first.(rows))) >= 20
+        @test length(rows) >= 41               # fewer since the v0.4.0 cuts
+        @test length(unique(first.(rows))) >= 18
         @test nom_none("register keys", Set(key for (key, _) in rows if !cst_key_follows(key)))
     end
 
@@ -670,7 +668,7 @@ end
         con        = cst_con_keys()
         registered = Set(first.(cst_rows()))
 
-        @test length(con) >= 16                # fewer since the v0.4.0 cuts
+        @test length(con) >= 14                # fewer since the v0.4.0 cuts
         @test nom_none("con keys", Set(k for k in con if !cst_key_follows(k)))
         @test nom_none("con keys that no row is registered under", Set(k for k in con if !(k in registered) && !(k in CST_BUNDLES)))
     end

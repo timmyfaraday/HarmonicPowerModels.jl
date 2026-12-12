@@ -11,6 +11,7 @@
 # Changelog:                                                                   #
 # v0.4.0 - copied from NetworkModelBuilder.jl 3520cef                          #
 # v0.4.0 - redispatch and rolling horizon cut                                  #
+# v0.4.0 - linearized formulation cut                                          #
 ################################################################################
 
 # A control that belongs to one terminal of an edge rather than to the edge, such
@@ -21,8 +22,8 @@
 
 """
 A two-terminal edge whose terminals each shift the angle by a variable of their
-own, `shift[a]`, held between `-limit` and `limit`. The flow is that of a
-lossless line across the difference of the two shifts.
+own, `shift[a]`, held between `-limit` and `limit`. Its physics are kept to what
+a build needs: the current that enters one terminal leaves the other.
 """
 Base.@kwdef struct ArcShifter <: AbstractEdge
     id       ::Int
@@ -38,7 +39,7 @@ register_edge_type!(ArcShifter)
 
 function _HPM.variable_edge(nm::NetworkModel{P,F}, ::Type{ArcShifter};
                             nw::Int = nw_id_default(nm)
-                           ) where {P<:AbstractProblemType,F<:LPFFormulation}
+                           ) where {P<:AbstractProblemType,F<:IVRFormulation}
     variable_container!(nm, :shift; nw, idtype = Arc)
 
     for e in ids(nm, ArcShifter; nw), a in edge_arcs(nm, e; nw)
@@ -52,15 +53,13 @@ end
 
 function _HPM.fnct_edge(nm::NetworkModel{P,F}, ::Type{ArcShifter};
                               nw::Int = nw_id_default(nm)
-                             ) where {P<:AbstractProblemType,F<:LPFFormulation}
-    shift = _HPM.var(nm, :shift; nw)
+                             ) where {P<:AbstractProblemType,F<:IVRFormulation}
+    i_real, i_imag = _HPM.var(nm, :i_term_real; nw), _HPM.var(nm, :i_term_imag; nw)
 
     for e in ids(nm, ArcShifter; nw)
-        sh         = edge(nm, e; nw)::ArcShifter
         a_fr, a_to = edge_arcs(nm, e; nw)
-
-        fnct_edge_flow_linear!(nm, e, a_fr, a_to, susceptance(0.0, sh.x),
-                                shift[a_fr] - shift[a_to]; nw)
+        JuMP.@constraint(nm.model, i_real[a_fr] + i_real[a_to] == 0)
+        JuMP.@constraint(nm.model, i_imag[a_fr] + i_imag[a_to] == 0)
     end
 
     return nothing
@@ -92,7 +91,7 @@ end
 @testset "controls that belong to a terminal" begin
 
     @testset "a variable can be keyed by an arc" begin
-        nm = instantiate_model(arc_network(), OptimalPowerFlowProblem, LPFFormulation)
+        nm = instantiate_model(arc_network(), OptimalPowerFlowProblem, IVRFormulation)
         a  = Arc(2, 1, 1)
 
         # the containers a component declares keep the type of their identifiers

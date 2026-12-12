@@ -11,12 +11,12 @@
 # Changelog:                                                                   #
 # v0.4.0 - copied from NetworkModelBuilder.jl 3520cef                          #
 # v0.4.0 - redispatch and rolling horizon cut                                  #
+# v0.4.0 - linearized formulation cut                                          #
 ################################################################################
 
-# `var` and `con` are keyed by `Symbol`, shared by the package and every
-# extension. A key asked for again with another index set used to be accepted,
-# and the container already there handed back in its place, or a `MethodError`
-# raised far from the cause. A key names one set of variables, and says so.
+# `var` and `con` are keyed by `Symbol`, shared by the package and every extension.
+# A key asked for again with another index set used to hand back the container
+# already there, or raise a `MethodError` far from the cause. Now it says so.
 
 "the `ArgumentError` that `f` raises, or `nothing` where it raises none"
 function error_of(f)
@@ -34,7 +34,7 @@ end
 # `(e, :from)` and `(e, :to)` the same `e` would
 struct TwiceProblem <: AbstractPowerFlowProblem end
 
-function HarmonicPowerModels.build_model!(nm::NetworkModel{TwiceProblem,LPFFormulation})
+function HarmonicPowerModels.build_model!(nm::NetworkModel{TwiceProblem,IVRFormulation})
     for nw in nm.nws
         x = variable!(nm, :x, 1; nw)
         constrain!(nm, :twice, 1, JuMP.@build_constraint(x >= 0); nw)
@@ -46,7 +46,7 @@ end
 
     data  = quiet(() -> parse_file(case("case5")))
     mn    = set_dimension(data, Dimension(:time => 2))
-    fresh = () -> instantiate_model(mn, LoadFlowProblem, LPFFormulation; build = false)
+    fresh = () -> instantiate_model(mn, LoadFlowProblem, IVRFormulation; build = false)
 
     @testset "a variable key names one set of variables" begin
         # an array asked for again over other indices
@@ -84,12 +84,12 @@ end
 
     @testset "a constraint id names one constraint in a build" begin
         # written twice in the first build, it is refused, and says which
-        err = error_of(() -> instantiate_model(mn, TwiceProblem, LPFFormulation))
+        err = error_of(() -> instantiate_model(mn, TwiceProblem, IVRFormulation))
         @test err isa ArgumentError
         @test occursin(":twice", err.msg) && occursin("network index 1", err.msg)
 
         # every build of the package passes, and so does an update, which writes every id again
-        nm = instantiate_model(mn, LoadFlowProblem, LPFFormulation)
+        nm = instantiate_model(mn, LoadFlowProblem, IVRFormulation)
         @test nm.building == false
         rows = JuMP.num_constraints(nm.model; count_variable_in_set_constraints = false)
         @test update_model!(nm, mn) === nm
@@ -106,17 +106,17 @@ end
 
     @testset "a model keeps its own state in fields, not in ext" begin
         # nothing the package writes is in the caller's storage
-        nm = instantiate_model(mn, LoadFlowProblem, LPFFormulation)
+        nm = instantiate_model(mn, LoadFlowProblem, IVRFormulation)
         @test isempty(nm.ext)
         @test !isempty(nm.registered)
 
-        opf = instantiate_model(mn, OptimalPowerFlowProblem, LPFFormulation)
+        opf = instantiate_model(mn, OptimalPowerFlowProblem, IVRFormulation)
         @test isempty(opf.ext)
         @test !isempty(registered_constraints(opf))
 
         # the register is a typed field, and no two models share one
         @test @inferred(registered_constraints(nm)) === nm.registered
-        other = instantiate_model(mn, LoadFlowProblem, LPFFormulation)
+        other = instantiate_model(mn, LoadFlowProblem, IVRFormulation)
         @test other.registered !== nm.registered
         @test length(other.registered) == length(nm.registered)
     end
@@ -136,7 +136,7 @@ end
 
         moving = (oltc = true, t_magn_min = 0.9, t_magn_max = 1.1)
 
-        for F in (IVRFormulation, LPFFormulation)
+        for F in (IVRFormulation,)
             for P in (LoadFlowProblem, OptimalPowerFlowProblem), d in (mn, radial_network())
                 @test mixed(instantiate_model(d, P, F)) == Symbol[]
             end

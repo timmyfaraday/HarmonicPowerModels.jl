@@ -11,6 +11,7 @@
 # Changelog:                                                                   #
 # v0.4.0 - copied from NetworkModelBuilder.jl 3520cef                          #
 # v0.4.0 - redispatch and rolling horizon cut                                  #
+# v0.4.0 - linearized formulation cut                                          #
 ################################################################################
 
 # What a transformer does, written so that it does not depend on how one is
@@ -144,25 +145,13 @@ end
             check_case5(fixed, IVRFormulation; objective = 18269.10277920319,
                         tm = 1.05, ta = deg2rad(1.0), sz = (78, 108))
         end
-        @testset "fixed, linearized" begin
-            check_case5(fixed, LPFFormulation; objective = 18230.87327365834,
-                        tm = 1.05, ta = deg2rad(1.0), sz = (32, 49))
-        end
         @testset "phase shifter, current-based" begin
             check_case5(pst, IVRFormulation; extra = pst_range, objective = 15361.63977117874,
                         tm = 1.05, ta = -0.1437787322995556, sz = (82, 113))
         end
-        @testset "phase shifter, linearized" begin
-            check_case5(pst, LPFFormulation; extra = pst_range, objective = 14979.73668132809,
-                        tm = 1.05, ta = -0.16926719116051048, sz = (33, 49))
-        end
         @testset "tap changer, current-based" begin
             check_case5(oltc, IVRFormulation; extra = oltc_range, objective = 18175.84597840520,
                         tm = 0.9195861572681617, ta = deg2rad(1.0), sz = (81, 110))
-        end
-        @testset "tap changer, linearized: no use for a magnitude" begin
-            check_case5(oltc, LPFFormulation; extra = oltc_range, objective = 18230.87327365833,
-                        tm = 1.05, ta = deg2rad(1.0), sz = (32, 49))
         end
     end
 
@@ -173,10 +162,6 @@ end
         @testset "current-based: a ring of ratios" begin
             check_case5(both, IVRFormulation; extra = range, objective = 15344.22651230504,
                         tm = 1.0219854701926994, ta = -0.138662043125777, sz = (82, 114))
-        end
-        @testset "linearized: the angle alone" begin
-            check_case5(both, LPFFormulation; extra = range, objective = 14979.73668132809,
-                        tm = 1.05, ta = -0.16926719116051048, sz = (33, 49))
         end
         @testset "held at what it chose, the winding gives the same optimum" begin
             check_case5(fixed, IVRFormulation;
@@ -198,19 +183,11 @@ end
                            p = 0.6622053866092757, q = 0.3720538660927581,
                            lf_size = (22, 22), objective = 6.601790739872742, opf_size = (22, 28))
         end
-        @testset "plain, linearized" begin
-            check_windings(LPFFormulation, (;); va = (-0.14645, -0.1414), p = 0.65,
-                           lf_size = (11, 11), objective = 6.5, opf_size = (11, 11))
-        end
         @testset "ratios and magnetising, current-based" begin
             check_windings(IVRFormulation, ratios; va = (-0.12723016145875204, -0.1516489913608215),
                            vm = (0.8870174021272711, 0.9814634990542811),
                            p = 0.6642380022581644, q = 0.3828174463537286,
                            lf_size = (22, 22), objective = 6.625487508859268, opf_size = (22, 31))
-        end
-        @testset "ratios and magnetising, linearized" begin
-            check_windings(LPFFormulation, ratios; va = (-0.12645, -0.1514), p = 0.65,
-                           lf_size = (11, 11), objective = 6.5, opf_size = (11, 14))
         end
     end
 
@@ -266,7 +243,7 @@ end
     @testset "a phase shifter that is one winding of three" begin
         # the same device as the two-winding one, with a third winding that ends on a
         # node of its own and so carries nothing
-        for (F, sz) in ((LPFFormulation, (18, 20)), (IVRFormulation, (42, 55)))
+        for (F, sz) in ((IVRFormulation, (42, 55)),)
             _, two      = solved(meshed_network(), OptimalPowerFlowProblem, F)
             nm, three   = solved(meshed_network(; star = true), OptimalPowerFlowProblem, F)
             _, stranded = solved(meshed_network(; shift = false, star = true),
@@ -300,58 +277,6 @@ end
         held_at(a; star = false, kw...) =
             meshed_network(; kw..., star, tap = (pst = FIXED, t_angl = star ? [a, 0.0, 0.0] : [a, 0.0]))
 
-        @testset "linearized: the optimum is the best of every position" begin
-            runs = [quiet(() -> solve_opf(held_at(a), LPFFormulation, exact))["objective"]
-                    for a in positions]
-
-            nm     = instantiate_model(meshed_network(; tap = stepping), OptimalPowerFlowProblem,
-                                       LPFFormulation)
-            result = quiet(() -> optimize_model!(nm, exact))
-            tap    = taps_of(result, 2)[1]
-
-            @test result["termination_status"] == JuMP.OPTIMAL
-            @test result["objective"] ≈ minimum(runs) atol = 1e-6
-            @test maximum(runs) - minimum(runs) > 100.0        # and it was a choice
-
-            # the position it took is the angle it reports, and one that clears the corridor
-            @test tap["t_angl"] ≈ positions[tap["z_step"]] atol = 1e-9
-            @test tap["t_angl"] <= -0.1 + 1e-9
-            @test sum(JuMP.value, values(_HPM.var(nm)[:z_step])) ≈ 1.0 atol = 1e-9
-
-            # held at that position, the same winding gives the same optimum
-            @test quiet(() -> solve_opf(held_at(tap["t_angl"]), LPFFormulation, exact))["objective"] ≈
-                  result["objective"] atol = 1e-6
-        end
-
-        @testset "one binary for each position, and no prices" begin
-            nm = instantiate_model(meshed_network(; tap = stepping), OptimalPowerFlowProblem,
-                                   LPFFormulation)
-            zt = _HPM.var(nm)[:z_step]
-
-            @test length(zt) == 7 && all(JuMP.is_binary, values(zt))
-            @test [JuMP.start_value(zt[(Arc(2, 1, 1), s)]) for s in 1:7] == [0, 0, 0, 1, 0, 0, 0]
-            @test !haskey(_HPM.var(nm), :t_angl)
-            @test count(==(:cstr_tf_tap_step), first.([(key, id) for (_, key, id) in
-                                               keys(registered_constraints(nm))])) == 1
-
-            quiet(() -> optimize_model!(nm, exact))
-            @test !JuMP.has_duals(nm.model)
-            @test all(active_nodal_price(nm, i) === nothing for i in 1:3)
-        end
-
-        @testset "a power flow holds the setpoint, and a magnitude is inert when linearized" begin
-            range = (pst = STEPPED, t_angl_min = deg2rad(-9), t_angl_max = deg2rad(11), t_angl_step = deg2rad(5))
-            lf    = instantiate_model(case5_with(stepper; range...), LoadFlowProblem, LPFFormulation)
-            @test !any(JuMP.is_binary, JuMP.all_variables(lf.model))
-
-            # a stepped magnitude has nothing to act on in the linearized formulation
-            nm, result = solved(case5_with(stepper; oltc = STEPPED, t_magn_min = 0.9, t_magn_max = 1.1,
-                                           t_magn_step = 0.05), OptimalPowerFlowProblem, LPFFormulation)
-            @test !any(JuMP.is_binary, JuMP.all_variables(nm.model))
-            @test result["objective"] ≈ 18230.87327365834 rtol = 1e-7
-            @test size_of(nm) == (32, 49)
-        end
-
         @testset "current-based, $name: the optimum is the best of every position" for
                 (name, extra, ms, as, sz) in (
                     ("magnitude", (oltc = STEPPED, t_magn_min = 0.9, t_magn_max = 1.1, t_magn_step = 0.05),
@@ -382,45 +307,9 @@ end
             @test size_of(nm) == sz
             @test !JuMP.has_duals(nm.model)
         end
-
-        @testset "a winding of three steps as one of two" begin
-            tap  = (pst = [STEPPED, FIXED, FIXED], t_angl_step = [0.1, 0.1, 0.1])
-            two  = quiet(() -> solve_opf(meshed_network(; tap = stepping), LPFFormulation, exact))
-            nm   = instantiate_model(meshed_network(; star = true, tap), OptimalPowerFlowProblem,
-                                     LPFFormulation)
-            three = quiet(() -> optimize_model!(nm, exact))
-
-            @test three["objective"] ≈ two["objective"] atol = 1e-6
-            @test length(_HPM.var(nm)[:z_step]) == 7              # the windings that hold have none
-            @test taps_of(three, 2)[1]["t_angl"] <= -0.1 + 1e-9
-            @test taps_of(three, 2)[2]["t_angl"] == 0.0 && !haskey(taps_of(three, 2)[2], "z_step")
-        end
     end
 
-    @testset "a two-winding transformer is rated at each terminal, linearized" begin
-        # a load of 0.7 behind a transformer rated 0.5 and 0.8, with a dearer unit at the load
-        network(rate_a) = NetworkData(Network(
-            Dict{Int,AbstractNode}(1 => Node(; id = 1, type = REF, v_magn_set = 1.0), 2 => Node(; id = 2)),
-            Dict{Int,AbstractEdge}(1 => fixed(; id = 1, terminals = [1, 2], r = 0.0, x = 0.1, s_max = rate_a)),
-            Dict{Int,AbstractUnit}(
-                1 => Generator(; id = 1, node = 1, p_max = 5.0, c = [0.0, 10.0]),
-                2 => Generator(; id = 2, node = 2, p_max = 5.0, c = [0.0, 100.0]),
-                3 => FixedLoad(; id = 3, node = 2, p_set = 0.7)));
-            name = "rated", s_base_mva = 100.0)
-
-        nm, unequal = solved(network([0.5, 0.8]), OptimalPowerFlowProblem, LPFFormulation)
-        rows        = registered_constraints(nm)
-        @test rows[(1, :cstr_edge_rating, (1, 1))][2].set == JuMP.MOI.Interval(-0.5, 0.5)
-        @test rows[(1, :cstr_edge_rating, (1, 2))][2].set == JuMP.MOI.Interval(-0.8, 0.8)
-
-        # without losses what leaves one terminal arrives at the other, so the tighter rating is the one that binds
-        _, tight = solved(network(0.5), OptimalPowerFlowProblem, LPFFormulation)
-        _, loose = solved(network(0.8), OptimalPowerFlowProblem, LPFFormulation)
-        @test unequal["objective"] ≈ tight["objective"] rtol = 1e-9
-        @test unequal["objective"] > loose["objective"] + 1e-3
-    end
-
-    @testset "a lossy two-winding transformer is rated at each terminal in both formulations" begin
+    @testset "a lossy two-winding transformer is rated at each terminal" begin
         # the same load behind a transformer with a resistance, so that what leaves one terminal is not what arrives at the other
         network(rate_a) = NetworkData(Network(
             Dict{Int,AbstractNode}(1 => Node(; id = 1, type = REF, v_magn_set = 1.0), 2 => Node(; id = 2)),
@@ -449,12 +338,6 @@ end
         # the values v0.12.9 gave for the same networks, which this has to keep giving
         @test sending["objective"]   ≈ 26.033056982 atol = 1e-6
         @test receiving["objective"] ≈ 25.108008178 atol = 1e-6
-
-        # the linearized model has none, whatever the resistance, so the tighter rating binds wherever it is
-        a, b = opf([0.5, 0.8], LPFFormulation), opf([0.8, 0.5], LPFFormulation)
-        @test a["objective"] ≈ b["objective"] rtol = 1e-9
-        @test a["objective"] ≈ 24.999999100 atol = 1e-6
-        @test apparent(a, 1) ≈ apparent(a, 2) atol = 1e-6
     end
 
     @testset "what it refuses" begin
@@ -487,16 +370,5 @@ end
         @test_throws ArgumentError Transformer(; two..., pst = STEPPED, t_angl_step = 0.0)
         @test_throws ArgumentError Transformer(; two..., oltc = STEPPED,
             t_magn_max = nw_vector(Dimension(:time => 2), [1.1, 1.0]))
-
-        # a winding with no impedance has no angle of its own in the linearized
-        # formulation, where the star point is one
-        data = winding_network(; r = [0.0, 0.02, 0.03], x = [0.0, 0.2, 0.3])
-        err  = try
-            instantiate_model(data, LoadFlowProblem, LPFFormulation)
-        catch e
-            e
-        end
-        @test err isa ArgumentError
-        @test occursin("winding", err.msg)
     end
 end

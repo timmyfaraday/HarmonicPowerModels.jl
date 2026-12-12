@@ -11,6 +11,7 @@
 # Changelog:                                                                   #
 # v0.4.0 - copied from NetworkModelBuilder.jl 3520cef                          #
 # v0.4.0 - redispatch and rolling horizon cut                                  #
+# v0.4.0 - linearized formulation cut                                          #
 ################################################################################
 
 export AbstractGenerator, Generator
@@ -133,9 +134,7 @@ Coefficients that are zero are skipped, and the linear and quadratic terms are
 written as products rather than powers. Both matter: a cost vector padded with
 zeros — which is what Matpower writes for a quadratic cost declared with `ncost`
 above three — would otherwise put `p_gen^3` and `p_gen^4` into the objective and make
-the whole model nonlinear, when it is in fact quadratic. A
-[`LPFFormulation`](@ref) is a linear program or a quadratic one, and stays that
-way only if nothing needlessly raises its objective's degree.
+the whole model nonlinear, when it is in fact quadratic.
 """
 function generation_cost(g::AbstractGenerator, p_gen)
     c = g.c
@@ -349,82 +348,6 @@ function solution_unit!(sol::Dict{String,Any}, nm::NetworkModel{P,F}, ::Type{T},
                         u::Int, nw::Int) where {P<:AbstractProblemType,F<:AbstractACFormulation,T<:AbstractGenerator}
     sol["p_gen"] = JuMP.value(var(nm, :p_gen, u; nw))
     sol["q_gen"] = JuMP.value(var(nm, :q_gen, u; nw))
-
-    return nothing
-end
-
-function solution_unit!(sol::Dict{String,Any}, nm::NetworkModel{P,F}, ::Type{T},
-                        u::Int, nw::Int) where {P<:AbstractProblemType,F<:LPFFormulation,T<:AbstractGenerator}
-    sol["p_gen"] = JuMP.value(var(nm, :p_gen, u; nw))
-
-    return nothing
-end
-
-################################################################################
-# Generator — the linearized formulation                                       #
-################################################################################
-
-"""
-    variable_unit(nm, T; nw)
-
-The active power of every in-service generator. There is no reactive power in a
-linearized formulation, so `q_gen` is not created and the generator's reactive
-limits play no part.
-"""
-variable_unit(nm::NetworkModel{P,F}, ::Type{T}; nw::Int = nw_id_default(nm)
-             ) where {P<:AbstractPowerFlowProblem,F<:LPFFormulation,T<:AbstractGenerator} =
-    _variable_generator_active(nm, T, nw, false)
-
-variable_unit(nm::NetworkModel{P,F}, ::Type{T}; nw::Int = nw_id_default(nm)
-             ) where {P<:AbstractDispatchProblem,F<:LPFFormulation,T<:AbstractGenerator} =
-    _variable_generator_active(nm, T, nw, true)
-
-function _variable_generator_active(nm::NetworkModel, ::Type{T}, nw::Int, bounded::Bool
-                                   ) where {T<:AbstractGenerator}
-    variable_container!(nm, :p_gen; nw)
-
-    for u in ids(nm, T; nw)
-        g = unit(nm, u; nw)::T
-        variable!(nm, :p_gen, u; nw, start = g.p_set,
-                  lower = bounded ? g.p_min : nothing, upper = bounded ? g.p_max : nothing)
-    end
-
-    return nothing
-end
-
-"""
-    fnct_unit(nm, T; nw)
-
-Link the active power of every in-service generator to what it injects, and, for
-a load flow, fix it at its setpoint everywhere but the reference node.
-
-The `PV` and `PQ` distinction disappears here: with no reactive power and no
-voltage magnitude, both hold their active setpoint and nothing else.
-"""
-function fnct_unit(nm::NetworkModel{P,F}, ::Type{T}; nw::Int = nw_id_default(nm)
-                        ) where {P<:AbstractPowerFlowProblem,F<:LPFFormulation,T<:AbstractGenerator}
-    _constraint_generator_active(nm, T, nw)
-
-    p_gen = var(nm, :p_gen; nw)
-    for u in ids(nm, T; nw)
-        g = unit(nm, u; nw)::T
-        bound!(p_gen[u]; fix = node(nm, g.node; nw).type == REF ? nothing : g.p_set)
-    end
-
-    return nothing
-end
-
-fnct_unit(nm::NetworkModel{P,F}, ::Type{T}; nw::Int = nw_id_default(nm)
-               ) where {P<:AbstractDispatchProblem,F<:LPFFormulation,T<:AbstractGenerator} =
-    _constraint_generator_active(nm, T, nw)
-
-function _constraint_generator_active(nm::NetworkModel, ::Type{T}, nw::Int) where {T<:AbstractGenerator}
-    p_gen = var(nm, :p_gen; nw)
-    power = get!(() -> Dict{Int,Any}(), con(nm; nw), :cstr_unit_injection)
-
-    for u in ids(nm, T; nw)
-        power[u] = fnct_unit_injection!(nm, u, p_gen[u]; nw)
-    end
 
     return nothing
 end

@@ -11,6 +11,7 @@
 # Changelog:                                                                   #
 # v0.4.0 - copied from NetworkModelBuilder.jl 3520cef                          #
 # v0.4.0 - storage, renewable, flexible load, dc link and switch cut           #
+# v0.4.0 - linearized formulation cut                                          #
 ################################################################################
 
 export AbstractBranch, Branch, impedance, shunt_admittance, dynamic_rating
@@ -406,108 +407,6 @@ function fnct_edge_limit(nm::NetworkModel{P,F}, ::Type{T}; nw::Int = nw_id_defau
         rating[e] = fnct_edge_rating!(nm, e, br.s_max; nw)
         length(A) == 2 &&
             (angle[e] = fnct_edge_angle_difference!(nm, A[1], A[2], br.v_angl_min, br.v_angl_max; nw))
-    end
-
-    return nothing
-end
-
-################################################################################
-# Branch — the linearized formulation                                          #
-################################################################################
-
-"""
-    variable_edge(nm, T; nw)
-
-A branch with two terminals needs no variables of its own under a
-[`LPFFormulation`](@ref): its flow is the terminal power every edge already has,
-and there is no series current left to carry once the model is lossless. One with
-more has the angle of its point, `:v_pnt_angl`.
-"""
-function variable_edge(nm::NetworkModel{P,F}, ::Type{T}; nw::Int = nw_id_default(nm)
-                      ) where {P<:AbstractProblemType,F<:LPFFormulation,T<:AbstractBranch}
-    for e in ids(nm, T; nw)
-        _is_pi(nm, e) && continue
-        variable!(nm, :v_pnt_angl, e; nw, start = 0.0)
-    end
-
-    return nothing
-end
-
-"""
-    fnct_edge(nm, T; nw)
-
-The linearized flow of every in-service branch,
-
-```math
-p_{a^{\\text{f}}} = -b_{e} \\left(v^{\\text{a}}_{i} - v^{\\text{a}}_{j}\\right),
-\\qquad
-p_{a^{\\text{t}}} = -p_{a^{\\text{f}}} ,
-```
-
-with `b_e` the series susceptance, see [`susceptance`](@ref). The shunt
-admittance of the branch plays no part: its susceptance is reactive, and its
-conductance would draw a constant power that the same three approximations
-discard along with the rest of the loss.
-
-A branch with more terminals is one section for each, `k` flowing into the point
-with its own susceptance `b_k` and the flows balancing there,
-
-```math
-p_{a_k} = -b_{k} \\left(v^{\\text{a}}_{i_k} - v^{\\text{a}}_{e}\\right),
-\\qquad
-\\sum_{k} p_{a_k} = 0 ,
-```
-
-with `v^a_e` the angle of the point.
-"""
-function fnct_edge(nm::NetworkModel{P,F}, ::Type{T}; nw::Int = nw_id_default(nm)
-                        ) where {P<:AbstractProblemType,F<:LPFFormulation,T<:AbstractBranch}
-    branch = get!(() -> Dict{Int,Any}(), con(nm; nw), :cstr_br_equation)
-
-    for e in ids(nm, T; nw)
-        br = edge(nm, e; nw)::T
-        A  = edge_arcs(nm, e; nw)
-
-        if length(A) > 2
-            v_angl, p_term, v_pnt_angl = var(nm, :v_angl; nw), var(nm, :p_term; nw), var(nm, :v_pnt_angl, e; nw)
-
-            sections = map(enumerate(A)) do (k, a)
-                constrain!(nm, :cstr_br_section, a, JuMP.@build_constraint(p_term[a] ==
-                    -susceptance(br.r[k], br.x[k]) * (v_angl[a.node] - v_pnt_angl)); nw)
-            end
-            point = constrain!(nm, :cstr_br_point, e,
-                               JuMP.@build_constraint(sum(p_term[a] for a in A) == 0.0); nw)
-
-            branch[e] = (sections, point)
-            continue
-        end
-
-        branch[e] = fnct_edge_flow_linear!(nm, e, A[1], A[2],
-                                            susceptance(sum(br.r), sum(br.x)), 0.0; nw)
-    end
-
-    return nothing
-end
-
-"""
-    fnct_edge_limit(nm, T; nw)
-
-The rating at every terminal and the angle difference limit of every in-service
-branch, see [`fnct_edge_rating_linear!`](@ref) and
-[`fnct_edge_angle_difference_linear!`](@ref).
-"""
-function fnct_edge_limit(nm::NetworkModel{P,F}, ::Type{T}; nw::Int = nw_id_default(nm)
-                               ) where {P<:AbstractDispatchProblem,F<:LPFFormulation,T<:AbstractBranch}
-    limits = get!(() -> Dict{Int,Any}(), con(nm; nw), :cstr_edge_limit)
-
-    for e in ids(nm, T; nw)
-        br = edge(nm, e; nw)::T
-        A  = edge_arcs(nm, e; nw)
-
-        limits[e] = length(A) == 2 ?
-            (fnct_edge_rating_linear!(nm, e, A, br.s_max; nw),
-             fnct_edge_angle_difference_linear!(nm, A[1], A[2], br.v_angl_min, br.v_angl_max; nw)) :
-            fnct_edge_rating_linear!(nm, e, A, br.s_max; nw)
     end
 
     return nothing

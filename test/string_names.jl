@@ -11,12 +11,12 @@
 # Changelog:                                                                   #
 # v0.4.0 - copied from NetworkModelBuilder.jl 3520cef                          #
 # v0.4.0 - redispatch and rolling horizon cut                                  #
+# v0.4.0 - linearized formulation cut                                          #
 ################################################################################
 
-# A variable and a constraint are named from their key and their id, and only
-# when the solve asks for `debug_mode`. Nothing reads a name back, but a solver
-# log, `print(model)` and an LP file do, and building them is a large part of
-# what a cold build of a large model spends its time on.
+# A variable and a constraint are named from their key and their id, and only when
+# the solve asks for `debug_mode`. Nothing reads a name back but a solver log,
+# `print(model)` and an LP file, and naming is much of a cold build of a large model.
 
 "two nodes, a cheap generator behind a rated branch, a dear one at the load, over `dim`"
 function named_network(; dim::Dimension = Dimension())
@@ -61,7 +61,7 @@ named(nm) = all(v -> !isempty(JuMP.name(v)), JuMP.all_variables(nm.model)) &&
     end
 
     @testset "a constraint is named from its key and its id" begin
-        for F in (IVRFormulation, LPFFormulation)
+        for F in (IVRFormulation,)
             nm   = instantiate_model(named_network(; dim = Dimension(:time => 2)),
                                      OptimalPowerFlowProblem, F; debug_mode = true)
             rows = registered_constraints(nm)
@@ -90,7 +90,7 @@ named(nm) = all(v -> !isempty(JuMP.name(v)), JuMP.all_variables(nm.model)) &&
         @test JuMP.num_constraints(plain.model; count_variable_in_set_constraints = true) ==
               JuMP.num_constraints(debug.model; count_variable_in_set_constraints = true)
 
-        for F in (IVRFormulation, LPFFormulation)
+        for F in (IVRFormulation,)
             off = quiet(() -> solve_opf(data, F, OPTIMIZER))
             on  = quiet(() -> solve_opf(data, F, OPTIMIZER; debug_mode = true))
 
@@ -104,12 +104,12 @@ named(nm) = all(v -> !isempty(JuMP.name(v)), JuMP.all_variables(nm.model)) &&
 
         on = JuMP.Model()
         @test JuMP.set_string_names_on_creation(on)
-        instantiate_model(data, OptimalPowerFlowProblem, LPFFormulation; jump_model = on)
+        instantiate_model(data, OptimalPowerFlowProblem, IVRFormulation; jump_model = on)
         @test !JuMP.set_string_names_on_creation(on)
 
         off = JuMP.Model()
         JuMP.set_string_names_on_creation(off, false)
-        nm = instantiate_model(data, OptimalPowerFlowProblem, LPFFormulation; jump_model = off,
+        nm = instantiate_model(data, OptimalPowerFlowProblem, IVRFormulation; jump_model = off,
                                debug_mode = true)
         @test JuMP.set_string_names_on_creation(off)
         @test named(nm)
@@ -117,9 +117,9 @@ named(nm) = all(v -> !isempty(JuMP.name(v)), JuMP.all_variables(nm.model)) &&
 
     @testset "set_string_name is not asked for any more, nor a name by hand" begin
         data = named_network()
-        nm   = instantiate_model(data, OptimalPowerFlowProblem, LPFFormulation; build = false)
+        nm   = instantiate_model(data, OptimalPowerFlowProblem, IVRFormulation; build = false)
 
-        @test_throws MethodError instantiate_model(data, OptimalPowerFlowProblem, LPFFormulation;
+        @test_throws MethodError instantiate_model(data, OptimalPowerFlowProblem, IVRFormulation;
                                                    set_string_name = true)
         @test_throws MethodError variable!(nm, :probe, 1; nw = 1, base_name = "probe")
         @test_throws MethodError variables!(nm, :probe, 1:2; nw = 1, base_name = "probe")

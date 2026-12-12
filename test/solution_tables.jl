@@ -10,6 +10,7 @@
 ################################################################################
 # Changelog:                                                                   #
 # v0.4.0 - copied from NetworkModelBuilder.jl 3520cef                          #
+# v0.4.0 - linearized formulation cut                                          #
 ################################################################################
 
 # `solution_tables` is a view over the same kind of `result` every other test
@@ -24,7 +25,7 @@
 
     @testset "a plain load flow: shapes and always-present columns" begin
         data   = radial_network()
-        result = quiet(() -> solve_lf(data, LPFFormulation, OPTIMIZER))
+        result = quiet(() -> solve_lf(data, IVRFormulation, OPTIMIZER))
         tables = solution_tables(data, result)
 
         @test result["termination_status"] == JuMP.LOCALLY_SOLVED
@@ -39,17 +40,11 @@
         @test issubset([:id, :name, :type, :node, :p_unit], propertynames(tables.unit))
 
         @test tables.node.type == ["REF", "PQ"]
-
-        # a linearized solve never carries reactive power or current: the columns
-        # they would need are not merely `missing` here, they are not there at all
-        @test :q_term  ∉ propertynames(tables.edge)
-        @test :i_term_real ∉ propertynames(tables.edge)
-        @test :q_unit  ∉ propertynames(tables.unit)
     end
 
     @testset "a generator and a load leave different columns behind" begin
         data   = radial_network()
-        result = quiet(() -> solve_lf(data, LPFFormulation, OPTIMIZER))
+        result = quiet(() -> solve_lf(data, IVRFormulation, OPTIMIZER))
         tables = solution_tables(data, result)
 
         @test only(tables.unit.p_gen[tables.unit.id .== 1]) isa Real
@@ -61,7 +56,7 @@
         @test ismissing(only(tables.unit.p_set[tables.unit.id .== 1]))
     end
 
-    @testset "an IVR solve carries what a linearized one cannot" begin
+    @testset "an IVR solve carries reactive power and current" begin
         data   = radial_network()
         result = quiet(() -> solve_lf(data, IVRFormulation, OPTIMIZER))
         tables = solution_tables(data, result)
@@ -87,7 +82,7 @@
 
     @testset "every dimension becomes its own column" begin
         data   = meshed_network(; dim = Dimension(:contingency => 2))
-        result = quiet(() -> solve_opf(data, LPFFormulation, OPTIMIZER))
+        result = quiet(() -> solve_opf(data, IVRFormulation, OPTIMIZER))
         tables = solution_tables(data, result)
 
         @test result["termination_status"] == JuMP.LOCALLY_SOLVED
@@ -105,12 +100,10 @@
 
     @testset "a transformer's tap is flattened, a plain branch has none" begin
         data   = meshed_network()
-        result = quiet(() -> solve_opf(data, LPFFormulation, OPTIMIZER))
+        result = quiet(() -> solve_opf(data, IVRFormulation, OPTIMIZER))
         tables = solution_tables(data, result)
 
-        # the linearized formulation carries the tap as a magnitude and an angle,
-        # not as the real/imaginary pair the current based one needs to stay
-        # polynomial — see `solution_edge!` in `transformer.jl`
+        # the tap is a magnitude and an angle, see `solution_edge!` in `transformer.jl`
         @test issubset([:tap_t_magn, :tap_t_angl], propertynames(tables.edge))
 
         shifter = tables.edge.type .== "Transformer"

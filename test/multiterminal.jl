@@ -11,6 +11,7 @@
 # Changelog:                                                                   #
 # v0.4.0 - copied from NetworkModelBuilder.jl 3520cef                          #
 # v0.4.0 - redispatch and rolling horizon cut                                  #
+# v0.4.0 - linearized formulation cut                                          #
 ################################################################################
 
 # An edge with more than two terminals is the reason the extended graph carries
@@ -260,38 +261,6 @@ apparent(result, k) = hypot(nw_solution(result)["edge"]["1"]["terminal"]["$k"]["
         for i in 1:3
             @test nw_solution(branch)["node"]["$i"]["v_magn"] ≈
                   nw_solution(tee)["node"]["$i"]["v_magn"] atol = 1e-5
-        end
-    end
-
-    @testset "the linearized model agrees too, and so does the point written out" begin
-        free = quiet(() -> solve_opf(section_network(section_branch()),
-                                     LPFFormulation, OPTIMIZER))
-
-        rate   = [0.5, Inf, Inf]
-        tee    = quiet(() -> solve_opf(section_network(section_tee(; s_max = rate)),
-                                       LPFFormulation, OPTIMIZER))
-        branch = quiet(() -> solve_opf(section_network(section_branch(; s_max = rate)),
-                                       LPFFormulation, OPTIMIZER))
-        split  = quiet(() -> solve_opf(section_network(section_split()),
-                                       LPFFormulation, OPTIMIZER))
-
-        for result in (free, tee, branch, split)
-            @test result["termination_status"] == JuMP.LOCALLY_SOLVED
-        end
-
-        # losses are not in this model, so the edge carries the whole load and the
-        # rating relieves it of what is over 0.5
-        @test abs(nw_solution(free)["edge"]["1"]["terminal"]["1"]["p_term"]) ≈ 0.65 atol = 1e-6
-        @test abs(nw_solution(branch)["edge"]["1"]["terminal"]["1"]["p_term"]) ≈ 0.5 atol = 1e-6
-        @test branch["objective"] ≈ free["objective"] + 0.15 * (100.0 - 10.0) atol = 1e-5
-
-        @test branch["objective"] ≈ tee["objective"] atol = 1e-6
-        @test free["objective"]   ≈ split["objective"] atol = 1e-6
-        for i in 1:3
-            @test nw_solution(branch)["node"]["$i"]["v_angl"] ≈
-                  nw_solution(tee)["node"]["$i"]["v_angl"] atol = 1e-6
-            @test nw_solution(free)["node"]["$i"]["v_angl"] ≈
-                  nw_solution(split)["node"]["$i"]["v_angl"] atol = 1e-6
         end
     end
 end

@@ -12,6 +12,7 @@
 # v0.4.0 - copied from NetworkModelBuilder.jl 3520cef                          #
 # v0.4.0 - the window tests of test/rd.jl, without the rolling horizon         #
 # v0.4.0 - storage, renewable, flexible load, dc link and switch cut           #
+# v0.4.0 - linearized formulation cut                                          #
 ################################################################################
 
 const WINDOW_PRICES = [10.0, 10.0, 10.0, 200.0]
@@ -182,7 +183,7 @@ _HPM.structure_gates(::IntegerGate) = (:gate,)
 
         # and that is not a theory about the code, it is what gets built
         counts = map(1:3) do n
-            nm = instantiate_model(window(data, :time, n:n), OptimalPowerFlowProblem, LPFFormulation)
+            nm = instantiate_model(window(data, :time, n:n), OptimalPowerFlowProblem, IVRFormulation)
             sum(JuMP.num_constraints(nm.model, F, S) for (F, S) in
                 JuMP.list_of_constraint_types(nm.model))
         end
@@ -218,9 +219,8 @@ _HPM.structure_gates(::IntegerGate) = (:gate,)
     end
 
     @testset "an integer gate separates two shapes" begin
-        # 0 and 1 are both finite and both inside (-π/2, π/2), which is all a gate
-        # used to ask, so a switch open at one index and closed at the next would
-        # have been updated into the wrong shape
+        # 0 and 1 are both finite and inside (-π/2, π/2), all a gate used to ask, so
+        # an integer that moved from one to the other was updated into the wrong shape
         dim = Dimension(:time => 3)
         I   = Dict{Int,AbstractNode}(1 => Node(; id = 1, type = REF, v_magn_set = 1.0), 2 => Node(; id = 2))
         E   = Dict{Int,AbstractEdge}(
@@ -235,7 +235,7 @@ _HPM.structure_gates(::IntegerGate) = (:gate,)
 
     @testset "update_model! refuses data of another shape" begin
         data = window_network()
-        nm   = instantiate_model(window(data, :time, 1:2), OptimalPowerFlowProblem, LPFFormulation)
+        nm   = instantiate_model(window(data, :time, 1:2), OptimalPowerFlowProblem, IVRFormulation)
 
         err = try
             update_model!(nm, window(data, :time, 1:3))
@@ -254,7 +254,7 @@ _HPM.structure_gates(::IntegerGate) = (:gate,)
 
     @testset "a binary variable stays binary through fixing and updating" begin
         data = window_network()
-        nm   = instantiate_model(window(data, :time, 1:2), OptimalPowerFlowProblem, LPFFormulation)
+        nm   = instantiate_model(window(data, :time, 1:2), OptimalPowerFlowProblem, IVRFormulation)
 
         z = variable!(nm, :z, 7; nw = 1, start = 1.0, binary = true)
         @test JuMP.is_binary(z)

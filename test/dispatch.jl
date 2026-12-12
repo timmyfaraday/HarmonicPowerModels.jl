@@ -11,6 +11,7 @@
 # Changelog:                                                                   #
 # v0.4.0 - copied from NetworkModelBuilder.jl 3520cef                          #
 # v0.4.0 - redispatch and rolling horizon cut                                  #
+# v0.4.0 - linearized formulation cut                                          #
 ################################################################################
 
 @testset "problem and formulation dispatch" begin
@@ -20,7 +21,6 @@
         @test OptimalPowerFlowProblem  <: AbstractDispatchProblem  <: AbstractProblemType
         @test IVRFormulation           <: AbstractCurrentFormulation <: AbstractACFormulation
         @test ACPFormulation           <: AbstractPowerFormulation   <: AbstractACFormulation
-        @test LPFFormulation           <: AbstractLinearizedFormulation      <: AbstractFormulationType
 
         # every tag is abstract, so an extension package can specialise it
         @test isabstracttype(LoadFlowProblem)

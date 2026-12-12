@@ -10,6 +10,7 @@
 ################################################################################
 # Changelog:                                                                   #
 # v0.4.0 - copied from NetworkModelBuilder.jl 3520cef                          #
+# v0.4.0 - linearized formulation cut                                          #
 ################################################################################
 
 ################################################################################
@@ -34,15 +35,14 @@ file.
 | objective  | zero, the problem is a feasibility problem                        |
 """
 build_model!(nm::NetworkModel{P,F}) where {P<:LoadFlowProblem,F<:IVRFormulation} = _build_load_flow!(nm)
-build_model!(nm::NetworkModel{P,F}) where {P<:LoadFlowProblem,F<:LPFFormulation} = _build_load_flow!(nm)
 
 """
     _build_load_flow!(nm)
 
-The body both formulations share. Every call in it is a dispatch point, so the
+The body every formulation shares. Every call in it is a dispatch point, so the
 definition of the problem says nothing about the formulation it is being built
-in; swapping `IVRFormulation` for `LPFFormulation` changes which methods these
-names resolve to and nothing else.
+in; another formulation changes which methods these names resolve to and nothing
+else.
 """
 function _build_load_flow!(nm::NetworkModel)
     for n in nw_ids(nm)
@@ -66,7 +66,6 @@ function _build_load_flow!(nm::NetworkModel)
 end
 
 register_model!(LoadFlowProblem, IVRFormulation)
-register_model!(LoadFlowProblem, LPFFormulation)
 
 """
     solve_lf(data, F, optimizer; kwargs...)
