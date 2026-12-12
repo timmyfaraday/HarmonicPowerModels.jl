@@ -14,6 +14,7 @@
 # v0.4.0 - storage, renewable, flexible load, dc link and switch cut           #
 # v0.4.0 - linearized formulation cut                                          #
 # v0.4.0 - unused formulation tags and stepped taps cut                        #
+# v0.4.0 - the input layer keeps the names of its files                        #
 ################################################################################
 
 # The names of fields, variable keys and solution keys follow one grammar
@@ -44,7 +45,7 @@ const NOM_UNIT = Set(["kv", "mva", "km"])
 "what is not a quantity stays a plain word"
 const NOM_WORDS = Set(["id", "name", "node", "terminals", "status", "ext", "type", "area", "zone",
                        "lock", "position", "reverse", "oltc", "pst", "net",
-                       "terminal", "tap", "exact"])
+                       "terminal", "tap", "exact", "unit", "limits"])
 
 "an old name that is also a word elsewhere, so only the grammar check looks for it"
 const NOM_SHARED = Set(["step"])
@@ -227,7 +228,12 @@ end
 
 "a name a file spells on purpose, as a word or as the name of something that is not a quantity: `(file, name)`"
 const NOM_EXEMPT = Set([("docs/src/manual/nomenclature.md", "loss"),         # a descriptor of the grammar
-                        ("src/io/matpower.jl", "baseMVA")])                 # Matpower's own key and local
+                        ("src/io/matpower.jl", "baseMVA"),                  # Matpower's own key and local
+                        # a case is what the file says, in the column names of Matpower and
+                        # of the harmonic tables, and the v0.3.0 reference keeps its own keys
+                        [("src/io/case.jl", n) for n in ("baseMVA", "angmin", "angmax", "cost")]...,
+                        [("src/io/harmonic_data.jl", n) for n in ("baseMVA", "angmin", "angmax", "vg")]...,
+                        [("test/harmonic_data.jl", n) for n in ("baseMVA", "cost", "vg", "gs", "bs", "tr", "ti")]...])
 
 "where the old names of the map are still written: `(file, line, name)`"
 function nom_stragglers()

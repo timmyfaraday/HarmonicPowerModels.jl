@@ -26,9 +26,9 @@ it belongs to, `unit`, typically a [`FixedLoad`](@ref).
 - `id`, `name`: the identifier and a human readable label.
 - `node`: the node the source is connected to.
 - `unit`: the unit whose fundamental current the spectrum is relative to.
-- `spectrum`: the magnitude of the harmonic current relative to the fundamental
-  current of `unit` [pu/pu], per harmonic.
-- `ref_angle`: the angle of the harmonic current relative to the fundamental
+- `i_magn_prop`: the spectrum, i.e., the magnitude of the harmonic current
+  proportional to the fundamental current of `unit` [pu/pu], per harmonic.
+- `i_angl_set`: the angle of the harmonic current relative to the fundamental
   current of `unit` [rad], per harmonic. The parser sets its sign by the
   sequence of the harmonic: kept in the positive, reversed in the negative and
   zero in the zero sequence (D7).
@@ -42,24 +42,24 @@ power flow injects it as given, a hosting capacity problem decides the
 magnitude instead.
 """
 Base.@kwdef struct HarmonicSource <: AbstractUnit
-    id       ::Int
-    name     ::String                   = ""
-    node     ::Int
-    unit     ::Int
-    spectrum ::NetworkQuantity{Float64} = 0.0
-    ref_angle::NetworkQuantity{Float64} = 0.0
-    i_max    ::Float64                  = Inf
-    status   ::NetworkQuantity{Bool}    = true
-    ext      ::Dict{Symbol,Any}         = Dict{Symbol,Any}()
+    id         ::Int
+    name       ::String                   = ""
+    node       ::Int
+    unit       ::Int
+    i_magn_prop::NetworkQuantity{Float64} = 0.0
+    i_angl_set ::NetworkQuantity{Float64} = 0.0
+    i_max      ::Float64                  = Inf
+    status     ::NetworkQuantity{Bool}    = true
+    ext        ::Dict{Symbol,Any}         = Dict{Symbol,Any}()
 
-    function HarmonicSource(id, name, node, unit, spectrum, ref_angle, i_max, status, ext)
-        all_nw(x -> isfinite(x) && x >= 0, spectrum) ||
+    function HarmonicSource(id, name, node, unit, i_magn_prop, i_angl_set, i_max, status, ext)
+        all_nw(x -> isfinite(x) && x >= 0, i_magn_prop) ||
             throw(ArgumentError("harmonic source $id has a spectrum that is negative or not finite"))
-        all_nw(isfinite, ref_angle) ||
+        all_nw(isfinite, i_angl_set) ||
             throw(ArgumentError("harmonic source $id has a reference angle that is not finite"))
         i_max >= 0 ||
             throw(ArgumentError("harmonic source $id has a negative or NaN rating"))
-        return new(id, name, node, unit, spectrum, ref_angle, i_max, status, ext)
+        return new(id, name, node, unit, i_magn_prop, i_angl_set, i_max, status, ext)
     end
 end
 

@@ -119,7 +119,7 @@ same_ratio(a, tr, ti) = isapprox(cis(a), complex(tr, ti); atol = 1e-12)
         hs = only(units_where(data, HarmonicSource, u -> u.node == 6))
         @test is_active(dim, ld, 1) && !is_active(dim, ld, 3)
         @test !is_active(dim, hs, 1) && is_active(dim, hs, 3)
-        @test nw_value(dim, hs.spectrum, 3) == 0.45 && hs.unit == ld.id
+        @test nw_value(dim, hs.i_magn_prop, 3) == 0.45 && hs.unit == ld.id
 
         # the active filter
         @test length(units_where(data, ActiveFilter, _ -> true)) == 1
@@ -209,8 +209,8 @@ same_ratio(a, tr, ti) = isapprox(cis(a), complex(tr, ti); atol = 1e-12)
                 for ld3 in get(nwref, "load", [])
                     hs = nw_component(dim, only(units_where(data, HarmonicSource, u -> u.node == ld3["bus"])), n)
                     row = case["bus_harmonics"][findfirst(r -> r["bus_i"] == ld3["bus"], case["bus"])]
-                    haskey(row, "nh_$h") && @test hs.spectrum ≈ ld3["multiplier"]
-                    @test hs.ref_angle ≈ deg2rad(get(ld3, "ref_angle", 0.0)) atol = 1e-12
+                    haskey(row, "nh_$h") && @test hs.i_magn_prop ≈ ld3["multiplier"]
+                    @test hs.i_angl_set ≈ deg2rad(get(ld3, "ref_angle", 0.0)) atol = 1e-12
                 end
             end
 
@@ -237,10 +237,11 @@ same_ratio(a, tr, ti) = isapprox(cis(a), complex(tr, ti); atol = 1e-12)
                     @test sum(t0.x) ≈ only(x0)["xsc"] atol = 1e-12
                     @test same_ratio(t0.t_angl[1], only(x0)["tr"], only(x0)["ti"])
                 elseif !isempty(s0)
-                    # v0.3.0 left the core out of this path, hence the tolerance
+                    # v0.3.0 left the core conductance out of this path, which v0.4.0
+                    # puts in parallel with the delta winding: a relative difference
+                    # of the order of gsh times the delta leakage, below 2e-3 here
                     s = nw_component(dim, only(su), n)
-                    @test s.g ≈ only(s0)["gs"] rtol = 1e-4
-                    @test s.b ≈ only(s0)["bs"] rtol = 1e-4
+                    @test complex(s.g, s.b) ≈ complex(only(s0)["gs"], only(s0)["bs"]) rtol = 2e-3
                 else
                     @test isempty(tw) && isempty(su)
                 end
