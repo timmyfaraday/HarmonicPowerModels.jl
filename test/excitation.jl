@@ -37,13 +37,13 @@ industrial_cores(nbr::Int) = [
 
     @testset "the magnetising current of a core at one per unit" begin
         core = industrial_cores(0)[1]
-        i    = magnetising_current(core, 150.0, 100.0, [1], [1.0, 0.0], 1:7)
+        i    = magnetising_current(core, 155.0, 100.0, [1], [1.0, 0.0], 1:7)
         # inductive at the fundamental, odd harmonics only, a symmetric curve
         @test abs(real(i[1])) <= 1e-12 * abs(i[1]) && imag(i[1]) < 0
         @test all(abs.(i[[2, 4, 6]]) .<= 1e-12 * abs(i[1]))
         @test abs(i[3]) > 0 && abs(i[5]) > 0
         # turning the excitation turns the fundamental current with it
-        j = magnetising_current(core, 150.0, 100.0, [1], [0.0, 1.0], [1])
+        j = magnetising_current(core, 155.0, 100.0, [1], [0.0, 1.0], [1])
         @test j[1] ≈ im * i[1] rtol = 1e-9
     end
 
@@ -54,7 +54,8 @@ industrial_cores(nbr::Int) = [
         data = quiet(() -> harmonic_data(c; harmonics = [1, 3, 5], excitations = core))
         dim  = dimension(data)
         tf   = edges(network(data))[nbr + 1]
-        b1   = imag(only(magnetising_current(core[1], 150.0, c["baseMVA"], [1], [1.0, 0.0], [1])))
+        # bus 1, winding 1 of the first transformer, is a 155 kV bus of a 100 MVA case
+        b1   = imag(only(magnetising_current(core[1], 155.0, data.s_base_mva, [1], [1.0, 0.0], [1])))
         @test nw_value(dim, tf.b_mgnt, 1) ≈ b1
         @test nw_value(dim, tf.b_mgnt, 3) ≈ b1 / 5
         @test _HPM.magnetising(data) isa FixedMagnetising && isempty(_HPM.excitations(data))

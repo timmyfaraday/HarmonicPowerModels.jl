@@ -172,7 +172,10 @@ i(t) = \\frac{l}{N} H(t),
 ```
 
 with `E` the phase voltage, and the current at order `h` is the Fourier
-coefficient of `i` there, in the phase base current. The flux lags the voltage,
+coefficient of `i` there, in the phase base current. The bases are those of the
+node of winding 1, so the voltage that turns the core is the voltage of the
+network. v0.3.0 took the base voltage of the core from its own data instead,
+e.g., 150 kV for a transformer on a 155 kV bus. The flux lags the voltage,
 so the fundamental current of a core at one per unit is inductive. v0.3.0 took
 `B = -∫E/(A N)`, which gives every harmonic of the current the opposite sign.
 """
@@ -182,7 +185,7 @@ function magnetising_current(exc::TransformerExcitation, v_base_kv::Real, s_base
     v_ph   = v_base_kv * 1e3 / sqrt(3)
     i_base = s_base_mva * 1e6 / (sqrt(3) * v_base_kv * 1e3)
     ω      = 2pi * f_hz
-    K      = 100 * maximum(vcat(h_exc, h_out))
+    K      = _samples(h_exc, h_out)
     T      = eltype(e)
 
     s = zeros(T, length(h_out))
@@ -203,6 +206,15 @@ function magnetising_current(exc::TransformerExcitation, v_base_kv::Real, s_base
 
     return [complex(sqrt(2) * s[j] / K, sqrt(2) * c[j] / K) / i_base for j in eachindex(h_out)]
 end
+
+"""
+    _samples(h_exc, h_out)
+
+The number of samples over one period, at least 2048 and a hundred per period
+of the highest order. It does not depend on which orders are asked for alone,
+so that the current at one order is the same whatever others are asked with it.
+"""
+_samples(h_exc, h_out) = max(2048, 100 * maximum(vcat(h_exc, h_out)))
 
 "the fundamental magnetising susceptance of `exc` at one per unit [pu]"
 function _magnetising_susceptance(exc::TransformerExcitation, v_base_kv::Real, s_base_mva::Real,

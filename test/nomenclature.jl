@@ -46,7 +46,8 @@ const NOM_UNIT = Set(["kv", "mva", "km"])
 "what is not a quantity stays a plain word"
 const NOM_WORDS = Set(["id", "name", "node", "terminals", "status", "ext", "type", "area", "zone",
                        "lock", "position", "reverse", "oltc", "pst", "net",
-                       "terminal", "tap", "exact", "host", "limits", "objective"])
+                       "terminal", "tap", "exact", "host", "limits", "objective",
+                       "excitations", "magnetising", "zero_sequence_of"])
 
 "an old name that is also a word elsewhere, so only the grammar check looks for it"
 const NOM_SHARED = Set(["step"])
@@ -307,7 +308,7 @@ const CST_IDS = Set(["real", "imag", "magn", "angl", "min", "max", "fr", "to", "
 const CST_BUNDLES = Set(["cstr_br_equation", "cstr_edge_limit", "cstr_sw_equation"])
 
 "a function that walks the registry of a family and writes the rows of every type of it"
-const CST_ENTRIES = Set(["edge", "unit", "edge_limit", "edge_coupling", "unit_coupling", "limit"])
+const CST_ENTRIES = Set(["edge", "unit", "edge_limit", "edge_coupling", "unit_coupling", "limit", "excitation"])
 
 "a key a row is registered under, old and new; two old keys may be one row in two formulations"
 const CST_KEYS = [
@@ -360,7 +361,8 @@ const CST_FUNCTIONS = [
     "constraint_node_voltage_setpoint" => "fnct_node_voltage_setpoint", "constraint_node_voltage_limits" => "fnct_node_voltage_limit",
     "constraint_node_voltage_anchor" => "fnct_node_voltage_anchor", "constraint_pi_section" => "fnct_br_pi_section",
     "constraint_unit" => "fnct_unit", "constraint_unit_coupling" => "fnct_unit_coupling",
-    "constraint_unit_power" => "fnct_unit_power", "constraint_voltage_rms_limit" => "fnct_limit"]
+    "constraint_unit_power" => "fnct_unit_power", "constraint_voltage_rms_limit" => "fnct_limit",
+    "constraint_xfmr_core_magnetization" => "fnct_excitation"]
 
 "a dual of a node, old and new"
 const CST_DUALS = ["lambda" => "dual_node_balance_p", "lambda_q" => "dual_node_balance_q",
