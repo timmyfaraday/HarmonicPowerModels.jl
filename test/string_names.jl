@@ -12,6 +12,7 @@
 # v0.4.0 - copied from NetworkModelBuilder.jl 3520cef                          #
 # v0.4.0 - redispatch and rolling horizon cut                                  #
 # v0.4.0 - linearized formulation cut                                          #
+# v0.4.0 - unused formulation tags and stepped taps cut                        #
 ################################################################################
 
 # A variable and a constraint are named from their key and their id, and only when
@@ -54,9 +55,8 @@ named(nm) = all(v -> !isempty(JuMP.name(v)), JuMP.all_variables(nm.model)) &&
         @test startswith(JuMP.name(_HPM.var(nm, :i_term_real; nw = 1)[Arc(1, 1, 1)]), "1_i_term_real[")
         @test all(v -> !isempty(JuMP.name(v)), JuMP.all_variables(nm.model))
 
-        # a variable that belongs to one terminal of an edge, or to one position of it
+        # a variable that belongs to one terminal of an edge
         @test _HPM._variable_name(2, :t_real, Arc(3, 2, 5)) == "2_t_real[3,2]"
-        @test _HPM._variable_name(1, :z_step, (Arc(3, 2, 5), 4)) == "1_z_step[3,2,4]"
         @test _HPM._variable_name(1, :p_gen, 7) == "1_p_gen[7]"
     end
 

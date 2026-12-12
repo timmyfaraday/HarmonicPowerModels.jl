@@ -12,6 +12,7 @@
 # v0.4.0 - copied from NetworkModelBuilder.jl 3520cef                          #
 # v0.4.0 - redispatch and rolling horizon cut                                  #
 # v0.4.0 - linearized formulation cut                                          #
+# v0.4.0 - unused formulation tags and stepped taps cut                        #
 ################################################################################
 
 # What a transformer does, written so that it does not depend on how one is
@@ -37,9 +38,6 @@ oltc(; t_magn_min, t_magn_max, kw...) = Transformer(; oltc = true, t_magn_min, t
 
 "a transformer whose magnitude and angle are both decisions"
 both(; kw...) = Transformer(; oltc = true, pst = true, kw...)
-
-"a transformer whose magnitude, angle or both take one of the positions of a range, as `kw` say"
-stepper(; kw...) = Transformer(; kw...)
 
 "a transformer with three or more windings, `r`, `x`, ... holding one entry per terminal"
 star(; kw...) = Transformer(; kw...)
@@ -263,52 +261,6 @@ end
         end
     end
 
-    @testset "stepped windings" begin
-        exact   = JuMP.optimizer_with_attributes(HiGHS.Optimizer, "output_flag" => false,
-                                                 "mip_rel_gap" => 0.0, "mip_abs_gap" => 0.0)
-        juniper = JuMP.optimizer_with_attributes(
-            Juniper.Optimizer, "log_levels" => Symbol[],
-            "nl_solver" => JuMP.optimizer_with_attributes(Ipopt.Optimizer, "print_level" => 0,
-                                                           "sb" => "yes"))
-
-        # the meshed network with its shifter at each of `positions`, or stepping
-        positions = -0.3:0.1:0.3
-        stepping  = (pst = STEPPED, t_angl_step = 0.1)
-        held_at(a; star = false, kw...) =
-            meshed_network(; kw..., star, tap = (pst = FIXED, t_angl = star ? [a, 0.0, 0.0] : [a, 0.0]))
-
-        @testset "current-based, $name: the optimum is the best of every position" for
-                (name, extra, ms, as, sz) in (
-                    ("magnitude", (oltc = STEPPED, t_magn_min = 0.9, t_magn_max = 1.1, t_magn_step = 0.05),
-                     0.9:0.05:1.1, [deg2rad(1.0)], (85, 111)),
-                    ("angle", (pst = STEPPED, t_angl_min = deg2rad(-9), t_angl_max = deg2rad(11),
-                               t_angl_step = deg2rad(5)),
-                     [1.05], deg2rad.(-9:5:11), (85, 111)),
-                    ("magnitude and angle", (oltc = STEPPED, pst = STEPPED, t_magn_min = 0.95,
-                                             t_magn_max = 1.05, t_magn_step = 0.05, t_angl_min = deg2rad(-9),
-                                             t_angl_max = deg2rad(1), t_angl_step = deg2rad(5)),
-                     0.95:0.05:1.05, deg2rad.(-9:5:1), (89, 111)))
-
-            # in turn for each angle, the order in which the winding numbers its positions
-            runs = [solved(case5_with(fixed; t_magn = [m, 1.0], t_angl = [a, 0.0]),
-                           OptimalPowerFlowProblem, IVRFormulation)[2]["objective"]
-                    for m in ms for a in as]
-            best = argmin(runs)
-
-            nm     = instantiate_model(case5_with(stepper; extra...), OptimalPowerFlowProblem,
-                                       IVRFormulation)
-            result = quiet(() -> optimize_model!(nm, juniper))
-            tap    = taps_of(result, 5)[1]
-
-            @test result["termination_status"] in (JuMP.OPTIMAL, JuMP.LOCALLY_SOLVED)
-            @test result["objective"] ≈ runs[best] rtol = 1e-6
-            @test maximum(runs) - minimum(runs) > 100.0
-            @test tap["z_step"] == best
-            @test size_of(nm) == sz
-            @test !JuMP.has_duals(nm.model)
-        end
-    end
-
     @testset "a lossy two-winding transformer is rated at each terminal" begin
         # the same load behind a transformer with a resistance, so that what leaves one terminal is not what arrives at the other
         network(rate_a) = NetworkData(Network(
@@ -355,20 +307,5 @@ end
         @test_throws ArgumentError Transformer(; two..., t_magn = [1.0, 1.0, 1.0])
         @test_throws ArgumentError Transformer(; id = 1, terminals = [1, 2, 3],
                                                  r = [0.01, 0.02, 0.03], x = 0.1)
-
-        # what is not built yet says so rather than being modelled as something else
-        @test_throws ArgumentError Transformer(; two..., oltc = STEPPED, pst = true)
-        @test_throws ArgumentError Transformer(; two..., oltc = true, pst = STEPPED)
-
-        # a stepped winding needs a range of whole steps with its setpoint on one, and
-        # a range that is the same at every network index
-        @test Transformer(; two..., oltc = STEPPED).oltc == [STEPPED, FIXED]
-        @test Transformer(; two..., pst = STEPPED).pst == [STEPPED, FIXED]
-        @test_throws ArgumentError Transformer(; two..., oltc = STEPPED, t_magn = 1.004)
-        @test_throws ArgumentError Transformer(; two..., pst = STEPPED, t_angl = 0.003)
-        @test_throws ArgumentError Transformer(; two..., oltc = STEPPED, t_magn_max = 1.11)
-        @test_throws ArgumentError Transformer(; two..., pst = STEPPED, t_angl_step = 0.0)
-        @test_throws ArgumentError Transformer(; two..., oltc = STEPPED,
-            t_magn_max = nw_vector(Dimension(:time => 2), [1.1, 1.0]))
     end
 end

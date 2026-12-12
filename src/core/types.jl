@@ -12,6 +12,7 @@
 # v0.4.0 - copied from NetworkModelBuilder.jl 3520cef                          #
 # v0.4.0 - redispatch and rolling horizon cut                                  #
 # v0.4.0 - linearized formulation cut                                          #
+# v0.4.0 - unused formulation tags and stepped taps cut                        #
 ################################################################################
 
 ################################################################################
@@ -111,26 +112,3 @@ imaginary current. The network physics are quadratic, which keeps the
 nonlinearity of the model low compared to the power based formulations.
 """
 abstract type IVRFormulation <: AbstractCurrentFormulation end
-
-"""
-    AbstractPowerFormulation <: AbstractACFormulation
-
-Formulations whose edge and unit flow variables are active and reactive power.
-"""
-abstract type AbstractPowerFormulation <: AbstractACFormulation end
-
-"""
-    ACPFormulation <: AbstractPowerFormulation
-
-Power-voltage formulation in polar coordinates. Declared for completeness; no
-variables or constraints are implemented yet.
-"""
-abstract type ACPFormulation <: AbstractPowerFormulation end
-
-"""
-    ACRFormulation <: AbstractPowerFormulation
-
-Power-voltage formulation in rectangular coordinates. Declared for
-completeness; no variables or constraints are implemented yet.
-"""
-abstract type ACRFormulation <: AbstractPowerFormulation end

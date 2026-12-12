@@ -13,6 +13,7 @@
 # v0.4.0 - redispatch and rolling horizon cut                                  #
 # v0.4.0 - storage, renewable, flexible load, dc link and switch cut           #
 # v0.4.0 - linearized formulation cut                                          #
+# v0.4.0 - unused formulation tags and stepped taps cut                        #
 ################################################################################
 
 # The names of fields, variable keys and solution keys follow one grammar
@@ -350,8 +351,7 @@ const CST_FUNCTIONS = [
     "constraint_edge_angle_difference" => "fnct_edge_angle_difference",
     "constraint_node_balance" => "fnct_node_balance", "constraint_node_voltage_reference" => "fnct_node_voltage_reference",
     "constraint_node_voltage_setpoint" => "fnct_node_voltage_setpoint", "constraint_node_voltage_limits" => "fnct_node_voltage_limit",
-    "constraint_node_voltage_anchor" => "fnct_node_voltage_anchor",
-    "constraint_pi_section" => "fnct_br_pi_section",
+    "constraint_node_voltage_anchor" => "fnct_node_voltage_anchor", "constraint_pi_section" => "fnct_br_pi_section",
     "constraint_unit" => "fnct_unit", "constraint_unit_coupling" => "fnct_unit_coupling",
     "constraint_unit_power" => "fnct_unit_power"]
 
@@ -549,15 +549,15 @@ end
     @testset "a variable key follows the grammar" begin
         keys = nom_variable_keys()
 
-        # 20 remain since the v0.4.0 cuts, see the changelog of this file
-        @test length(keys) >= 20
+        # 19 remain since the v0.4.0 cuts, see the changelog of this file
+        @test length(keys) >= 19
         @test nom_none("variable keys", filter(!nom_key_follows, keys))
     end
 
     @testset "a solution key follows the grammar" begin
         keys = nom_solution_keys()
 
-        @test length(keys) >= 31               # fewer since the v0.4.0 cuts
+        @test length(keys) >= 30               # fewer since the v0.4.0 cuts
         @test nom_none("solution keys", filter(k -> !nom_key_follows(k, NOM_ECHOED) && !(k in last.(CST_DUALS)), keys))
     end
 
@@ -659,8 +659,8 @@ end
     @testset "a key a row is registered under follows the grammar" begin
         rows = cst_rows()
 
-        @test length(rows) >= 41               # fewer since the v0.4.0 cuts
-        @test length(unique(first.(rows))) >= 18
+        @test length(rows) >= 40               # fewer since the v0.4.0 cuts
+        @test length(unique(first.(rows))) >= 17
         @test nom_none("register keys", Set(key for (key, _) in rows if !cst_key_follows(key)))
     end
 
@@ -668,7 +668,7 @@ end
         con        = cst_con_keys()
         registered = Set(first.(cst_rows()))
 
-        @test length(con) >= 14                # fewer since the v0.4.0 cuts
+        @test length(con) >= 13                # fewer since the v0.4.0 cuts
         @test nom_none("con keys", Set(k for k in con if !cst_key_follows(k)))
         @test nom_none("con keys that no row is registered under", Set(k for k in con if !(k in registered) && !(k in CST_BUNDLES)))
     end

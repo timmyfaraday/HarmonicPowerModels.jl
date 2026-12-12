@@ -12,9 +12,10 @@
 # v0.4.0 - copied from NetworkModelBuilder.jl 3520cef                          #
 # v0.4.0 - redispatch and rolling horizon cut                                  #
 # v0.4.0 - linearized formulation cut                                          #
+# v0.4.0 - unused formulation tags and stepped taps cut                        #
 ################################################################################
 
-export AbstractTransformer, Transformer, TapMode, FIXED, CONTINUOUS, STEPPED
+export AbstractTransformer, Transformer, TapMode, FIXED, CONTINUOUS
 export tap_ratio
 
 ################################################################################
@@ -34,13 +35,13 @@ abstract type AbstractTransformer <: AbstractEdge end
     TapMode
 
 Whether the ratio of a winding can be moved, and how: `FIXED` holds it at the
-setpoint the data gives, `CONTINUOUS` lets a dispatch problem choose it between
-two limits, and `STEPPED` lets it choose one of a list of positions.
+setpoint the data gives, and `CONTINUOUS` lets a dispatch problem choose it
+between two limits.
 
 A `Bool` is accepted where a `TapMode` is: `false` is `FIXED` and `true` is
 `CONTINUOUS`.
 """
-@enum TapMode FIXED CONTINUOUS STEPPED
+@enum TapMode FIXED CONTINUOUS
 
 """
     Transformer <: AbstractTransformer
@@ -83,9 +84,6 @@ Every field with an entry per winding is indexed by terminal position.
   `0.9` and `1.1` by default.
 - `t_angl_min`, `t_angl_max`: the limits of the angle where `pst` is `CONTINUOUS`, `±π/12`
   by default.
-- `t_magn_step`, `t_angl_step`: the distance between the positions of a winding that is
-  `STEPPED`, which run from `t_magn_min` to `t_magn_max` and from `t_angl_min` to `t_angl_max`;
-  `0.0125` and one degree by default.
 - `s_max`: the apparent power rating at each terminal [pu], positive, `Inf` when unlimited.
   A transformer that cannot carry is out of service, which `status` says.
 - `v_angl_min`, `v_angl_max`: the limits on the voltage angle difference between the two
@@ -102,15 +100,6 @@ both terminals. With more windings every such field is a vector.
 A winding that is both `oltc` and `pst` moves its magnitude and its angle at once,
 which in the current based formulation puts the ratio in a ring between `t_magn_min`
 and `t_magn_max`, cut to the angles between `t_angl_min` and `t_angl_max`.
-
-A `STEPPED` winding takes one of the positions of its range, a binary variable for
-each, which makes a dispatch problem mixed-integer: there are no duals, and in the
-current based formulation it is nonconvex as well, so it needs a solver for that.
-The setpoint has to be one of the positions, and the limits and the step of a
-stepped winding cannot vary over the network index. A winding steps its
-magnitude, its angle or both, over every pair, the other part of the ratio being
-its setpoint. A winding that steps one of the two and moves the other continuously
-is not built.
 
 # Examples
 ```julia
@@ -141,8 +130,6 @@ Base.@kwdef struct Transformer <: AbstractTransformer
     t_magn_max ::NetworkQuantity{Vector{Float64}} = 1.1
     t_angl_min ::NetworkQuantity{Vector{Float64}} = -pi / 12
     t_angl_max ::NetworkQuantity{Vector{Float64}} =  pi / 12
-    t_magn_step::NetworkQuantity{Vector{Float64}} = 0.0125
-    t_angl_step::NetworkQuantity{Vector{Float64}} = pi / 180
     s_max      ::NetworkQuantity{Vector{Float64}} = Inf
     v_angl_min ::NetworkQuantity{Float64}         = -pi / 3
     v_angl_max ::NetworkQuantity{Float64}         =  pi / 3
@@ -150,8 +137,8 @@ Base.@kwdef struct Transformer <: AbstractTransformer
     ext        ::Dict{Symbol,Any}                 = Dict{Symbol,Any}()
 
     function Transformer(id, name, terminals, r, x, g_shnt, b_shnt, g_mgnt, b_mgnt, t_magn, t_angl,
-                         oltc, pst, t_magn_min, t_magn_max, t_angl_min, t_angl_max, t_magn_step,
-                         t_angl_step, s_max, v_angl_min, v_angl_max, status, ext)
+                         oltc, pst, t_magn_min, t_magn_max, t_angl_min, t_angl_max, s_max,
+                         v_angl_min, v_angl_max, status, ext)
         n = length(terminals)
         n >= 2 ||
             throw(ArgumentError("transformer $id has $n terminals, a transformer has at least two"))
@@ -169,18 +156,16 @@ Base.@kwdef struct Transformer <: AbstractTransformer
         t_magn_max  = per(t_magn_max,  1.1,      :t_magn_max)
         t_angl_min  = per(t_angl_min,  -pi / 12, :t_angl_min)
         t_angl_max  = per(t_angl_max,   pi / 12, :t_angl_max)
-        t_magn_step = per(t_magn_step, 0.0125,   :t_magn_step)
-        t_angl_step = per(t_angl_step, pi / 180, :t_angl_step)
         s_max       = per(s_max,       Inf,      :s_max; every = true)
         oltc  = _tap_modes(oltc, n, id, :oltc)
         pst   = _tap_modes(pst,  n, id, :pst)
 
-        _check_transformer(id, t_magn, t_angl, t_magn_min, t_magn_max, t_angl_min, t_angl_max,
-                           t_magn_step, t_angl_step, oltc, pst, s_max, v_angl_min, v_angl_max)
+        _check_transformer(id, t_magn, t_magn_min, t_magn_max, t_angl_min, t_angl_max, s_max,
+                           v_angl_min, v_angl_max)
 
         return new(id, name, terminals, r, x, g_shnt, b_shnt, g_mgnt, b_mgnt, t_magn, t_angl, oltc, pst,
-                   t_magn_min, t_magn_max, t_angl_min, t_angl_max, t_magn_step, t_angl_step, s_max,
-                   v_angl_min, v_angl_max, status, ext)
+                   t_magn_min, t_magn_max, t_angl_min, t_angl_max, s_max, v_angl_min, v_angl_max,
+                   status, ext)
     end
 end
 
@@ -207,8 +192,8 @@ function _tap_modes(x, n::Int, id, field::Symbol)
                         "transformer only"))
 end
 
-function _check_transformer(id, t_magn, t_angl, t_magn_min, t_magn_max, t_angl_min, t_angl_max,
-                            t_magn_step, t_angl_step, oltc, pst, s_max, v_angl_min, v_angl_max)
+function _check_transformer(id, t_magn, t_magn_min, t_magn_max, t_angl_min, t_angl_max, s_max,
+                            v_angl_min, v_angl_max)
     all_nw(w -> all(>(0), w), t_magn) ||
         throw(ArgumentError("transformer $id has a non-positive tap magnitude"))
     all_nw(w -> all(>(0), w), t_magn_min) ||
@@ -220,53 +205,10 @@ function _check_transformer(id, t_magn, t_angl, t_magn_min, t_magn_max, t_angl_m
     all_nw(w -> all(a -> -pi / 2 < a < pi / 2, w), t_angl_min) &&
         all_nw(w -> all(a -> -pi / 2 < a < pi / 2, w), t_angl_max) ||
         throw(ArgumentError("transformer $id has a ratio angle limit outside (-π/2, π/2)"))
-    all_nw(w -> all(>(0), w), t_magn_step) && all_nw(w -> all(>(0), w), t_angl_step) ||
-        throw(ArgumentError("transformer $id has a step that is not positive"))
     all_nw(w -> all(>(0), w), s_max) ||
         throw(ArgumentError("transformer $id has a rating `s_max` that is not positive; a transformer that cannot carry is out of service, which `status` says"))
     all_nw(<=, v_angl_min, v_angl_max) ||
         throw(ArgumentError("transformer $id has v_angl_min above v_angl_max"))
-
-    for k in eachindex(oltc)
-        steps_magnitude, steps_angle = oltc[k] === STEPPED, pst[k] === STEPPED
-        mixed = (steps_magnitude && pst[k] === CONTINUOUS) ||
-                (steps_angle && oltc[k] === CONTINUOUS)
-
-        mixed &&
-            throw(ArgumentError("winding $k of transformer $id steps one part of its ratio and " *
-                                "moves the other continuously, which is not built"))
-
-        steps_magnitude && _check_steps(id, k, "magnitude", t_magn, t_magn_min, t_magn_max, t_magn_step)
-        steps_angle     && _check_steps(id, k, "angle", t_angl, t_angl_min, t_angl_max, t_angl_step)
-    end
-
-    return nothing
-end
-
-"the positions of a stepped range, from `lo` to `hi` and `step` apart"
-_positions(lo, hi, step) = [lo + i * step for i in 0:round(Int, (hi - lo) / step)]
-
-"the index of `x` among the positions of a range, or `nothing` where it is none of them"
-function _position(x, lo, hi, step)
-    i = round(Int, (x - lo) / step)
-
-    return 0 <= i <= round(Int, (hi - lo) / step) && abs(x - (lo + i * step)) < 1e-8 ? i + 1 : nothing
-end
-
-"what a winding that steps its `what` has to satisfy: a range of whole steps, a setpoint on one"
-function _check_steps(id, k, what, setpoint, lo, hi, step)
-    any(is_nw_varying, (lo, hi, step)) &&
-        throw(ArgumentError("winding $k of transformer $id steps its $what, so the limits and the " *
-                            "step of it cannot vary over the network index"))
-
-    n = (hi[k] - lo[k]) / step[k]
-    abs(n - round(n)) < 1e-6 ||
-        throw(ArgumentError("the limits of the $what of winding $k of transformer $id are not " *
-                            "a whole number of steps apart"))
-
-    all_nw(x -> _position(x[k], lo[k], hi[k], step[k]) !== nothing, setpoint) ||
-        throw(ArgumentError("the setpoint of the $what of winding $k of transformer $id is " *
-                            "not one of its positions"))
 
     return nothing
 end
@@ -286,59 +228,7 @@ _moves_angle(::NetworkModel{P}, tf::Transformer, k::Int) where {P<:AbstractProbl
 
 "whether the problem chooses the ratio of winding `k` at all"
 _moves(nm::NetworkModel, tf::Transformer, k::Int) =
-    _moves_magnitude(nm, tf, k) || _moves_angle(nm, tf, k) || _stepped(nm, tf, k)
-
-"""
-    _stepped(nm, tf, k)
-
-Whether the problem chooses the ratio of winding `k` from the positions of a
-range.
-"""
-function _stepped end
-
-_stepped(::NetworkModel{P,F}, tf::Transformer, k::Int) where {P<:AbstractProblemType,F<:IVRFormulation} =
-    _decides(P) && (tf.oltc[k] === STEPPED || tf.pst[k] === STEPPED)
-
-"""
-    _variable_steps!(nm, tf, a, k; nw)
-
-One binary `:z_step` for each position winding `k` can take, keyed by `(a, s)` with `a`
-its [`Arc`](@ref), and starting at 1 for the position of the setpoint.
-"""
-function _variable_steps!(nm::NetworkModel, tf::Transformer, a::Arc, k::Int; nw::Int)
-    start = _step_start(nm, tf, k)
-
-    variable_container!(nm, :z_step; nw, idtype = Tuple{Arc,Int})
-    for s in eachindex(_step_values(nm, tf, k))
-        variable!(nm, :z_step, (a, s); nw,
-                  start = s == start ? 1.0 : 0.0, binary = true)
-    end
-
-    return nothing
-end
-
-"""
-    _constraint_steps!(nm, tf, e, A; nw)
-
-One position for every stepped winding of transformer `e`, `Σₛ zt = 1`.
-"""
-function _constraint_steps!(nm::NetworkModel, tf::Transformer, e::Int, A::Vector{Arc}; nw::Int)
-    step = get!(() -> Dict{Arc,Any}(), con(nm; nw), :cstr_tf_tap_step)
-
-    for (k, a) in enumerate(A)
-        _stepped(nm, tf, k) || continue
-
-        z_step = var(nm, :z_step; nw)
-        step[a] = constrain!(nm, :cstr_tf_tap_step, a, JuMP.@build_constraint(
-            sum(z_step[(a, s)] for s in eachindex(_step_values(nm, tf, k))) == 1); nw)
-    end
-
-    return nothing
-end
-
-"the position winding `k` takes, among the ones it can, in a solved model"
-_chosen_step(nm::NetworkModel, tf::Transformer, a::Arc, k::Int; nw::Int) =
-    argmax(s -> JuMP.value(var(nm, :z_step, (a, s); nw)), eachindex(_step_values(nm, tf, k)))
+    _moves_magnitude(nm, tf, k) || _moves_angle(nm, tf, k)
 
 """
     tap_ratio(nm, tf, e, k; nw)
@@ -410,9 +300,7 @@ function _variable_winding!(nm::NetworkModel, tf::Transformer, a::Arc, k::Int; n
     variable!(nm, :v_wind_real, a; nw, start = vtr0)
     variable!(nm, :v_wind_imag, a; nw, start = vti0)
 
-    if _stepped(nm, tf, k)
-        _variable_steps!(nm, tf, a, k; nw)
-    elseif _moves_angle(nm, tf, k)
+    if _moves_angle(nm, tf, k)
         lo, hi   = tf.t_angl_min[k], tf.t_angl_max[k]
         mlo, mhi = _moves_magnitude(nm, tf, k) ? (tf.t_magn_min[k], tf.t_magn_max[k]) : (t_magn, t_magn)
         ms       = clamp(t_magn, mlo, mhi)
@@ -436,43 +324,12 @@ function tap_ratio(nm::NetworkModel{P,F}, tf::Transformer, e::Int, k::Int; nw::I
     _moves(nm, tf, k) || return (tf.t_magn[k] * cos(tf.t_angl[k]), tf.t_magn[k] * sin(tf.t_angl[k]))
 
     a = edge_arcs(nm, e; nw)[k]
-    if _stepped(nm, tf, k)
-        z_step, S = var(nm, :z_step; nw), _step_values(nm, tf, k)
-
-        return (JuMP.@expression(nm.model, sum(S[s][1] * z_step[(a, s)] for s in eachindex(S))),
-                JuMP.@expression(nm.model, sum(S[s][2] * z_step[(a, s)] for s in eachindex(S))))
-    end
     _moves_angle(nm, tf, k) && return (var(nm, :t_real, a; nw), var(nm, :t_imag, a; nw))
 
     t_magn = var(nm, :t_magn, a; nw)
 
     return (JuMP.@expression(nm.model, cos(tf.t_angl[k]) * t_magn),
             JuMP.@expression(nm.model, sin(tf.t_angl[k]) * t_magn))
-end
-
-"""
-    _step_values(nm, tf, k)
-
-The ratios `(tr, ti)` winding `k` can take where it steps, one binary for each: the
-magnitudes in turn for every angle, where it steps both. The part of the ratio it
-does not step is its setpoint.
-"""
-function _step_values(::NetworkModel{P,F}, tf::Transformer, k::Int
-                     ) where {P<:AbstractProblemType,F<:IVRFormulation}
-    ms = tf.oltc[k] === STEPPED ? _positions(tf.t_magn_min[k], tf.t_magn_max[k], tf.t_magn_step[k]) : [tf.t_magn[k]]
-    as = tf.pst[k]  === STEPPED ? _positions(tf.t_angl_min[k], tf.t_angl_max[k], tf.t_angl_step[k]) : [tf.t_angl[k]]
-
-    return [(m * cos(a), m * sin(a)) for m in ms for a in as]
-end
-
-"the index, among [`_step_values`](@ref), of the setpoint of winding `k`"
-function _step_start(::NetworkModel{P,F}, tf::Transformer, k::Int
-                    ) where {P<:AbstractProblemType,F<:IVRFormulation}
-    i = tf.oltc[k] === STEPPED ? _position(tf.t_magn[k], tf.t_magn_min[k], tf.t_magn_max[k], tf.t_magn_step[k]) : 1
-    j = tf.pst[k]  === STEPPED ? _position(tf.t_angl[k], tf.t_angl_min[k], tf.t_angl_max[k], tf.t_angl_step[k]) : 1
-    na = tf.pst[k] === STEPPED ? length(_positions(tf.t_angl_min[k], tf.t_angl_max[k], tf.t_angl_step[k])) : 1
-
-    return (i - 1) * na + j
 end
 
 ################################################################################
@@ -593,8 +450,7 @@ terminal; the limits on the voltage angle difference across a
 two-winding one; and, for a winding whose angle the problem chooses, that the
 ratio keeps its magnitude, `tr² + ti² = tm²`, and its angle stays between
 `t_angl_min` and `t_angl_max`. Where the magnitude is chosen too, the ratio stays in the
-ring `tm_min² ≤ tr² + ti² ≤ tm_max²` instead. A winding that steps takes exactly one
-of its positions, `Σₛ zt = 1`.
+ring `tm_min² ≤ tr² + ti² ≤ tm_max²` instead.
 """
 function fnct_edge_limit(nm::NetworkModel{P,F}, ::Type{Transformer}; nw::Int = nw_id_default(nm)
                                ) where {P<:AbstractDispatchProblem,F<:IVRFormulation}
@@ -609,8 +465,6 @@ function fnct_edge_limit(nm::NetworkModel{P,F}, ::Type{Transformer}; nw::Int = n
         rating[e] = fnct_edge_rating!(nm, e, tf.s_max; nw)
         length(A) == 2 &&
             (angle[e] = fnct_edge_angle_difference!(nm, A[1], A[2], tf.v_angl_min, tf.v_angl_max; nw))
-
-        _constraint_steps!(nm, tf, e, A; nw)
 
         for (k, a) in enumerate(A)
             _moves_angle(nm, tf, k) || continue
@@ -647,9 +501,7 @@ end
 Add the tap setting of every winding to the entry of its terminal, under `tap`: the
 magnitude `"t_magn"` and the angle `"t_angl"` of the ratio, and `"t_real"` and `"t_imag"` in the current
 based formulation. For a winding that holds its ratio this reports back what was
-given; for one the problem chose it is what the optimizer chose. A winding that steps reports the index of its position as `"z_step"`,
-counted as the positions of [`Transformer`](@ref) run: for a winding that steps
-both in the current based formulation, the magnitudes in turn for every angle.
+given; for one the problem chose it is what the optimizer chose.
 """
 function solution_edge!(entry::Dict{String,Any}, nm::NetworkModel{P,F}, ::Type{Transformer},
                         e::Int, nw::Int) where {P<:AbstractProblemType,F<:IVRFormulation}
@@ -658,7 +510,6 @@ function solution_edge!(entry::Dict{String,Any}, nm::NetworkModel{P,F}, ::Type{T
     for (k, a) in enumerate(edge_arcs(nm, e; nw))
         tr, ti = map(_value, tap_ratio(nm, tf, e, k; nw))
         tap    = Dict{String,Any}("t_real" => tr, "t_imag" => ti, "t_magn" => hypot(tr, ti), "t_angl" => atan(ti, tr))
-        _stepped(nm, tf, k) && (tap["z_step"] = _chosen_step(nm, tf, a, k; nw))
 
         entry["terminal"]["$(a.terminal)"]["tap"] = tap
     end

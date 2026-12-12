@@ -12,7 +12,11 @@
 # v0.4.0 - copied from NetworkModelBuilder.jl 3520cef                          #
 # v0.4.0 - redispatch and rolling horizon cut                                  #
 # v0.4.0 - linearized formulation cut                                          #
+# v0.4.0 - unused formulation tags and stepped taps cut                        #
 ################################################################################
+
+"a formulation tag no model builder is registered for"
+abstract type UnbuiltFormulation <: AbstractCurrentFormulation end
 
 @testset "problem and formulation dispatch" begin
 
@@ -20,7 +24,6 @@
         @test LoadFlowProblem          <: AbstractPowerFlowProblem <: AbstractProblemType
         @test OptimalPowerFlowProblem  <: AbstractDispatchProblem  <: AbstractProblemType
         @test IVRFormulation           <: AbstractCurrentFormulation <: AbstractACFormulation
-        @test ACPFormulation           <: AbstractPowerFormulation   <: AbstractACFormulation
 
         # every tag is abstract, so an extension package can specialise it
         @test isabstracttype(LoadFlowProblem)
@@ -46,24 +49,17 @@
     @testset "an unsupported combination reports what is available" begin
         data = quiet(() -> parse_file(case("case5")))
 
-        err = try
-            instantiate_model(data, LoadFlowProblem, ACPFormulation)
-        catch e
-            e
+        for P in (LoadFlowProblem, OptimalPowerFlowProblem)
+            err = try
+                instantiate_model(data, P, UnbuiltFormulation)
+            catch e
+                e
+            end
+            @test err isa ErrorException
+            @test occursin("no model builder", err.msg)
+            @test occursin("UnbuiltFormulation", err.msg)
+            @test occursin("$P with IVRFormulation", err.msg)
         end
-        @test err isa ErrorException
-        @test occursin("no model builder", err.msg)
-        @test occursin("ACPFormulation", err.msg)
-        @test occursin("LoadFlowProblem with IVRFormulation", err.msg)
-
-        err = try
-            instantiate_model(data, OptimalPowerFlowProblem, ACRFormulation)
-        catch e
-            e
-        end
-        @test err isa ErrorException
-        @test occursin("ACRFormulation", err.msg)
-        @test occursin("OptimalPowerFlowProblem with IVRFormulation", err.msg)
     end
 
     @testset "the problem type changes the model" begin

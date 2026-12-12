@@ -13,6 +13,7 @@
 # v0.4.0 - redispatch and rolling horizon cut                                  #
 # v0.4.0 - storage, renewable, flexible load, dc link and switch cut           #
 # v0.4.0 - linearized formulation cut                                          #
+# v0.4.0 - unused formulation tags and stepped taps cut                        #
 ################################################################################
 
 using Test
@@ -21,8 +22,6 @@ using Markdown
 
 using Ipopt
 using JuMP
-import HiGHS         # `using` would export names of its own into every test file
-import Juniper       # the same, and the solver of a nonconvex mixed-integer program
 import PowerModels   # `using` would export `parse_file`, `ids`, ... over this package's own
 
 using HarmonicPowerModels

@@ -12,6 +12,7 @@
 # v0.4.0 - copied from NetworkModelBuilder.jl 3520cef                          #
 # v0.4.0 - redispatch and rolling horizon cut                                  #
 # v0.4.0 - storage, renewable, flexible load, dc link and switch cut           #
+# v0.4.0 - unused formulation tags and stepped taps cut                        #
 ################################################################################
 
 # A model built for one set of data is very nearly the model the next set
@@ -131,9 +132,8 @@ The variable registered under `(key, id)` at network index `nw`, created on
 first sight and returned as it is on second — with its bounds brought to what
 the arguments say either way.
 
-In `debug_mode` it is named from its key and its id, `1_p_gen[3]`, `2_t_real[4,1]` for
-terminal 1 of edge 4, and `1_z_step[4,1,2]` for position 2 of it, see
-[`instantiate_model`](@ref).
+In `debug_mode` it is named from its key and its id, `1_p_gen[3]` and `2_t_real[4,1]`
+for terminal 1 of edge 4, see [`instantiate_model`](@ref).
 
 `id` is what tells one variable of `key` from another: the identifier of a
 component, or an [`Arc`](@ref) where the variable belongs to one terminal of an
@@ -179,12 +179,10 @@ end
     _variable_name(nw, key, id)
 
 The name of the variable `key` of `id` at network index `nw`: `1_p_gen[3]` for a
-component, `2_t_real[4,1]` for terminal 1 of edge 4 and `1_z_step[4,1,2]` for position 2 of it.
+component and `2_t_real[4,1]` for terminal 1 of edge 4.
 """
 _variable_name(nw::Int, key::Symbol, id) = "$(nw)_$(key)[$id]"
 _variable_name(nw::Int, key::Symbol, a::Arc) = "$(nw)_$(key)[$(a.edge),$(a.terminal)]"
-_variable_name(nw::Int, key::Symbol, (a, s)::Tuple{Arc,Int}) =
-    "$(nw)_$(key)[$(a.edge),$(a.terminal),$s]"
 
 """
     _constraint_name(nw, key, id)

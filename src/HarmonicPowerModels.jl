@@ -14,6 +14,7 @@
 # v0.4.0 - storage, renewable, flexible load, dc link and switch cut           #
 # v0.4.0 - linearized formulation cut                                          #
 # v0.4.0 - tables, arrow and dashboard input and output cut                    #
+# v0.4.0 - unused formulation tags and stepped taps cut                        #
 ################################################################################
 
 module HarmonicPowerModels
@@ -82,7 +83,7 @@ module HarmonicPowerModels
 
     # export — formulation types
     export AbstractFormulationType, AbstractACFormulation, AbstractCurrentFormulation
-    export AbstractPowerFormulation, IVRFormulation, ACPFormulation, ACRFormulation
+    export IVRFormulation
 
     # export — network index
     export Dimension, add_dimension
@@ -111,8 +112,7 @@ module HarmonicPowerModels
     export registered_constraints
     export NetworkModel, problem_type, formulation_type
     export instantiate_model, build_model!, update_model!, optimize_model!, solve_model
-    export check_islands
-    export register_model!, implemented_models
+    export check_islands, register_model!, implemented_models
 
     # export — objective
     export objective, objective_generation_cost, network_weight, default_weight
