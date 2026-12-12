@@ -12,6 +12,7 @@
 # v0.4.0 - copied from NetworkModelBuilder.jl 3520cef                          #
 # v0.4.0 - storage, renewable, flexible load, dc link and switch cut           #
 # v0.4.0 - linearized formulation cut                                          #
+# v0.4.0 - the anchored load flow island is lossless and held by a PV node     #
 ################################################################################
 
 # Which nodes can exchange power, what a model does about an island that cannot
@@ -24,9 +25,9 @@
     gen(id, i; kw...)     = Generator(; id, node = i, p_max = 5.0, kw...)
     load(id, i; pd = 1.0) = FixedLoad(; id, node = i, p_set = pd)
 
-    "a network of `n` nodes whose reference node is `reference`, none when it is 0"
-    function toy(; n = 4, edges, units = AbstractUnit[], reference = 1, dim = nothing)
-        I = Dict{Int,AbstractNode}(i => Node(; id = i, type = i == reference ? REF : PQ)
+    "a network of `n` nodes whose reference node is `reference`, none when it is 0, and whose `PV` nodes are `pv`"
+    function toy(; n = 4, edges, units = AbstractUnit[], reference = 1, pv = (), dim = nothing)
+        I = Dict{Int,AbstractNode}(i => Node(; id = i, type = i == reference ? REF : i in pv ? PV : PQ)
                                    for i in 1:n)
         E = Dict{Int,AbstractEdge}(e.id => e for e in edges)
         U = Dict{Int,AbstractUnit}(u.id => u for u in units)
@@ -153,8 +154,9 @@
         nm    = instantiate_model(whole, OptimalPowerFlowProblem, IVRFormulation)
         @test isempty(_HPM.con(nm)[:cstr_node_voltage_anchor])
 
-        # and a load flow anchors the same way
-        lf = toy(edges = [br(1, 1, 2), br(2, 3, 4)],
+        # and a load flow anchors the same way. Nothing in the island closes its
+        # balance, so it is lossless, and its generator holds the voltage
+        lf = toy(edges = [br(1, 1, 2), br(2, 3, 4; r = 0.0)], pv = (3,),
                  units = [gen(1, 1), load(2, 2), gen(3, 3; p_set = 1.0), load(4, 4)])
         pf = quiet(() -> solve_lf(lf, IVRFormulation, OPTIMIZER))
         @test pf["termination_status"] == JuMP.LOCALLY_SOLVED
