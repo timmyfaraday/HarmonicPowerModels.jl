@@ -10,6 +10,7 @@
 ################################################################################
 # Changelog:                                                                   #
 # v0.4.0 - copied from NetworkModelBuilder.jl 3520cef                          #
+# v0.4.0 - storage, renewable, flexible load, dc link and switch cut           #
 ################################################################################
 
 export AbstractLoad, demand
@@ -25,11 +26,9 @@ A unit that withdraws power from its node.
 
 What separates a load from an [`AbstractGenerator`](@ref) is not the sign of the
 power — a load may well have a negative reactive demand — but where the number
-comes from. A [`FixedLoad`](@ref) states what it takes and the model has no say;
-a [`FlexibleLoad`](@ref) lets the model choose within an envelope, subject to
-getting the same energy over the horizon.
+comes from. A [`FixedLoad`](@ref) states what it takes and the model has no say.
 
-Both are constant *power*, not constant impedance: at any voltage they take the
+It is constant *power*, not constant impedance: at any voltage they take the
 same `p` and `q`. The constant impedance case is an [`AbstractShunt`](@ref).
 
 Every load type shares one implementation of its constraint, and differs only in
@@ -44,9 +43,7 @@ The active and reactive power load `u` withdraws at network index `nw`, as a
 pair.
 
 This is the single point at which load types differ. A [`FixedLoad`](@ref)
-returns two numbers. A [`FlexibleLoad`](@ref) returns two numbers in a power
-flow, where it has no freedom, and the variable it is free to choose in a
-dispatch problem.
+returns two numbers.
 """
 function demand end
 
@@ -90,7 +87,6 @@ function solution_unit!(sol::Dict{String,Any}, nm::NetworkModel{P,F}, ::Type{T},
     p_set, q_set = demand(nm, unit(nm, u; nw)::T, u; nw)
     sol["p_set"] = _value(p_set)
     sol["q_set"] = _value(q_set)
-    _solution_curtailment!(sol, nm, u, nw)
 
     return nothing
 end
@@ -98,7 +94,6 @@ end
 function solution_unit!(sol::Dict{String,Any}, nm::NetworkModel{P,F}, ::Type{T},
                         u::Int, nw::Int) where {P<:AbstractProblemType,F<:LPFFormulation,T<:AbstractLoad}
     sol["p_set"] = _value(first(demand(nm, unit(nm, u; nw)::T, u; nw)))
-    _solution_curtailment!(sol, nm, u, nw)
 
     return nothing
 end

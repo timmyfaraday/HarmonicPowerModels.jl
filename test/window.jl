@@ -11,13 +11,13 @@
 # Changelog:                                                                   #
 # v0.4.0 - copied from NetworkModelBuilder.jl 3520cef                          #
 # v0.4.0 - the window tests of test/rd.jl, without the rolling horizon         #
+# v0.4.0 - storage, renewable, flexible load, dc link and switch cut           #
 ################################################################################
 
 const WINDOW_PRICES = [10.0, 10.0, 10.0, 200.0]
 
 "a radial network over `length(prices)` steps whose expensive generator is priced per step"
-function window_network(prices = WINDOW_PRICES; energy = 0.4, energy_final = NaN,
-                        extra_dims = ())
+function window_network(prices = WINDOW_PRICES; extra_dims = ())
     dim = Dimension(:time => length(prices), extra_dims...)
 
     I = Dict{Int,AbstractNode}(1 => Node(; id = 1, type = REF, v_magn_set = 1.0),
@@ -29,11 +29,7 @@ function window_network(prices = WINDOW_PRICES; energy = 0.4, energy_final = NaN
                        p_set = 1.0, c = [0.0, 10.0]),
         2 => Generator(; id = 2, node = 2, p_max = 5.0, q_min = -5.0, q_max = 5.0, p_set = 0.0,
                        c = nw_vector(dim, :time, [[0.0, c] for c in prices])),
-        3 => FixedLoad(; id = 3, node = 2, p_set = 1.0, q_set = 0.0),
-        4 => Storage(; id = 4, node = 2, e_max = energy, e_init = energy,
-                     e_fin = energy_final,
-                     p_chg_max = 0.0, p_dch_max = 0.5,
-                     η_chg = 1.0, η_dch = 1.0))
+        3 => FixedLoad(; id = 3, node = 2, p_set = 1.0, q_set = 0.0))
 
     return NetworkData(Network(I, E, U; dim); name = "window", s_base_mva = 100.0)
 end
@@ -132,26 +128,6 @@ _HPM.structure_gates(::IntegerGate) = (:gate,)
         @test_throws ArgumentError window(data, :time, 0:2)
     end
 
-    @testset "a profile target follows its window" begin
-        dim     = Dimension(:time => 4)
-        profile = nw_vector(dim, [0.1, 0.2, 0.3, 0.4])
-        net     = network(window_network())
-        net.unit[4] = Storage(; id = 4, node = 2, e_max = 0.5, e_init = 0.1, p_chg_max = 0.0, p_dch_max = 0.5,
-                              terminal = [Pin(profile)])
-        data = NetworkData(Network(net.node, net.edge, net.unit; dim))
-
-        # the last window reads its own indices, not the first ones
-        sliced = units(network(window(data, :time, 3:4)))[4].terminal
-        @test only(sliced) isa Pin && only(sliced).e isa NetworkVector
-        @test only(sliced).e.data == [0.3, 0.4]
-        @test only(units(network(window(data, :time, 2:2)))[4].terminal).e == 0.2
-
-        # one that does not vary is left alone
-        net.unit[4] = Storage(; id = 4, node = 2, e_max = 0.5, p_dch_max = 0.5, terminal = [Pin(0.3), Floor(0.2)])
-        flat = NetworkData(Network(net.node, net.edge, net.unit; dim))
-        @test [t.e for t in units(network(window(flat, :time, 3:4)))[4].terminal] == [0.3, 0.2]
-    end
-
     @testset "when two network indices give the same model" begin
         data = window_network()
         net  = network(data)
@@ -169,20 +145,6 @@ _HPM.structure_gates(::IntegerGate) = (:gate,)
         @test structure_gates(edges(net)[1]) == (:s_max, :v_angl_min, :v_angl_max)
         @test structure_gates(units(net)[1]) == (:p_min, :p_max, :q_min, :q_max)
         @test structure_gates(units(net)[3]) == ()          # a fixed load has none
-        @test structure_gates(units(net)[4]) == (:s_max,)   # a storage unit has its converter
-    end
-
-    @testset "a converter rating that is finite at one index only is a change of shape" begin
-        dim  = Dimension(:time => 4)
-        net  = network(window_network())
-        net.unit[4] = Storage(; id = 4, node = 2, e_max = 0.4, e_init = 0.4, p_dch_max = 0.5,
-                              s_max = nw_vector(dim, [Inf, Inf, 0.3, 0.3]))
-        data = NetworkData(Network(net.node, net.edge, net.unit; dim))
-
-        @test structure_varies(data)
-        @test same_structure(data, 1, 2)
-        @test !same_structure(data, 2, 3)
-        @test same_structure(data, 3, 4)
     end
 
     @testset "an outage is a change of topology" begin

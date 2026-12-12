@@ -10,6 +10,7 @@
 ################################################################################
 # Changelog:                                                                   #
 # v0.4.0 - copied from NetworkModelBuilder.jl 3520cef                          #
+# v0.4.0 - storage, renewable, flexible load, dc link and switch cut           #
 ################################################################################
 
 # Which nodes can exchange power, what a model does about an island that cannot
@@ -19,7 +20,6 @@
 @testset "islands" begin
 
     br(id, i, j; kw...)   = Branch(; id, terminals = [i, j], r = 0.01, x = 0.1, kw...)
-    sw(id, i, j; kw...)   = Switch(; id, terminals = [i, j], kw...)
     gen(id, i; kw...)     = Generator(; id, node = i, p_max = 5.0, kw...)
     load(id, i; pd = 1.0) = FixedLoad(; id, node = i, p_set = pd)
 
@@ -65,27 +65,10 @@
         @test islands(NetworkData(Network(I, E, Dict{Int,AbstractUnit}()))) == [[1, 2]]
     end
 
-    @testset "a switch connects unless it is locked open" begin
-        dim  = dimension(toy(edges = [br(1, 1, 2)]))
-        link(; kw...) = islands(toy(n = 3, edges = [br(1, 1, 2), sw(2, 2, 3; kw...)]))
-
-        @test link() == [[1, 2, 3]]                              # locked, closed
-        @test link(position = 0) == [[1, 2], [3]]                # locked, open
-        @test link(lock = FREE, position = 0) == [[1, 2, 3]]     # free: the problem may close it
-        @test link(lock = FREE, position = 1) == [[1, 2, 3]]
-        @test link(status = false) == [[1, 2], [3]]              # out of service
-
-        @test connects(dim, br(1, 1, 2), 1) && !can_open(dim, br(1, 1, 2), 1)
-        @test connects(dim, sw(1, 1, 2), 1) && !can_open(dim, sw(1, 1, 2), 1)
-        @test !connects(dim, sw(1, 1, 2; position = 0), 1)
-        @test connects(dim, sw(1, 1, 2; lock = FREE, position = 0), 1)
-        @test can_open(dim, sw(1, 1, 2; lock = FREE), 1)
-    end
-
     @testset "which islands there are depends on the network index" begin
         dim  = Dimension(:time => 3)
         data = toy(n = 3, dim = dim, edges = [br(1, 1, 2),
-                                              sw(2, 2, 3; position = nw_vector(dim, [1, 0, 1]))])
+                                              br(2, 2, 3; status = nw_vector(dim, [true, false, true]))])
 
         @test islands(data; nw = 1) == [[1, 2, 3]]
         @test islands(data; nw = 2) == [[1, 2], [3]]
@@ -109,9 +92,6 @@
         end
         @test_throws ArgumentError solve_opf(data, LPFFormulation, OPTIMIZER)
 
-        # `islanding = :allow` is about switches, not about this
-        @test_throws ArgumentError check_islands(data; islanding = :allow)
-
         # unless nobody asked for it to be built
         @test instantiate_model(data, OptimalPowerFlowProblem, LPFFormulation;
                                 build = false) isa NetworkModel
@@ -123,8 +103,6 @@
                                 units = [gen(1, 1), load(2, 2)])) === nothing   # empty island
         @test check_islands(toy(edges = [br(1, 1, 2), br(2, 3, 4)], reference = 3,
                                 units = [gen(1, 1), load(2, 2), load(3, 4)])) === nothing
-
-        @test_throws ArgumentError check_islands(data; islanding = :sometimes)
     end
 
     @testset "it is a network that went wrong that gets refused: case14 with node 14 cut off" begin
@@ -186,66 +164,16 @@
         @test nw_solution(pf)["node"]["3"]["v_angl"] ≈ 0 atol = 1e-6
     end
 
-    @testset "a model that may open a switch may not leave a section on its own" begin
-        # 1 -- 2 == 3, a branch and then a free switch, with the load behind the switch
-        data = toy(n = 3, edges = [br(1, 1, 2), sw(2, 2, 3; lock = FREE, s_max = 5.0)],
-                   units = [gen(1, 1), load(2, 3)])
-
-        msg = message(() -> check_islands(data))
-        @test msg !== nothing
-        @test occursin("free edges [2]", msg) && occursin("[1, 2, 3]", msg)
-        @test occursin("[1, 2], [3]", msg)
-        @test occursin("islanding = :allow", msg)
-        @test message(() -> instantiate_model(data, OptimalPowerFlowProblem, LPFFormulation)) == msg
-
-        @test check_islands(data; islanding = :allow) === nothing
-
-        # a second path round it, and it may open
-        around = toy(n = 3, units = [gen(1, 1), load(2, 3)],
-                     edges = [br(1, 1, 2), sw(2, 2, 3; lock = FREE, s_max = 5.0), br(3, 1, 3)])
-        @test check_islands(around) === nothing
-
-        # a locked switch is data, not a decision
-        locked = toy(n = 3, units = [gen(1, 1), load(2, 3)],
-                     edges = [br(1, 1, 2), sw(2, 2, 3)])
-        @test check_islands(locked) === nothing
-
-        # a free switch that is out of service is not there to open
-        gone = toy(n = 3, units = [gen(1, 1), load(2, 3)],
-                   edges = [br(1, 1, 2), sw(2, 2, 3; lock = FREE, s_max = 5.0, status = false)])
-        @test occursin("no reference node and no source", message(() -> check_islands(gone)))
-    end
-
     @testset "every network index is checked, once for each shape" begin
         dim  = Dimension(:time => 3)
         data = toy(n = 3, dim = dim, units = [gen(1, 1), load(2, 3)],
-                   edges = [br(1, 1, 2), sw(2, 2, 3; position = nw_vector(dim, [1, 1, 0]))])
+                   edges = [br(1, 1, 2), br(2, 2, 3; status = nw_vector(dim, [true, true, false]))])
 
         msg = message(() -> check_islands(data))
         @test msg !== nothing && occursin("network index 3", msg)
 
         fine = toy(n = 3, dim = dim, units = [gen(1, 1), load(2, 3)],
-                   edges = [br(1, 1, 2), sw(2, 2, 3; position = nw_vector(dim, [1, 1, 1]))])
+                   edges = [br(1, 1, 2), br(2, 2, 3)])
         @test check_islands(fine) === nothing
     end
-
-    @testset "a power flow holds a free switch where the data has it" begin
-        data = toy(n = 3, edges = [br(1, 1, 2), sw(2, 2, 3; lock = FREE, position = 0, s_max = 5.0)],
-                   units = [gen(1, 1), gen(2, 3; p_set = 1.0), load(3, 3)])
-
-        @test islands(data) == [[1, 2, 3]]                        # a dispatch problem may close it
-        @test islands(data; decide = false) == [[1, 2], [3]]      # a power flow may not
-        @test check_islands(data; decide = false) === nothing
-
-        # so the load flow has an island with a source and no reference node, and anchors it
-        nm = instantiate_model(data, LoadFlowProblem, LPFFormulation)
-        @test collect(keys(_HPM.con(nm)[:cstr_node_voltage_anchor])) == [3]
-        r = quiet(() -> solve_lf(data, LPFFormulation, OPTIMIZER))
-        @test r["termination_status"] == JuMP.LOCALLY_SOLVED
-        @test nw_solution(r)["node"]["3"]["v_angl"] ≈ 0 atol = 1e-6
-
-        # while a dispatch problem is refused, since opening the switch would leave it there
-        @test_throws ArgumentError instantiate_model(data, OptimalPowerFlowProblem, LPFFormulation)
-    end
-
 end

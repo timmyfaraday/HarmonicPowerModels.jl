@@ -11,6 +11,7 @@
 # Changelog:                                                                   #
 # v0.4.0 - copied from NetworkModelBuilder.jl 3520cef                          #
 # v0.4.0 - redispatch and rolling horizon cut                                  #
+# v0.4.0 - storage, renewable, flexible load, dc link and switch cut           #
 ################################################################################
 
 # An impossible value used to travel on to the solver, which answered
@@ -27,23 +28,6 @@ function refusal(f)
     end
 
     return nothing
-end
-
-"""
-A two node network over `dim` with a generator at the reference node, a load, and
-`storage` at the load node as unit 3: the smallest data a storage check runs over.
-"""
-function bounded_network(dim::Dimension, storage::AbstractStorage)
-    I = Dict{Int,AbstractNode}(1 => Node(; id = 1, type = REF, v_magn_set = 1.0),
-                               2 => Node(; id = 2))
-    E = Dict{Int,AbstractEdge}(1 => Branch(; id = 1, terminals = [1, 2], r = 0.0, x = 0.01))
-    U = Dict{Int,AbstractUnit}(
-        1 => Generator(; id = 1, node = 1, p_max = 5.0, q_min = -5.0, q_max = 5.0,
-                       c = [0.0, 10.0]),
-        2 => FixedLoad(; id = 2, node = 2, p_set = 0.2, q_set = 0.0),
-        3 => storage)
-
-    return NetworkData(Network(I, E, U; dim); name = "bounded", s_base_mva = 100.0)
 end
 
 @testset "validation" begin
@@ -130,191 +114,6 @@ end
         @test Shunt(; id = 1, node = 1, b = -0.19).b == -0.19
     end
 
-    @testset "a storage unit" begin
-        @test_throws ArgumentError Storage(; id = 1, node = 1, p_chg_max = -0.1)
-        @test_throws ArgumentError Storage(; id = 1, node = 1, p_dch_max = -0.1)
-        @test_throws ArgumentError Storage(; id = 1, node = 1, p_chg_max = NaN)
-        @test_throws ArgumentError Storage(; id = 1, node = 1, s_max = -0.1)
-        @test_throws ArgumentError Storage(; id = 1, node = 1, s_max = 0.0)
-        @test_throws ArgumentError Storage(; id = 1, node = 1, s_max = NaN)
-        @test_throws ArgumentError Storage(; id = 1, node = 1, e_max = -0.5)
-        @test_throws ArgumentError Storage(; id = 1, node = 1, e_min = -0.1, e_max = 0.5)
-        @test_throws ArgumentError Storage(; id = 1, node = 1, e_min = 0.6, e_max = 0.5)
-        @test_throws ArgumentError Storage(; id = 1, node = 1, e_init = NaN)
-        @test_throws ArgumentError Storage(; id = 1, node = 1, η_chg = 0.0)
-        @test_throws ArgumentError Storage(; id = 1, node = 1, η_dch = 1.1)
-        @test_throws ArgumentError Storage(; id = 1, node = 1, c_chg = -1.0)
-        @test_throws ArgumentError Storage(; id = 1, node = 1, c_dch = -1.0)
-        @test_throws ArgumentError Storage(; id = 1, node = 1, c_chg = NaN)
-        @test_throws ArgumentError Storage(; id = 1, node = 1, c_dch = Inf)
-        @test_throws ArgumentError Storage(; id = 1, node = 1, c_cycl = Inf)
-        @test_throws ArgumentError Storage(; id = 1, node = 1, h_cur = -1.0)
-        @test_throws ArgumentError Storage(; id = 1, node = 1, h_cur = NaN)
-        @test_throws ArgumentError Storage(; id = 1, node = 1, h_cur = Inf)
-        @test_throws ArgumentError Storage(; id = 1, node = 1, e_cycl_init = [(1.0, -0.1)])
-        @test_throws ArgumentError Storage(; id = 1, node = 1, e_cycl_init = [(0.0, 0.1)])
-        @test_throws ArgumentError Storage(; id = 1, node = 1, e_cycl_init = [(1.0, NaN)])
-        @test_throws ArgumentError Storage(; id = 1, node = 1, c_up = NaN)
-        @test_throws ArgumentError Storage(; id = 1, node = 1, c_dn = Inf)
-
-        # the pair is what is refused: a sum below zero pays the solver to move the unit
-        @test_throws ArgumentError Storage(; id = 1, node = 1, c_up = 10.0, c_dn = -30.0)
-
-        # a profile is refused at the one network index that breaks it
-        dim = Dimension(:time => 3)
-        @test_throws ArgumentError Storage(; id = 1, node = 1, e_max = nw_vector(dim, [0.5, 0.5, -0.1]))
-        @test_throws ArgumentError Storage(; id = 1, node = 1, s_max = nw_vector(dim, [0.2, -0.2, 0.2]))
-        @test_throws ArgumentError Storage(; id = 1, node = 1, s_max = nw_vector(dim, [0.2, 0.0, 0.2]))
-        @test_throws ArgumentError Storage(; id = 1, node = 1, exact = EXACT,
-                                           p_dch_max = nw_vector(dim, [0.2, Inf, 0.2]))
-        @test_throws ArgumentError Storage(; id = 1, node = 1, e_min = nw_vector(dim, [0.0, 0.6, 0.0]), e_max = 0.5)
-        @test_throws ArgumentError Storage(; id = 1, node = 1, p_dch_max = nw_vector(dim, [0.2, -0.2, 0.2]))
-        @test_throws ArgumentError Storage(; id = 1, node = 1, c_dch = nw_vector(dim, [1.0, -1.0, 1.0]))
-        @test_throws ArgumentError Storage(; id = 1, node = 1, c_up = 10.0,
-                                           c_dn = nw_vector(dim, [10.0, -30.0, 10.0]))
-
-        # a unit that cannot inject is out of service, and `status` says so
-        err = refusal(() -> Storage(; id = 7, node = 1, s_max = 0.0))
-        @test err isa ArgumentError
-        @test occursin("storage 7", err.msg) && occursin("status", err.msg)
-
-        err = refusal(() -> Storage(; id = 7, node = 1, c_up = 10.0, c_dn = -30.0))
-        @test err isa ArgumentError
-        @test occursin("storage 7", err.msg) && occursin("c_up", err.msg)
-
-        # a payback on one side is a price, and an energy held above the capacity is
-        # for `check_storage` to see, at the index it is held
-        @test Storage(; id = 1, node = 1, c_up = 10.0, c_dn = -5.0).c_dn == -5.0
-        @test Storage(; id = 1, node = 1, c_up = -3.0, c_dn = 3.0).c_up == -3.0
-        @test Storage(; id = 1, node = 1, e_max = 0.5, e_init = 0.6).e_init == 0.6
-        @test Storage(; id = 1, node = 1, e_init = -1e-12).e_init == -1e-12    # what a solver hands the next window
-        @test Storage(; id = 1, node = 1).e_min == 0.0
-        @test Storage(; id = 1, node = 1).h_cur == 0.0 && Storage(; id = 1, node = 1, h_cur = 2).h_cur == 2.0
-        @test Storage(; id = 1, node = 1).e_cycl_init == Tuple{Float64,Float64}[]
-        @test Storage(; id = 1, node = 1).s_max == Inf          # no converter limit unless given
-        @test Storage(; id = 1, node = 1, s_max = 0.2).s_max == 0.2
-
-        # `exact` says how charging and discharging at once is kept out, and takes a Bool as `pst` does
-        @test Storage(; id = 1, node = 1).exact === RELAXED
-        @test Storage(; id = 1, node = 1, exact = true).exact === EXACT
-        @test Storage(; id = 1, node = 1, exact = false).exact === RELAXED
-        @test Storage(; id = 1, node = 1, exact = FROZEN).exact === FROZEN
-
-        # what is excluded is measured against the ratings, and a binary row is big-M over them
-        @test Storage(; id = 1, node = 1, p_chg_max = Inf, p_dch_max = 0.2).exact === RELAXED
-        @test_throws ArgumentError Storage(; id = 1, node = 1, p_chg_max = Inf, p_dch_max = 0.2, exact = EXACT)
-        @test_throws ArgumentError Storage(; id = 1, node = 1, p_chg_max = 0.2, p_dch_max = Inf, exact = FROZEN)
-        err = refusal(() -> Storage(; id = 7, node = 1, p_dch_max = Inf, exact = EXACT))
-        @test err isa ArgumentError && occursin("storage 7", err.msg) && occursin("exact", err.msg)
-
-        # a price on each side replaces the one price on the discharge, and the old
-        # name is gone
-        @test Storage(; id = 1, node = 1, c_chg = 2.0, c_dch = 3.0).c_chg == 2.0
-        @test_throws MethodError Storage(; id = 1, node = 1, c_thru = 1.0)
-    end
-
-    @testset "a storage unit is checked against its bounds before the build" begin
-        dim = Dimension(:time => 3)
-        data(st) = bounded_network(dim, st)
-        battery(; kw...) = Storage(; id = 3, node = 2, e_max = 0.5, e_init = 0.2,
-                                   p_chg_max = 0.2, p_dch_max = 0.2, kw...)
-
-        @test check_storage(data(battery(e_fin = 0.3))) === nothing
-        @test check_storage(data(battery())) === nothing
-
-        # held or asked for above the capacity, or below the floor
-        for bad in (battery(e_init = 0.6), battery(e_init = -0.1), battery(e_fin = 0.6),
-                    battery(e_min = 0.1, e_init = 0.05), battery(e_min = 0.1, e_fin = 0.05))
-            @test_throws ArgumentError check_storage(data(bad))
-            @test_throws ArgumentError instantiate_model(data(bad), OptimalPowerFlowProblem, LPFFormulation)
-        end
-
-        # a load flow holds the setpoint and has no state of charge to bound
-        @test instantiate_model(data(battery(e_init = 0.6)), LoadFlowProblem, LPFFormulation) isa NetworkModel
-
-        # it says which unit, which quantity and where
-        err = refusal(() -> check_storage(data(battery(e_fin = 0.6))))
-        @test err isa ArgumentError
-        @test occursin("storage 3", err.msg) && occursin("e_fin", err.msg) && occursin("network index 3", err.msg)
-
-        # the bound is the one at the index the energy is read at: the start is read
-        # at the first, the target at the last
-        @test check_storage(data(battery(e_max = nw_vector(dim, [0.5, 0.3, 0.5]), e_fin = 0.4))) === nothing
-        @test_throws ArgumentError check_storage(data(battery(e_max = nw_vector(dim, [0.5, 0.5, 0.3]), e_fin = 0.4)))
-        @test check_storage(data(battery(e_max = nw_vector(dim, [0.3, 0.5, 0.5])))) === nothing
-        @test_throws ArgumentError check_storage(data(battery(e_max = nw_vector(dim, [0.1, 0.5, 0.5]))))
-
-        # a condition on the end is read at the last step like `e_fin`: a target outside the bounds is refused
-        for bad in (battery(terminal = Pin(0.6)), battery(terminal = Floor(0.6)),
-                    battery(terminal = Soft(0.6; c_dn = 1.0)), battery(terminal = Quad(0.6; weight = 1.0)),
-                    battery(e_min = 0.1, terminal = Pin(0.05)),
-                    battery(terminal = [Floor(0.4), Pin(0.3)]))
-            @test_throws ArgumentError check_storage(data(bad))
-            @test_throws ArgumentError instantiate_model(data(bad), OptimalPowerFlowProblem, LPFFormulation)
-        end
-        @test check_storage(data(battery(terminal = [Floor(0.1), Value(90.0)]))) === nothing
-        @test check_storage(data(battery(terminal = [Floor(0.3), Pin(0.4)]))) === nothing
-        @test check_storage(data(battery(terminal = Value(1000.0)))) === nothing      # a price has no bound
-        err = refusal(() -> check_storage(data(battery(terminal = Pin(0.6)))))
-        @test occursin("storage 3", err.msg) && occursin("Pin", err.msg) && occursin("network index 3", err.msg)
-
-        # and a profile at the index it is read at
-        pins(e) = battery(e_max = nw_vector(dim, [0.5, 0.5, 0.3]), terminal = Pin(nw_vector(dim, e)))
-        @test check_storage(data(pins([0.6, 0.6, 0.2]))) === nothing
-        @test_throws ArgumentError check_storage(data(pins([0.2, 0.2, 0.4])))
-
-        # what a solver hands back is not refused for the digits it carries
-        @test check_storage(data(battery(e_init = 0.5 + 1e-9))) === nothing
-        @test check_storage(data(battery(e_init = -1e-9))) === nothing
-
-        # without a `:time` dimension nothing couples, and there is nothing to check
-        @test check_storage(bounded_network(Dimension(), battery(e_init = 0.6))) === nothing
-    end
-
-    @testset "a terminal condition" begin
-        battery(; kwargs...) = Storage(; id = 3, node = 2, e_max = 0.5, e_init = 0.3,
-                                       p_chg_max = 0.2, p_dch_max = 0.2, kwargs...)
-
-        # a target is a number or a profile, a price is finite and not negative where it penalises
-        @test Pin(1).e == 1.0 && Floor(0.2).e == 0.2
-        @test Value(90).c == 90.0
-        @test Soft(0.2; c_dn = 5.0).c_dn == 5.0 && Soft(0.2; c_dn = 5.0).c_up == 0.0
-        @test Quad(0.2; weight = 3.0).weight == 3.0
-        @test_throws ArgumentError Value(NaN)
-        @test_throws ArgumentError Value(Inf)
-        @test_throws ArgumentError Soft(0.2)                       # a price on neither side is no condition
-        @test_throws ArgumentError Soft(0.2; c_dn = -1.0)
-        @test_throws ArgumentError Soft(0.2; c_up = Inf, c_dn = 1.0)
-        @test_throws ArgumentError Quad(0.2; weight = 0.0)
-        @test_throws ArgumentError Quad(0.2; weight = -1.0)
-
-        # none, one or a list; Cyclic is a Pin on the energy the unit starts with, taken when it is made
-        @test isempty(battery().terminal)
-        @test battery(terminal = Floor(0.1)).terminal isa Vector{AbstractTerminal}
-        @test length(battery(terminal = [Floor(0.1), Value(90.0)]).terminal) == 2
-        @test length(battery(terminal = (Floor(0.1), Value(90.0))).terminal) == 2
-        cyclic = battery(terminal = Cyclic())
-        @test only(cyclic.terminal) isa Pin && only(cyclic.terminal).e == 0.3
-
-        # two ends, a price on a pinned end, two prices and a condition twice are refused
-        @test_throws ArgumentError battery(terminal = [Pin(0.2), Cyclic()])
-        @test_throws ArgumentError battery(terminal = [Pin(0.2), Pin(0.3)])
-        @test_throws ArgumentError battery(e_fin = 0.2, terminal = Pin(0.3))
-        @test_throws ArgumentError battery(e_fin = 0.2, terminal = Cyclic())
-        @test_throws ArgumentError battery(terminal = [Pin(0.2), Value(90.0)])
-        @test_throws ArgumentError battery(e_fin = 0.2, terminal = Value(90.0))
-        @test_throws ArgumentError battery(terminal = [Cyclic(), Soft(0.2; c_dn = 1.0)])
-        @test_throws ArgumentError battery(terminal = [Value(90.0), Quad(0.2; weight = 1.0)])
-        @test_throws ArgumentError battery(terminal = [Floor(0.1), Floor(0.2)])
-        @test_throws ArgumentError battery(terminal = 0.2)            # a number is not a condition
-        err = refusal(() -> Storage(; id = 7, node = 2, terminal = [Pin(0.2), Cyclic()]))
-        @test err isa ArgumentError && occursin("storage 7", err.msg) && occursin("terminal", err.msg)
-
-        # what can stand together: a pin or a floor with nothing else, a floor with a price, a pin with a floor
-        @test length(battery(terminal = [Floor(0.1), Soft(0.2; c_dn = 1.0)]).terminal) == 2
-        @test length(battery(terminal = [Pin(0.3), Floor(0.1)]).terminal) == 2
-    end
-
     @testset "a branch" begin
         branch(; kwargs...) = Branch(; id = 3, terminals = [1, 2], r = 0.01, x = 0.1, kwargs...)
 
@@ -345,7 +144,7 @@ end
         # and it says which branch, and what to do about a coupler
         err = refusal(() -> branch(r = 0.0, x = 0.0))
         @test err isa ArgumentError
-        @test occursin("branch 3", err.msg) && occursin("Switch", err.msg)
+        @test occursin("branch 3", err.msg) && occursin("bus coupler", err.msg)
 
         # a branch that cannot carry is out of service, and `status` says so
         err = refusal(() -> branch(s_max = 0.0))
@@ -425,34 +224,4 @@ end
         @test err isa ArgumentError
         @test occursin("transformer 5", err.msg) && occursin("status", err.msg)
     end
-
-    @testset "a switch's and a dc link's rating" begin
-        sw(; kwargs...) = Switch(; id = 6, terminals = [1, 2], kwargs...)
-        dl(; kwargs...) = DCLink(; id = 7, terminals = [1, 2], kwargs...)
-
-        @test sw().s_max == Inf && dl().s_max == Inf
-        @test sw(s_max = 0.5).s_max == 0.5 && dl(s_max = 0.5).s_max == 0.5
-
-        @test_throws ArgumentError sw(s_max = 0.0)
-        @test_throws ArgumentError sw(s_max = -0.5)
-        @test_throws ArgumentError sw(s_max = NaN)
-        @test_throws ArgumentError dl(s_max = 0.0)
-        @test_throws ArgumentError dl(s_max = -0.5)
-        @test_throws ArgumentError dl(s_max = NaN)
-
-        # a profile is refused at the one network index that breaks it
-        dim = Dimension(:time => 3)
-        @test_throws ArgumentError sw(s_max = nw_vector(dim, [0.5, 0.0, 0.5]))
-        @test_throws ArgumentError dl(s_max = nw_vector(dim, [0.5, 0.0, 0.5]))
-        @test_throws ArgumentError dl(s_max = nw_vector(dim, [0.5, -0.5, 0.5]))
-
-        # an asset that cannot carry is out of service, and `status` says so
-        err = refusal(() -> sw(s_max = 0.0))
-        @test err isa ArgumentError
-        @test occursin("switch 6", err.msg) && occursin("status", err.msg)
-        err = refusal(() -> dl(s_max = 0.0))
-        @test err isa ArgumentError
-        @test occursin("dc link 7", err.msg) && occursin("status", err.msg)
-    end
-
 end

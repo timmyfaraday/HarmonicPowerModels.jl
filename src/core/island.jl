@@ -10,6 +10,7 @@
 ################################################################################
 # Changelog:                                                                   #
 # v0.4.0 - copied from NetworkModelBuilder.jl 3520cef                          #
+# v0.4.0 - storage, renewable, flexible load, dc link and switch cut           #
 ################################################################################
 
 ################################################################################
@@ -17,7 +18,7 @@
 ################################################################################
 
 "the unit types that put power into an island"
-const _SOURCES = Union{AbstractGenerator,AbstractStorage}
+const _SOURCES = AbstractGenerator
 
 "whether node `i` is a reference node at network index `n`"
 function _is_reference(net::Network, i::Int, n::Int)
@@ -67,33 +68,22 @@ puts it.
 _decides(::Type{P}) where {P<:AbstractProblemType} = P <: AbstractDispatchProblem
 
 """
-    check_islands(data; islanding = :error, decide = true)
+    check_islands(data; decide = true)
 
 Refuse a network that cannot pose a sensible problem over its islands, at every
 network index of `data`; [`instantiate_model`](@ref) calls it before it builds.
-Two things are refused, both with an `ArgumentError` that names the nodes:
-
-- an island that has units but no reference node and no source, i.e., no
-  generator, storage or unserved-energy unit. Its load has nothing to be
-  supplied by, so the problem over it is infeasible or, worse, solved with
-  the load silently dropped. An island without units, such as an empty busbar
-  section, is fine, and so is an island with a source but no reference node,
-  which is anchored instead, see [`fnct_node_voltage_anchor`](@ref).
-- unless `islanding = :allow`, an edge that the problem may open, see
-  [`can_open`](@ref), when opening all of them would split an island. A model
-  that chooses which switches to open is entitled to open one that leaves a
-  section of the network on its own, and it would be wrong to find out from
-  the solver. Pass `islanding = :allow` to accept that. A problem that does not
-  choose, `decide = false`, holds every edge where the data puts it and has
-  nothing to check here.
+Refused, with an `ArgumentError` that names the nodes, is an island that has
+units but no reference node and no source, i.e., no generator. Its load has
+nothing to be supplied by, so the problem over it is infeasible or, worse,
+solved with the load silently dropped. An island without units, such as an
+empty busbar section, is fine, and so is an island with a source but no
+reference node, which is anchored instead, see
+[`fnct_node_voltage_anchor`](@ref).
 
 Network indices that share a topology and have the same edges locked open are
 checked once.
 """
-function check_islands(data::NetworkData; islanding::Symbol = :error, decide::Bool = true)
-    islanding in (:error, :allow) ||
-        throw(ArgumentError("`islanding` is `:error` or `:allow`, not `:$islanding`"))
-
+function check_islands(data::NetworkData; decide::Bool = true)
     net  = network(data)
     seen = Set{Tuple{UInt,Vector{Int}}}()
 
@@ -108,10 +98,6 @@ function check_islands(data::NetworkData; islanding::Symbol = :error, decide::Bo
         for part in parts
             _check_supply(net, part, n)
         end
-
-        (islanding === :allow || !decide) && continue
-        free = [e for e in top.edge if can_open(net.dim, net.edge[e], n)]
-        isempty(free) || _check_free(net, parts, free, n)
     end
 
     return nothing
@@ -127,22 +113,3 @@ function _check_supply(net::Network, island, n::Int)
         "the rest of the network, give it a generator, or take its units out of service"))
 end
 
-function _check_free(net::Network, parts, free, n::Int)
-    split = islands(net; nw = n, without = free)
-    length(split) == length(parts) && return nothing
-
-    whole    = first(p for p in parts if p ∉ split)
-    pieces   = [p for p in split if issubset(p, whole)]
-    part_of  = Dict(i => k for (k, p) in enumerate(pieces) for i in p)
-    culprits = [e for e in free
-                if all(in(whole), terminals(net.edge[e])) &&
-                   length(unique(part_of[i] for i in terminals(net.edge[e]))) > 1]
-    shown    = join((_list(p; max = 5) for p in pieces[1:min(end, 3)]), ", ")
-
-    throw(ArgumentError(
-        "at network index $n opening the free edges $(_list(culprits)) would split the " *
-        "island $(_list(whole)) into $(length(pieces)) islands, $shown" *
-        (length(pieces) > 3 ? ", …" : "") * "; the problem was not posed over a network " *
-        "that comes apart, so give those nodes another path, lock the edges, or pass " *
-        "`islanding = :allow` to accept it"))
-end

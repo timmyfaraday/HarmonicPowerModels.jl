@@ -10,6 +10,7 @@
 ################################################################################
 # Changelog:                                                                   #
 # v0.4.0 - copied from NetworkModelBuilder.jl 3520cef                          #
+# v0.4.0 - storage, renewable, flexible load, dc link and switch cut           #
 ################################################################################
 
 # The reference values below are those of PowerModels.jl v0.21 in its
@@ -243,28 +244,6 @@ end
         sol = nw_solution(quiet(() -> solve_opf(flat, LPFFormulation, OPTIMIZER)))
         @test sol["edge"]["5"]["terminal"]["1"]["p_term"] ≈
               -sol["edge"]["6"]["terminal"]["1"]["p_term"] atol = 1e-8
-    end
-
-    @testset "the time coupled units work here too" begin
-        battery = Storage(; id = 3, node = 2, e_max = 0.5, e_init = 0.0,
-                          p_chg_max = 0.2, p_dch_max = 0.2,
-                          η_chg = 0.95, η_dch = 0.95)
-        data = price_network(PRICES; extra = Dict{Int,AbstractUnit}(3 => battery))
-
-        result = quiet(() -> solve_model(data, OptimalPowerFlowProblem,
-                                         LPFFormulation, OPTIMIZER))
-        @test result["termination_status"] == JuMP.LOCALLY_SOLVED
-        @test nw_solution(result, 1)["unit"]["3"]["p_chg"] > 0.01   # charges when cheap
-        @test nw_solution(result, 2)["unit"]["3"]["p_dch"] > 0.01   # discharges when dear
-
-        flat = FlexibleLoad(; id = 3, node = 2, p_nom = 0.10, q_nom = 0.02,
-                            p_min = 0.0, p_max = 0.15)
-        shifted = quiet(() -> solve_model(price_network(PRICES;
-                                              extra = Dict{Int,AbstractUnit}(3 => flat)),
-                                          OptimalPowerFlowProblem, LPFFormulation, OPTIMIZER))
-        pd = [nw_solution(shifted, n)["unit"]["3"]["p_set"] for n in 1:3]
-        @test pd[1] ≈ 0.15 atol = 1e-5
-        @test sum(pd) ≈ 3 * 0.10 atol = 1e-6
     end
 
     @testset "the linearization is a reasonable approximation" begin

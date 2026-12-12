@@ -11,6 +11,7 @@
 # Changelog:                                                                   #
 # v0.4.0 - copied from NetworkModelBuilder.jl 3520cef                          #
 # v0.4.0 - redispatch and rolling horizon cut                                  #
+# v0.4.0 - storage, renewable, flexible load, dc link and switch cut           #
 ################################################################################
 
 # A model built for one set of data is very nearly the model the next set
@@ -149,8 +150,7 @@ structure has not changed, see [`same_structure`](@ref).
 `binary` makes the variable created on first sight a binary one. Being integer is
 structure just as being there at all is, so a second call leaves it as it is. `fix`
 pins a binary variable like any other and releases it with its integrality intact:
-a problem that fixes a switch to its position and one that leaves it free then
-build the same model.
+a problem that fixes it and one that leaves it free build the same model.
 
 `lower` and `upper` are dropped where they are `nothing` or not finite, so a
 limit that was `1.0` in one build and `Inf` in the next leaves the variable

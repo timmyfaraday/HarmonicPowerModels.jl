@@ -11,6 +11,7 @@
 # Changelog:                                                                   #
 # v0.4.0 - copied from NetworkModelBuilder.jl 3520cef                          #
 # v0.4.0 - redispatch and rolling horizon cut                                  #
+# v0.4.0 - storage, renewable, flexible load, dc link and switch cut           #
 ################################################################################
 
 module HarmonicPowerModels
@@ -103,7 +104,7 @@ module HarmonicPowerModels
     export network, dimension, s_base_mva, topology, topologies, switchable, nw_id_default
     export nodes, edges, units, arcs, node, edge, unit
     export node_arcs, node_units, edge_arcs, ids, islands
-    export component_id, status, is_active, terminals, nterminals, connects, can_open
+    export component_id, status, is_active, terminals, nterminals, connects
     export edge_id, terminal_id, node_id
 
     # export — model
@@ -111,14 +112,12 @@ module HarmonicPowerModels
     export registered_constraints
     export NetworkModel, problem_type, formulation_type
     export instantiate_model, build_model!, update_model!, optimize_model!, solve_model
-    export refine!
     export check_islands
     export register_model!, implemented_models
 
     # export — objective
     export objective, objective_generation_cost, network_weight, default_weight
     export network_cost, minimize_network_cost, dispatch_cost
-    export period_weight, terminal_cost
 
     # export — solution
     export build_solution, nw_solution, print_summary, solution, solution_tables

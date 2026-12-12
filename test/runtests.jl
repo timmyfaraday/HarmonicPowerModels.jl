@@ -11,6 +11,7 @@
 # Changelog:                                                                   #
 # v0.4.0 - copied from NetworkModelBuilder.jl 3520cef                          #
 # v0.4.0 - redispatch and rolling horizon cut                                  #
+# v0.4.0 - storage, renewable, flexible load, dc link and switch cut           #
 ################################################################################
 
 using Test
@@ -56,11 +57,7 @@ include("networks.jl")
     include("powermodels.jl")
     include("transformer.jl")
     include("arc_controls.jl")
-    include("dc_link.jl")
-    include("switch.jl")
     include("islands.jl")
-    include("renewable.jl")
-    include("curtailable_load.jl")
     include("price.jl")
     include("multinetwork.jl")
     include("hot_path.jl")

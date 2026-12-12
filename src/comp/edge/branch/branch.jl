@@ -10,6 +10,7 @@
 ################################################################################
 # Changelog:                                                                   #
 # v0.4.0 - copied from NetworkModelBuilder.jl 3520cef                          #
+# v0.4.0 - storage, renewable, flexible load, dc link and switch cut           #
 ################################################################################
 
 export AbstractBranch, Branch, impedance, shunt_admittance, dynamic_rating
@@ -77,9 +78,8 @@ for every terminal. With more terminals each of them is a vector, but `s_max`,
 which may still be one number.
 
 A branch is refused when an entry of `r`, `x`, `g_shnt` or `b_shnt` is not finite,
-when a section has no impedance, `r` and `x` both 0, when `s_max` is not
-positive, when its angle limits are out of order, or when its `l_km` is negative
-or infinite. A bus coupler has no impedance to give: it is a [`Switch`](@ref).
+when a section has no impedance, as a bus coupler has, when `s_max` is not positive,
+when its angle limits are out of order, or when `l_km` is negative or infinite.
 """
 Base.@kwdef struct Branch <: AbstractBranch
     id        ::Int
@@ -129,7 +129,7 @@ function _check_branch(id, n, r::Vector{Float64}, x::Vector{Float64}, g_shnt::Ve
         throw(ArgumentError("branch $id has an impedance that is not finite"))
     all(k -> r[k]^2 + x[k]^2 > 0, 1:(n == 2 ? 1 : n)) ||
         throw(ArgumentError("branch $id has a section with no impedance, r and x are both 0: " *
-                            "a bus coupler is a Switch"))
+                            "merge the nodes of a bus coupler"))
     all(isfinite, g_shnt) && all(isfinite, b_shnt) ||
         throw(ArgumentError("branch $id has a shunt admittance that is not finite"))
     all(>(0), s_max) ||

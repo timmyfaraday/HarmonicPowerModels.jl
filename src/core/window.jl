@@ -11,6 +11,7 @@
 # Changelog:                                                                   #
 # v0.4.0 - copied from NetworkModelBuilder.jl 3520cef                          #
 # v0.4.0 - redispatch and rolling horizon cut                                  #
+# v0.4.0 - storage, renewable, flexible load, dc link and switch cut           #
 ################################################################################
 
 ################################################################################
@@ -228,9 +229,8 @@ about it will be wrong.
 
 The methods in this package correspond one for one to the guards in the model:
 the `isfinite` tests in `fnct_edge_rating!`, `fnct_edge_rating_linear!`,
-`_variable_generator_power`, `_variable_generator_active` and the flexible load,
-the `±π/2` test in `fnct_edge_angle_difference!`, and the `iszero` test of a
-DC link's `p_loss_prop`, which decides whether the link has a transfer variable.
+`_variable_generator_power` and `_variable_generator_active`, and the `±π/2`
+test in `fnct_edge_angle_difference!`.
 """
 structure_gates(::AbstractComponent) = ()
 
@@ -302,7 +302,6 @@ end
 same_structure(data::NetworkData, a::Int, b::Int) = same_structure(network(data), a, b)
 
 const _ANGLE_GATES = (:v_angl_min, :v_angl_max)
-const _ZERO_GATES  = (:p_loss_prop,)
 
 """
     _gate(field, x)
@@ -312,19 +311,16 @@ answer to the question the model asks of that field before it writes anything.
 
 - an angle limit, `v_angl_min` or `v_angl_max`, is asked whether it bounds anything and
   whether it lies inside `(-π/2, π/2)`, where it stops being a limit;
-- `p_loss_prop` is asked whether it is zero, which is whether a DC link has a
-  transfer variable;
 - every other limit, a rating or an operating limit, is asked only whether it is
   finite. `π/2` is where an angle stops being a limit and means nothing to a
   power, so a limit that crosses it is no change of shape.
 
 An integer is its own gate. It is no limit that bounds or does not: it picks which
-rows are written, as the position of a switch does, so two values are two shapes.
+rows are written, so two values are two shapes.
 
 A type whose guard asks something else of a gate field needs a case here.
 """
 _gate(f::Symbol, x::Real) =
-    f in _ANGLE_GATES ? (isfinite(x), -pi / 2 < x < pi / 2) :
-    f in _ZERO_GATES  ? iszero(x) : isfinite(x)
+    f in _ANGLE_GATES ? (isfinite(x), -pi / 2 < x < pi / 2) : isfinite(x)
 _gate(::Symbol, x::Integer) = x
 _gate(f::Symbol, x::AbstractVector) = map(v -> _gate(f, v), x)

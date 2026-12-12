@@ -11,6 +11,7 @@
 # Changelog:                                                                   #
 # v0.4.0 - copied from NetworkModelBuilder.jl 3520cef                          #
 # v0.4.0 - redispatch and rolling horizon cut                                  #
+# v0.4.0 - storage, renewable, flexible load, dc link and switch cut           #
 ################################################################################
 
 ################################################################################
@@ -60,33 +61,6 @@ Dimension(:contingency => [Dict{Symbol,Any}(:weight => p) for p in (0.97, 0.02, 
 """
 default_weight(dim::Dimension, name::Symbol) =
     name === :contingency ? 1 / dim_length(dim, :contingency) : 1.0
-
-"""
-    period_weight(nm, n[, name])
-
-The weight a **period** of dimension `name` holding network index `n` carries:
-the product of the `:weight` of every coordinate of `n` *except* the one along
-`name`.
-
-[`network_weight`](@ref) is the wrong weight for a cost that spans a period,
-because the weight of a network index carries the duration of a time step and a
-quantity that is not a rate has no business being multiplied by an hour. What
-such a cost can and must carry is the weight of the *state of the world* it sits
-in: a peak reached only in a contingency costs what it costs times the
-probability of that contingency, for exactly the reason
-[`default_weight`](@ref) gives. Leaving `name` out of the product is what
-separates the two.
-"""
-function period_weight(nm::NetworkModel, n::Int, name::Symbol = :time)
-    dim = dimension(nm)
-    w   = 1.0
-    for other in dim_names(dim)
-        other === name && continue
-        w *= dim_prop(dim, n, other, :weight, default_weight(dim, other))
-    end
-
-    return w
-end
 
 """
     objective(nm)
@@ -142,8 +116,8 @@ produces.
 Zero for anything that does not say otherwise, which is what makes a component
 free — a branch, a load whose demand is data — rather than what makes it
 missing. A new component type that costs something in an optimal power flow adds
-a method here and needs nothing else; see [`generation_cost`](@ref), and the curtailment
-of a [`Renewable`](@ref) or a [`FixedLoad`](@ref), for what the package ships.
+a method here and needs nothing else; see [`generation_cost`](@ref) for what the
+package ships.
 """
 dispatch_cost(::NetworkModel, ::Type{T}, ::Int; nw::Int) where {T<:AbstractComponent} = 0.0
 
@@ -153,10 +127,8 @@ dispatch_cost(::NetworkModel, ::Type{T}, ::Int; nw::Int) where {T<:AbstractCompo
 The cost of what every component does at network index `n`, summed over every
 registered edge and unit type through [`dispatch_cost`](@ref).
 
-The generation cost is the bulk of it and, in a problem with no curtailment and
-no priced links, the whole of it — but it is reached through the same hook as
-everything else, so that pricing a new kind of unit does not mean editing the
-objective.
+The generation cost is the whole of it — but it is reached through a hook, so
+that pricing a new kind of unit does not mean editing the objective.
 """
 function network_cost(nm::NetworkModel{P,F}, n::Int) where {P<:OptimalPowerFlowProblem,F}
     return sum(dispatch_cost(nm, T, id; nw = n)
@@ -165,60 +137,20 @@ function network_cost(nm::NetworkModel{P,F}, n::Int) where {P<:OptimalPowerFlowP
 end
 
 """
-    terminal_cost(nm)
-
-The objective contribution of what the units leave at the end of the horizon, as a JuMP
-expression or `0.0`: [`terminal_cost`](@ref) of every unit at the last network index along
-`:time`, weighted by the [`period_weight`](@ref) of the state of the world it sits in, and
-`0.0` for a problem with no `:time` dimension.
-
-It is a price put on the end to shape a decision and not a cost anyone pays.
-"""
-function terminal_cost(nm::NetworkModel)
-    has_dim(nm, :time) || return 0.0
-
-    total = 0.0
-    for n in nw_ids(nm)
-        is_last_id(nm, n, :time) || continue
-
-        w = period_weight(nm, n, :time)
-        for T in unit_types(), id in _terminal_ids(nm, T, n)
-            total += w * terminal_cost(nm, T, id; nw = n)
-        end
-    end
-
-    return total
-end
-
-"the units of type `T` that are charged for the end at the last network index `n` along `:time`: those in service there"
-_terminal_ids(nm::NetworkModel, ::Type{T}, n::Int) where {T<:AbstractComponent} = ids(nm, T; nw = n)
-
-"""
-    terminal_cost(nm, T, id; nw)
-
-What component `id` of type `T` charges for what it leaves at the last network index along
-`:time`, as a JuMP expression or a number, and zero for anything that does not say otherwise.
-"""
-terminal_cost(::NetworkModel, ::Type{T}, ::Int; nw::Int) where {T<:AbstractComponent} = 0.0
-
-"""
     minimize_network_cost(nm)
 
 Set the objective to the weighted sum of [`network_cost`](@ref) over every
-network index, plus what the units are charged for the end of the horizon,
-[`terminal_cost`](@ref),
+network index,
 
 ```math
-\\min\\quad \\sum_{n \\in \\mathcal{N}} w_{n} \\, c_{n} + c^{\\text{t}} ,
+\\min\\quad \\sum_{n \\in \\mathcal{N}} w_{n} \\, c_{n} ,
 ```
 
-with `w_n` the weight of network index `n`, see [`network_weight`](@ref). The
-last term is zero for every problem that does not write one.
+with `w_n` the weight of network index `n`, see [`network_weight`](@ref).
 """
 minimize_network_cost(nm::NetworkModel) =
     JuMP.@objective(nm.model, Min,
-        sum(network_weight(nm, n) * network_cost(nm, n) for n in nw_ids(nm); init = 0.0) +
-        terminal_cost(nm))
+        sum(network_weight(nm, n) * network_cost(nm, n) for n in nw_ids(nm); init = 0.0))
 
 """
     objective_generation_cost(nm)

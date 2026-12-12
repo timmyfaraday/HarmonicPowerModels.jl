@@ -10,6 +10,7 @@
 ################################################################################
 # Changelog:                                                                   #
 # v0.4.0 - copied from NetworkModelBuilder.jl 3520cef                          #
+# v0.4.0 - storage, renewable, flexible load, dc link and switch cut           #
 ################################################################################
 
 ################################################################################
@@ -91,27 +92,14 @@ Whether the in-service edge `e` ties its terminals together at network index `n`
 for the purpose of asking which nodes can exchange power, see
 [`islands`](@ref).
 
-True for every edge unless its type says otherwise, as a switch does where it is
-locked open. Extend it for an edge type that can be in service and still carry
-nothing.
+True for every edge unless its type says otherwise. Extend it for an edge type
+that can be in service and still carry nothing.
 
 `decide` says whether the problem chooses what an edge may be set to, as a
 dispatch problem does and a power flow does not: an edge the problem may close
 connects when it does, and holds the position the data gives when it does not.
 """
 connects(::Dimension, ::AbstractEdge, ::Int; decide::Bool = true) = true
-
-"""
-    can_open(dim, e, n)
-
-Whether the problem may open the in-service edge `e` at network index `n`, as a
-decision rather than as data. False for every edge unless its type says
-otherwise, as a free switch does. An edge that can be opened still
-[`connects`](@ref), because the problem may leave it closed; what is asked of it
-is that opening it does not leave a section of the network on its own, see
-[`check_islands`](@ref).
-"""
-can_open(::Dimension, ::AbstractEdge, ::Int) = false
 
 "the node identifier a unit is connected to"
 node(u::AbstractUnit) = u.node

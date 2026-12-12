@@ -10,6 +10,7 @@
 ################################################################################
 # Changelog:                                                                   #
 # v0.4.0 - copied from NetworkModelBuilder.jl 3520cef                          #
+# v0.4.0 - storage, renewable, flexible load, dc link and switch cut           #
 ################################################################################
 
 export register_unit_type!, unit_types
@@ -198,9 +199,8 @@ another, rather than holding within one.
 
 A problem builder calls this once, outside its loop over network indices,
 because a constraint that spans indices cannot be written from inside it. The
-energy balance of a [`Storage`](@ref) and the energy envelope of a
-[`FlexibleLoad`](@ref) live here; a unit without such a constraint needs no
-method.
+energy limit of a [`Generator`](@ref) lives here; a unit without such a
+constraint needs no method.
 """
 function fnct_unit_coupling(nm::NetworkModel)
     for T in _UNIT_TYPES

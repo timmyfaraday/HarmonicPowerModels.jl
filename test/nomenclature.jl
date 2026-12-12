@@ -11,6 +11,7 @@
 # Changelog:                                                                   #
 # v0.4.0 - copied from NetworkModelBuilder.jl 3520cef                          #
 # v0.4.0 - redispatch and rolling horizon cut                                  #
+# v0.4.0 - storage, renewable, flexible load, dc link and switch cut           #
 ################################################################################
 
 # The names of fields, variable keys and solution keys follow one grammar
@@ -352,7 +353,6 @@ const CST_FUNCTIONS = [
     "constraint_node_voltage_setpoint" => "fnct_node_voltage_setpoint", "constraint_node_voltage_limits" => "fnct_node_voltage_limit",
     "constraint_node_voltage_anchor" => "fnct_node_voltage_anchor",
     "constraint_pi_section" => "fnct_br_pi_section",
-    "constraint_storage_final_energy" => "fnct_stor_final_energy", "constraint_storage_cycles" => "fnct_stor_cycle",
     "constraint_unit" => "fnct_unit", "constraint_unit_coupling" => "fnct_unit_coupling",
     "constraint_unit_power" => "fnct_unit_power", "constraint_unit_injection" => "fnct_unit_injection"]
 
@@ -542,7 +542,7 @@ end
         types = [T for T in values(component_types()) if parentmodule(T) === HarmonicPowerModels]
         push!(types, NetworkData)
 
-        @test length(types) >= 12
+        @test length(types) >= 7              # fewer since the v0.4.0 cuts
         @test nom_none("fields", Set((nameof(T), f) for T in types for f in fieldnames(T)
                                      if !nom_follows(String(f))))
     end
@@ -550,15 +550,15 @@ end
     @testset "a variable key follows the grammar" begin
         keys = nom_variable_keys()
 
-        # 39 remain since v0.4.0 cut the redispatch and the variable keys it created
-        @test length(keys) >= 39
+        # 26 remain since the v0.4.0 cuts removed the redispatch and five component types
+        @test length(keys) >= 26
         @test nom_none("variable keys", filter(!nom_key_follows, keys))
     end
 
     @testset "a solution key follows the grammar" begin
         keys = nom_solution_keys()
 
-        @test length(keys) >= 40
+        @test length(keys) >= 31               # fewer since the v0.4.0 cuts
         @test nom_none("solution keys", filter(k -> !nom_key_follows(k, NOM_ECHOED) && !(k in last.(CST_DUALS)), keys))
     end
 
@@ -661,8 +661,8 @@ end
     @testset "a key a row is registered under follows the grammar" begin
         rows = cst_rows()
 
-        @test length(rows) >= 90
-        @test length(unique(first.(rows))) >= 40
+        @test length(rows) >= 53               # fewer since the v0.4.0 cuts
+        @test length(unique(first.(rows))) >= 20
         @test nom_none("register keys", Set(key for (key, _) in rows if !cst_key_follows(key)))
     end
 
@@ -670,7 +670,7 @@ end
         con        = cst_con_keys()
         registered = Set(first.(cst_rows()))
 
-        @test length(con) >= 20
+        @test length(con) >= 16                # fewer since the v0.4.0 cuts
         @test nom_none("con keys", Set(k for k in con if !cst_key_follows(k)))
         @test nom_none("con keys that no row is registered under", Set(k for k in con if !(k in registered) && !(k in CST_BUNDLES)))
     end

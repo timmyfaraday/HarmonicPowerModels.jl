@@ -10,6 +10,7 @@
 ################################################################################
 # Changelog:                                                                   #
 # v0.4.0 - copied from NetworkModelBuilder.jl 3520cef                          #
+# v0.4.0 - storage, renewable, flexible load, dc link and switch cut           #
 ################################################################################
 
 ################################################################################
@@ -101,19 +102,14 @@ Build a [`NetworkData`](@ref) from tables.
 this function and every other is a **field of the component**, matched by name:
 
 - `id`: the identifier, and the key the other tables refer to it by.
-- `component`: the name of the concrete type, e.g. `"Branch"`, `"DCLink"`,
+- `component`: the name of the concrete type, e.g. `"Branch"`, `"Transformer"`,
   `"Generator"`. Optional in the `node` table, which defaults to `Node`. See
   [`component_types`](@ref) for what is known.
 
 A cell that is `missing` is *not given*, and the component takes its default for
 that field. This is what lets one flat table hold several component types: a
-`Branch` row simply leaves the columns belonging to a `DCLink` empty, which is
+`Branch` row simply leaves the columns belonging to a `Transformer` empty, which is
 also what a dataframe library produces when it stacks two frames.
-
-A few types take a **share** where the data is a limit, see `_ratio_columns`:
-the `f_curt` of a [`Renewable`](@ref) is read as `p_curt_max = f_curt * p_set`, at
-every network index where `p_set` varies. Giving the share and the limit both is
-refused.
 
 `profile` is optional and holds the data that varies over the network index, one
 row per value, in columns `family` (`"node"`, `"edge"` or `"unit"`), `id`,
