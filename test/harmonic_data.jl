@@ -137,6 +137,12 @@ same_ratio(a, tr, ti) = isapprox(cis(a), complex(tr, ti); atol = 1e-12)
         @test count(l -> occursin("transformer $(nbr + 3)", l.name), lim) == 2
         tw = only(filter(l -> l.name == "transformer $(nbr + 3), terminal 2", lim))
         @test UnitCurrent(only(u.id for u in twins if u.ext[:zero_sequence_of] == nbr + 3)) in tw.terms
+        # a harmonic island is held by its shunts and fed by its harmonic sources,
+        # it needs no reference node and no anchor
+        @test check_islands(data) === nothing
+        @test all(n -> isempty(_HPM.anchor_nodes(net, n)), 2:3)
+        @test node(net, 0; nw = 3).v_magn_max == 0.0
+
         @test any(l -> l isa VoltageTHDLimit && l.node == 6, limits(data))
         @test !any(l -> l isa VoltageTHDLimit && l.node == 0, limits(data))
     end

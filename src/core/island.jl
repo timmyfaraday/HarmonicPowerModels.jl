@@ -11,6 +11,7 @@
 # Changelog:                                                                   #
 # v0.4.0 - copied from NetworkModelBuilder.jl 3520cef                          #
 # v0.4.0 - storage, renewable, flexible load, dc link and switch cut           #
+# v0.4.0 - a shunt does not need its island to be supplied                     #
 ################################################################################
 
 ################################################################################
@@ -29,8 +30,18 @@ end
 
 _has_reference(net::Network, island, n::Int) = any(i -> _is_reference(net, i, n), island)
 
-_has_unit(net::Network, island, n::Int) =
-    any(i -> !isempty(node_units(net, i; nw = n)), island)
+"""
+    _draws(u)
+
+Whether unit `u` needs its island to be supplied. True for every unit but a
+constant admittance, which a voltage of zero satisfies, and for any unit type
+whose own file says otherwise, e.g., a source of harmonic current.
+"""
+_draws(::AbstractUnit) = true
+_draws(::AbstractShunt) = false
+
+_has_demand(net::Network, island, n::Int) =
+    any(i -> any(u -> _draws(unit(net, u; nw = n)), node_units(net, i; nw = n)), island)
 
 _has_source(net::Network, island, n::Int) =
     any(i -> any(u -> unit(net, u; nw = n) isa _SOURCES, node_units(net, i; nw = n)), island)
@@ -73,11 +84,13 @@ _decides(::Type{P}) where {P<:AbstractProblemType} = P <: AbstractDispatchProble
 Refuse a network that cannot pose a sensible problem over its islands, at every
 network index of `data`; [`instantiate_model`](@ref) calls it before it builds.
 Refused, with an `ArgumentError` that names the nodes, is an island that has
-units but no reference node and no source, i.e., no generator. Its load has
-nothing to be supplied by, so the problem over it is infeasible or, worse,
-solved with the load silently dropped. An island without units, such as an
-empty busbar section, is fine, and so is an island with a source but no
-reference node, which is anchored instead, see
+units that draw, see `_draws`, but no reference node and no source, i.e., no
+generator. Its load has nothing to be supplied by, so the problem over it is
+infeasible or, worse, solved with the load silently dropped. An island without
+such units, e.g., an empty busbar section, or one with only shunts, which hold
+it at zero voltage, as a harmonic network does where no harmonic source reaches
+it, is fine, and so is an island with a source but no reference node, which is
+anchored instead, see
 [`fnct_node_voltage_anchor`](@ref).
 
 Network indices that share a topology and have the same edges locked open are
@@ -105,11 +118,10 @@ end
 
 function _check_supply(net::Network, island, n::Int)
     (_has_reference(net, island, n) || _has_source(net, island, n) ||
-     !_has_unit(net, island, n)) && return nothing
+     !_has_demand(net, island, n)) && return nothing
 
     throw(ArgumentError(
         "at network index $n the nodes $(_list(island)) are an island with units but " *
         "no reference node and no source, so nothing can supply them; connect it to " *
         "the rest of the network, give it a generator, or take its units out of service"))
 end
-

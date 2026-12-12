@@ -42,3 +42,6 @@ Base.@kwdef struct ActiveFilter <: AbstractUnit
         return new(id, name, node, i_max, status, ext)
     end
 end
+
+"a filter injects, it does not need its island to be supplied"
+_draws(::ActiveFilter) = false

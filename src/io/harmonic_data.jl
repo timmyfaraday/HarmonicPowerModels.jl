@@ -220,8 +220,8 @@ _bus_row_index(hb::_HarmonicBuild, i::Int) =
 """
     _harmonic_nodes!(hb)
 
-A clean bus is a reference node at every harmonic, with its voltage fixed at its
-setpoint at the fundamental and at zero at the harmonics. Any other bus is a
+A clean bus is a reference node at every harmonic, with its voltage setpoint and
+bounds those of the case at the fundamental and zero at the harmonics. Any other bus is a
 `PQ` node at the harmonics, with a lower voltage bound of zero there. A bus that
 is not clean gets the limits on its root mean square voltage and those of its
 standard.
@@ -234,9 +234,9 @@ function _harmonic_nodes!(hb::_HarmonicBuild)
                            v_magn_set = _per_harmonic((h, _) -> h == 1 ? nd.v_magn_set : 0.0, hb),
                            v_angl_set = _per_harmonic((h, _) -> h == 1 ? nd.v_angl_set : 0.0, hb),
                            v_magn_min = _per_harmonic((h, _) -> h == 1 ? nd.v_magn_min : 0.0, hb),
-                           v_magn_max = nd.v_magn_max, v_base_kv = nd.v_base_kv,
-                           area = nd.area, zone = nd.zone, status = nd.status,
-                           ext = merge(nd.ext, Dict{Symbol,Any}(:clean => true)))
+                           v_magn_max = _per_harmonic((h, _) -> h == 1 ? nd.v_magn_max : 0.0, hb),
+                           v_base_kv = nd.v_base_kv, area = nd.area, zone = nd.zone,
+                           status = nd.status, ext = merge(nd.ext, Dict{Symbol,Any}(:clean => true)))
             continue
         end
 

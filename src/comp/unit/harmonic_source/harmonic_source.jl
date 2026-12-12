@@ -62,3 +62,6 @@ Base.@kwdef struct HarmonicSource <: AbstractUnit
         return new(id, name, node, unit, spectrum, ref_angle, i_max, status, ext)
     end
 end
+
+"a harmonic source injects, it does not need its island to be supplied"
+_draws(::HarmonicSource) = false
