@@ -72,6 +72,8 @@ module HarmonicPowerModels
     # include — problems
     include("prob/lf.jl")
     include("prob/opf.jl")
+    include("prob/hpf.jl")
+    include("prob/hopf.jl")
 
     # include — input and output
     include("io/common.jl")

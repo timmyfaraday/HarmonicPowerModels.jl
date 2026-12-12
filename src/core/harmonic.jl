@@ -178,6 +178,8 @@ fundamental_id(dim::Dimension, n::Int) = similar_id(dim, n; harmonic = 1)
 for f in (:harmonic_order, :harmonic_ids, :fundamental_id, :is_fundamental)
     @eval $f(net::Network, n::Int) = $f(net.dim, n)
     @eval $f(data::NetworkData, n::Int) = $f(data.net.dim, n)
+    @eval $f(nm::NetworkModel, n::Int) = $f(dimension(nm), n)
 end
+harmonic_sequence(nm::NetworkModel, n::Int) = harmonic_sequence(dimension(nm), n)
 harmonic_sequence(net::Network, n::Int) = harmonic_sequence(net.dim, n)
 harmonic_sequence(data::NetworkData, n::Int) = harmonic_sequence(data.net.dim, n)

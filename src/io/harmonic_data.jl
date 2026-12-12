@@ -220,8 +220,9 @@ _bus_row_index(hb::_HarmonicBuild, i::Int) =
 """
     _harmonic_nodes!(hb)
 
-A clean bus is a reference node at every harmonic, with its voltage setpoint and
-bounds those of the case at the fundamental and zero at the harmonics. Any other bus is a
+A clean bus is an ideal voltage source: a reference node at every harmonic,
+whose voltage magnitude is held at the setpoint of the case at the fundamental,
+by its setpoint and both bounds, and at zero at the harmonics. Any other bus is a
 `PQ` node at the harmonics, with a lower voltage bound of zero there. A bus that
 is not clean gets the limits on its root mean square voltage and those of its
 standard.
@@ -233,8 +234,8 @@ function _harmonic_nodes!(hb::_HarmonicBuild)
             hb.I[i] = Node(; id = i, name = nd.name, type = REF,
                            v_magn_set = _per_harmonic((h, _) -> h == 1 ? nd.v_magn_set : 0.0, hb),
                            v_angl_set = _per_harmonic((h, _) -> h == 1 ? nd.v_angl_set : 0.0, hb),
-                           v_magn_min = _per_harmonic((h, _) -> h == 1 ? nd.v_magn_min : 0.0, hb),
-                           v_magn_max = _per_harmonic((h, _) -> h == 1 ? nd.v_magn_max : 0.0, hb),
+                           v_magn_min = _per_harmonic((h, _) -> h == 1 ? nd.v_magn_set : 0.0, hb),
+                           v_magn_max = _per_harmonic((h, _) -> h == 1 ? nd.v_magn_set : 0.0, hb),
                            v_base_kv = nd.v_base_kv, area = nd.area, zone = nd.zone,
                            status = nd.status, ext = merge(nd.ext, Dict{Symbol,Any}(:clean => true)))
             continue
@@ -703,7 +704,7 @@ function _harmonic_loads!(hb::_HarmonicBuild)
             i_magn_prop = _per_harmonic((h, _) -> h == 1 ? 0.0 : Float64(get(row, "nh_$h", 0.0)), hb),
             i_angl_set  = _per_harmonic((h, s) -> s isa PositiveSequence ? ref :
                                                 s isa NegativeSequence ? -ref : 0.0, hb),
-            i_max, status = _status_where(hb, in_svc, _is_harm),
+            status = _status_where(hb, in_svc, _is_harm),
             ext = Dict{Symbol,Any}(:source_id => i))
 
         isfinite(i_max) &&
@@ -747,7 +748,8 @@ end
 A row of `shunt_filter` (`bus`, `r`, `xl`, `xc` [pu at the fundamental],
 optionally `status` and `earthed`) is a [`Shunt`](@ref) of admittance
 `1 / (r + j(h xl - xc / h))`, out of service at the triplen harmonics unless it is
-earthed. A row of `filter` of kind `'a'` is an [`ActiveFilter`](@ref).
+earthed. A row of `filter` of kind `'a'` is an [`ActiveFilter`](@ref), limited
+by its current rating `c_rating` where the row gives one.
 """
 function _harmonic_filters!(hb::_HarmonicBuild)
     for (k, row) in enumerate(get(hb.case, "shunt_filter", Dict{String,Any}[]))
@@ -772,9 +774,12 @@ function _harmonic_filters!(hb::_HarmonicBuild)
             throw(ArgumentError("filter $k is of kind `$kind`: a passive filter is a row of `shunt_filter`"))
         u = _next_unit(hb)
         hb.U[u] = ActiveFilter(; id = u, name = "active filter $k", node = Int(row["bus"]),
-                               i_max = Float64(get(row, "c_rating", Inf)),
                                status = Int(get(row, "status", 1)) > 0,
                                ext = Dict{Symbol,Any}(:source_id => ("filter", k)))
+
+        i_max = Float64(get(row, "c_rating", Inf))
+        isfinite(i_max) &&
+            push!(hb.limits, CurrentRMSLimit("active filter $k", [UnitCurrent(u)], i_max))
     end
 
     return nothing
