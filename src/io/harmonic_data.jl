@@ -699,7 +699,7 @@ function _harmonic_loads!(hb::_HarmonicBuild)
         ref = deg2rad(Float64(get(row, "ref_angle", 0.0)))
         us  = _next_unit(hb)
         i_max = Float64(get(row, "c_rating", Inf))
-        hb.U[us] = HarmonicSource(; id = us, name = "harmonic source at bus $i", node = i, unit = u,
+        hb.U[us] = HarmonicSource(; id = us, name = "harmonic source at bus $i", node = i, host = u,
             i_magn_prop = _per_harmonic((h, _) -> h == 1 ? 0.0 : Float64(get(row, "nh_$h", 0.0)), hb),
             i_angl_set  = _per_harmonic((h, s) -> s isa PositiveSequence ? ref :
                                                 s isa NegativeSequence ? -ref : 0.0, hb),

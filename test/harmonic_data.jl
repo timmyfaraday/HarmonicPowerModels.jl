@@ -119,7 +119,7 @@ same_ratio(a, tr, ti) = isapprox(cis(a), complex(tr, ti); atol = 1e-12)
         hs = only(units_where(data, HarmonicSource, u -> u.node == 6))
         @test is_active(dim, ld, 1) && !is_active(dim, ld, 3)
         @test !is_active(dim, hs, 1) && is_active(dim, hs, 3)
-        @test nw_value(dim, hs.i_magn_prop, 3) == 0.45 && hs.unit == ld.id
+        @test nw_value(dim, hs.i_magn_prop, 3) == 0.45 && hs.host == ld.id
 
         # the active filter
         @test length(units_where(data, ActiveFilter, _ -> true)) == 1

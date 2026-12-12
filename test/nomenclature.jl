@@ -45,7 +45,7 @@ const NOM_UNIT = Set(["kv", "mva", "km"])
 "what is not a quantity stays a plain word"
 const NOM_WORDS = Set(["id", "name", "node", "terminals", "status", "ext", "type", "area", "zone",
                        "lock", "position", "reverse", "oltc", "pst", "net",
-                       "terminal", "tap", "exact", "unit", "limits"])
+                       "terminal", "tap", "exact", "host", "limits"])
 
 "an old name that is also a word elsewhere, so only the grammar check looks for it"
 const NOM_SHARED = Set(["step"])
