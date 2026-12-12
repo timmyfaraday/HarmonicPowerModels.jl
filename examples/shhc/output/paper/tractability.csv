@@ -1,0 +1,14 @@
+study,network,buses,N,population,H,K,wall_s,solver_s,status,wall_cached_s,solves
+units,base,30,4,diode,4,15,0.702,0.0191,OPTIMAL,1.072,3
+units,base,30,8,diode,4,45,0.489,0.0327,OPTIMAL,0.438,3
+units,base,30,13,diode,4,105,0.535,0.0782,OPTIMAL,0.453,3
+units,base,30,21,diode,4,253,1.517,0.2425,OPTIMAL,1.274,3
+populations,base,30,21,diode,4,253,1.183,0.2306,OPTIMAL,2.040,3
+populations,base,30,21,thyristor,4,253,0.964,0.1944,OPTIMAL,0.907,3
+populations,base,30,21,mix,4,253,1.172,0.5471,OPTIMAL,1.081,3
+harmonics,base,30,21,diode,1,253,0.285,0.0763,OPTIMAL,0.212,2
+harmonics,base,30,21,diode,2,253,1.149,0.1853,OPTIMAL,0.721,3
+harmonics,base,30,21,diode,3,253,1.958,0.2339,OPTIMAL,1.060,3
+harmonics,base,30,21,diode,4,253,1.042,0.3113,OPTIMAL,0.845,3
+networks,inductive,30,21,diode,4,253,1.024,0.2895,OPTIMAL,0.964,3
+networks,inductive_cable33,30,21,diode,4,253,0.720,0.1767,OPTIMAL,0.623,2

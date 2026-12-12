@@ -1,0 +1,55 @@
+══════════════════════════════════════════════════════════════════════════════
+MC-dHHC HOSTING-CAPACITY DISTRIBUTION — IEEE30
+══════════════════════════════════════════════════════════════════════════════
+Network=ieee30  units=21  samples=2000  ε=0.05
+Angle model: physical section-II Beta (Table III), independent germ per unit,
+comonotone across harmonics; angle used directly as dHHC ref_angle.
+
+Hosting capacity H(ω) [pu]:  min=9.109143e-02  max=9.953792e-02
+  mean   = 9.375902e-02
+  q05    = 9.214755e-02   ◄ 95%-reliable hosting (correct comparand for ε=0.05)
+  median = 9.370242e-02
+  q95    = 9.557027e-02
+
+Reference hosting [pu]  (q05 = 95%-reliable target; viol = P[H(ω)<h]):
+  dHHC @E[φ] (baseline)        = 9.312801e-02   (viol 28.4%)
+  sHHC_SOC  Cantelli           = 8.858519e-02   (vs q05 -3.87%, viol 0.0%)
+  sHHC_SOC  Gaussian           = 9.190962e-02   (vs q05 -0.26%, viol 3.0%)
+  sHHC_SOC  empirical λ*       = 9.216047e-02   (vs q05 +0.01%, viol 5.2%)
+
+Distribution of H(ω) (◄ markers show reference levels):
+  9.1232e-02 |███                                                        10  ◄ SOC-cant
+  9.1514e-02 |████                                                       16
+  9.1795e-02 |██████████                                                 39  ◄ SOC-gauss
+  9.2077e-02 |██████████████                                             55  ◄ SOC-emp, q05
+  9.2358e-02 |████████████████████████                                   94
+  9.2640e-02 |█████████████████████████████████████                     143
+  9.2922e-02 |█████████████████████████████████████████████             175
+  9.3203e-02 |█████████████████████████████████████████████████         191  ◄ dHHC@Eφ
+  9.3485e-02 |████████████████████████████████████████████████████████  219
+  9.3766e-02 |█████████████████████████████████████████████████████     207  ◄ median
+  9.4048e-02 |██████████████████████████████████████████████████        194
+  9.4329e-02 |█████████████████████████████████████████████████         191
+  9.4611e-02 |█████████████████████████████████████                     143
+  9.4892e-02 |███████████████████████                                    91
+  9.5174e-02 |███████████████████                                        76
+  9.5455e-02 |███████████████                                            59  ◄ q95
+  9.5737e-02 |██████████                                                 38
+  9.6019e-02 |██████                                                     22
+  9.6300e-02 |████                                                       17
+  9.6582e-02 |██                                                          9
+  9.6863e-02 |█                                                           5
+  9.7145e-02 |█                                                           2
+  9.7426e-02 |█                                                           3
+  9.7708e-02 |                                                            0
+  9.7989e-02 |                                                            0
+  9.8271e-02 |                                                            0
+  9.8552e-02 |                                                            0
+  9.8834e-02 |                                                            0
+  9.9116e-02 |                                                            0
+  9.9397e-02 |                                                            1
+
+Reading: empirical-λ* sHHC ≈ q05 (≈5% viol) ⇒ correctly calibrated;
+Cantelli/Gaussian sit below q05 (0% viol) ⇒ over-conservative on bounded
+angle support. dHHC@E[φ] is a single coherent point (~14% viol). CSV: mc_dhhc_ieee30.csv
+══════════════════════════════════════════════════════════════════════════════

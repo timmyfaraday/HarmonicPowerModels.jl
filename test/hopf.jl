@@ -20,7 +20,9 @@ Example considering harmonic optimal power flow for a two-bus example.
     @testset "Two-Bus Example" begin
         # read-in data
         path = joinpath(HPM.BASE_DIR,"test/data/matpower/two_bus_example_hpf.m")
-        data = PMs.parse_file(path)
+        data = HPM.parse_file(path)
+        # no zero-sequence line or generator data: the IV models use the positive-sequence data at the triplen harmonics
+        data["zero_sequence_fallback"] = true
 
         # set the formulation
         form = PMs.IVRPowerModel
@@ -45,7 +47,9 @@ Example considering harmonic optimal power flow for a two-bus example.
     @testset "Industrial Example" begin
         # read-in data
         path = joinpath(HPM.BASE_DIR,"test/data/matpower/industrial_network_hopf.m")
-        data = PowerModels.parse_file(path)
+        data = HPM.parse_file(path)
+        # no zero-sequence line or generator data: the IV models use the positive-sequence data at the triplen harmonics
+        data["zero_sequence_fallback"] = true
 
         # set the formulation
         form = PMs.IVRPowerModel
@@ -93,7 +97,7 @@ Example considering harmonic optimal power flow for a two-bus example.
 
         # solve HOPF problem w. xfmr magnitization
         hdata_w = HPM.replicate(data, H=H, xfmr_magn=magn, bus_id=6)
-        results_w = HPM.solve_hopf(hdata_wo, PMs.IVRPowerModel, solver_nlp)
+        results_w = HPM.solve_hopf(hdata_w, PMs.IVRPowerModel, solver_nlp)
 
         @testset "HOPF w/o Xfmr Magnitization" begin
             # solved to optimality
@@ -103,10 +107,13 @@ Example considering harmonic optimal power flow for a two-bus example.
         end
 
         @testset "HOPF w. Xfmr Magnitization" begin
-            # solved to optimality
-            @test results_w["termination_status"] == LOCALLY_SOLVED
-            # objective value
-            @test results_w["objective"] ≈ 0.0
+            # solved: a feasibility problem (zero objective), on which Ipopt stops at its
+            # acceptable tolerance on some platforms (Linux CI)
+            @test results_w["termination_status"] in (LOCALLY_SOLVED, ALMOST_LOCALLY_SOLVED)
+            # objective value: zero up to Ipopt's tolerance, which leaves about
+            # 3e-6 on macOS (aarch64) since the magnetising current is in the
+            # phase base
+            @test isapprox(results_w["objective"], 0.0, atol=1e-5)
         end
     end
 

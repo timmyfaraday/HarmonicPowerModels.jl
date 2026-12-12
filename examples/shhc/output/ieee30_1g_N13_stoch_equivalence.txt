@@ -1,0 +1,23 @@
+════════════════════════════════════════════════════════════════════════════════════
+STOCHASTIC EQUIVALENCE — IEEE30_1G_N13
+════════════════════════════════════════════════════════════════════════════════════
+Units=13  ε=0.05  MC samples=2000
+
+sHHC_SOC vs sHHC_QCQP per chance bound  [Σ_h I_h, pu]:
+  bound      SOC              QCQP             SOC-QCQP%    status
+  empirical  1.19114313e-02   —                —            OPTIMAL/skipped
+  gaussian   1.18798553e-02   —                —            OPTIMAL/skipped
+  cantelli   1.14977991e-02   —                —            OPTIMAL/skipped
+
+Monte-Carlo dHHC objective distribution [pu]:
+  min=1.174544e-02 q05=1.190995e-02 median=1.212024e-02 q95=1.246600e-02 max=1.287401e-02 mean=1.214393e-02
+
+deterministic dHHC@E[φ] = 1.200801e-02  (MC pct 21.3%, viol 21.3%)
+
+sHHC objective vs MC (q05 = 95%-reliable target; viol = P[H<obj]):
+  SOC  empirical  = 1.191143e-02  (vs q05 +0.01%, viol 5.2%)
+  SOC  gaussian   = 1.187986e-02  (vs q05 -0.25%, viol 3.0%)
+  SOC  cantelli   = 1.149780e-02  (vs q05 -3.46%, viol 0.0%)
+
+MC CSV: ieee30_1g_N13_stoch_mc.csv   refs: ieee30_1g_N13_stoch_refs.csv
+════════════════════════════════════════════════════════════════════════════════════

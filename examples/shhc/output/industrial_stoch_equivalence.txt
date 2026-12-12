@@ -1,0 +1,26 @@
+════════════════════════════════════════════════════════════════════════════════════
+STOCHASTIC EQUIVALENCE — INDUSTRIAL
+════════════════════════════════════════════════════════════════════════════════════
+Units=4  ε=0.05  MC samples=2000
+
+sHHC_SOC vs sHHC_QCQP per chance bound  [Σ_h I_h, pu]:
+  bound      SOC              QCQP             SOC-QCQP%    status
+  empirical  1.20955579e-03   1.20969469e-03   -0.0115      OPTIMAL/LOCALLY_SOLVED
+  gaussian   1.20533842e-03   1.20540663e-03   -0.0057      OPTIMAL/LOCALLY_SOLVED
+  cantelli   1.19040548e-03   1.19050074e-03   -0.0080      OPTIMAL/LOCALLY_SOLVED
+
+Monte-Carlo dHHC objective distribution [pu]:
+  min=1.207337e-03 q05=1.209856e-03 median=1.212654e-03 q95=1.227358e-03 max=1.256392e-03 mean=1.214932e-03
+
+deterministic dHHC@E[φ] = 1.211288e-03  (MC pct 26.9%, viol 26.9%)
+
+sHHC objective vs MC (q05 = 95%-reliable target; viol = P[H<obj]):
+  SOC  empirical  = 1.209556e-03  (vs q05 -0.02%, viol 2.9%)
+  QCQP empirical  = 1.209695e-03  (vs q05 -0.01%, viol 4.0%)
+  SOC  gaussian   = 1.205338e-03  (vs q05 -0.37%, viol 0.0%)
+  QCQP gaussian   = 1.205407e-03  (vs q05 -0.37%, viol 0.0%)
+  SOC  cantelli   = 1.190405e-03  (vs q05 -1.61%, viol 0.0%)
+  QCQP cantelli   = 1.190501e-03  (vs q05 -1.60%, viol 0.0%)
+
+MC CSV: industrial_stoch_mc.csv   refs: industrial_stoch_refs.csv
+════════════════════════════════════════════════════════════════════════════════════

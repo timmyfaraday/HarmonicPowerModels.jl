@@ -218,6 +218,64 @@ function constraint_current_balance(pm::_PMs.AbstractIVRModel, n::Int, i, bus_ar
 end
 
 # branch
+"""
+    constraint_branch_zero_sequence(pm, nw, b, f_bus, t_bus, f_idx, t_idx, r, x, tr, ti,
+                                    tm, g_fr, b_fr, g_to, b_to, open, earth_fr, earth_to)
+
+Branch `b` in the zero-sequence view of the network. An open branch carries no current.
+A winding pair that earths one side (a delta winding) is a shunt through the leakage
+impedance at the other side: the voltage of the earthed side is zero in Ohm's law and
+the terminal current there is zero, since no zero-sequence current leaves a delta
+winding. The other side follows PowerModels' `constraint_current_from`/`_to`.
+"""
+function constraint_branch_zero_sequence(pm::_PMs.AbstractIVRModel, n::Int, b, f_bus, t_bus,
+                                         f_idx, t_idx, r, x, tr, ti, tm,
+                                         g_fr, b_fr, g_to, b_to,
+                                         open::Bool, earth_fr::Bool, earth_to::Bool)
+    vr  = _PMs.var(pm, n, :vr)
+    vi  = _PMs.var(pm, n, :vi)
+    cr  = _PMs.var(pm, n, :cr)
+    ci  = _PMs.var(pm, n, :ci)
+    csr = _PMs.var(pm, n, :csr)
+    csi = _PMs.var(pm, n, :csi)
+
+    if open
+        for a in (f_idx, t_idx)
+            JuMP.@constraint(pm.model, cr[a] == 0)
+            JuMP.@constraint(pm.model, ci[a] == 0)
+        end
+        JuMP.@constraint(pm.model, csr[b] == 0)
+        JuMP.@constraint(pm.model, csi[b] == 0)
+        return
+    end
+
+    # the voltage of an earthed side is zero
+    vr_fr = earth_fr ? JuMP.AffExpr(0.0) : 1.0 * vr[f_bus]
+    vi_fr = earth_fr ? JuMP.AffExpr(0.0) : 1.0 * vi[f_bus]
+    vr_to = earth_to ? JuMP.AffExpr(0.0) : 1.0 * vr[t_bus]
+    vi_to = earth_to ? JuMP.AffExpr(0.0) : 1.0 * vi[t_bus]
+
+    # Ohm's law (PowerModels' constraint_voltage_drop)
+    JuMP.@constraint(pm.model, vr_to == (vr_fr * tr + vi_fr * ti) / tm^2 - r * csr[b] + x * csi[b])
+    JuMP.@constraint(pm.model, vi_to == (vi_fr * tr - vr_fr * ti) / tm^2 - r * csi[b] - x * csr[b])
+
+    # terminal currents, zero at an earthed side
+    if earth_fr
+        JuMP.@constraint(pm.model, cr[f_idx] == 0)
+        JuMP.@constraint(pm.model, ci[f_idx] == 0)
+    else
+        JuMP.@constraint(pm.model, cr[f_idx] == (tr * csr[b] - ti * csi[b] + g_fr * vr_fr - b_fr * vi_fr) / tm^2)
+        JuMP.@constraint(pm.model, ci[f_idx] == (tr * csi[b] + ti * csr[b] + g_fr * vi_fr + b_fr * vr_fr) / tm^2)
+    end
+    if earth_to
+        JuMP.@constraint(pm.model, cr[t_idx] == 0)
+        JuMP.@constraint(pm.model, ci[t_idx] == 0)
+    else
+        JuMP.@constraint(pm.model, cr[t_idx] == -csr[b] + g_to * vr_to - b_to * vi_to)
+        JuMP.@constraint(pm.model, ci[t_idx] == -csi[b] + g_to * vi_to + b_to * vr_to)
+    end
+end
+
 ""
 function constraint_current_rms_limit(pm::_PMs.AbstractIVRModel, f_idx, t_idx, c_rating)
     crf =  [_PMs.var(pm, n, :cr, f_idx) for n in sorted_nw_ids(pm)]
@@ -309,8 +367,22 @@ function constraint_gen_current(pm::_PMs.AbstractIVRModel, n::Int, g, i, gsc, bs
     crg = _PMs.var(pm, n, :crg, g)
     cig = _PMs.var(pm, n, :cig, g)
 
-    JuMP.@constraint(pm.model, crg == gsc*vr - bsc*vi)
-    JuMP.@constraint(pm.model, cig == gsc*vi + bsc*vr)
+    # at a harmonic the generator is a passive shunt to ground through its
+    # subtransient admittance Y_g(h) = gsc + j*bsc, i.e. it absorbs current
+    # I = -Y_g*V (sink convention, matching the bus-shunt terms in the KCL).
+    JuMP.@constraint(pm.model, crg == -(gsc*vr - bsc*vi))
+    JuMP.@constraint(pm.model, cig == -(gsc*vi + bsc*vr))
+end
+""
+function constraint_gen_pv_setpoint(pm::_PMs.AbstractIVRModel, n::Int, g, i, vg, pg)
+    vr = _PMs.var(pm, n, :vr, i)
+    vi = _PMs.var(pm, n, :vi, i)
+
+    crg = _PMs.var(pm, n, :crg, g)
+    cig = _PMs.var(pm, n, :cig, g)
+
+    JuMP.@constraint(pm.model, vr^2 + vi^2 == vg^2)
+    isnothing(pg) || JuMP.@constraint(pm.model, vr*crg + vi*cig == pg)
 end
 ""
 function constraint_gen_current_rms_limit(pm::_PMs.AbstractIVRModel, g, c_rating)
@@ -324,7 +396,40 @@ function constraint_gen_current_rms_limit(pm::dHHC_SOC, g, c_rating, cm_fund)
     crg =  [_PMs.var(pm, n, :crg, g) for n in sorted_nw_ids(pm) if n ≠ fundamental(pm)]
     cig =  [_PMs.var(pm, n, :cig, g) for n in sorted_nw_ids(pm) if n ≠ fundamental(pm)]
 
-    JuMP.@constraint(pm.model, [sqrt(c_rating^2 - cm_fund^2); vcat(crg, cig)] in JuMP.SecondOrderCone())
+    headroom = _rms_headroom(c_rating, cm_fund, "generator $g")
+    JuMP.@constraint(pm.model, [headroom; vcat(crg, cig)] in JuMP.SecondOrderCone())
+end
+
+"""
+    _rms_headroom(c_rating, cm_fund, what) -> Float64
+
+Harmonic headroom `sqrt(c_rating² − cm_fund²)` of a root-mean-square current limit
+whose fundamental current `cm_fund` is fixed. Zero, with a warning, when the
+fundamental current already reaches the rating: the harmonic current of `what` is
+then forced to zero.
+"""
+function _rms_headroom(c_rating, cm_fund, what)
+    c_rating^2 > cm_fund^2 && return sqrt(c_rating^2 - cm_fund^2)
+    @warn "$what: fundamental current $cm_fund reaches the rating $c_rating; its " *
+          "harmonic current is forced to zero."
+    return 0.0
+end
+
+# load
+""
+function constraint_load_current_rms_limit(pm::_PMs.AbstractIVRModel, l, c_rating)
+    crd =  [_PMs.var(pm, n, :crd, l) for n in sorted_nw_ids(pm)]
+    cid =  [_PMs.var(pm, n, :cid, l) for n in sorted_nw_ids(pm)]
+
+    JuMP.@constraint(pm.model, sum(crd.^2 + cid.^2) <= c_rating^2)
+end
+""
+function constraint_load_current_rms_limit(pm::dHHC_SOC, l, c_rating, cm_fund)
+    crd =  [_PMs.var(pm, n, :crd, l) for n in sorted_nw_ids(pm) if n ≠ fundamental(pm)]
+    cid =  [_PMs.var(pm, n, :cid, l) for n in sorted_nw_ids(pm) if n ≠ fundamental(pm)]
+
+    headroom = _rms_headroom(c_rating, cm_fund, "harmonic unit $l")
+    JuMP.@constraint(pm.model, [headroom; vcat(crd, cid)] in JuMP.SecondOrderCone())
 end
 
 # load
@@ -515,10 +620,12 @@ function constraint_xfmr_winding_current_balance(pm::_PMs.AbstractIVRModel, n::I
         JuMP.@constraint(pm.model, cix == csix - g_sh * vix - b_sh * vrx)
     end
 
-    # h ∈ 𝓗⁰, cnf ∈ {D}
-    if is_zero_sequence(n) && cnf in ['D'] && r ≠ 0.0
-        JuMP.@constraint(pm.model, crx == csrx - g_sh * vrx + b_sh * vix - vrx / r)
-        JuMP.@constraint(pm.model, cix == csix - g_sh * vix - b_sh * vrx - vix / r)
+    # h ∈ 𝓗⁰, cnf ∈ {D}: the zero sequence current circulates in the delta
+    # through the winding resistance r, written multiplied by r so that a
+    # lossless delta (r = 0) holds its internal voltage at zero
+    if is_zero_sequence(n) && cnf in ['D']
+        JuMP.@constraint(pm.model, vrx == r * (csrx - g_sh * vrx + b_sh * vix - crx))
+        JuMP.@constraint(pm.model, vix == r * (csix - g_sh * vix - b_sh * vrx - cix))
     end
 end
 ""
@@ -533,5 +640,6 @@ function constraint_xfmr_current_rms_limit(pm::dHHC_SOC, idx, c_rating, cm_fund)
     crx =  [_PMs.var(pm, n, :crx, idx) for n in sorted_nw_ids(pm) if n ≠ fundamental(pm)]
     cix =  [_PMs.var(pm, n, :cix, idx) for n in sorted_nw_ids(pm) if n ≠ fundamental(pm)]
 
-    JuMP.@constraint(pm.model, [sqrt(c_rating^2 - cm_fund^2); vcat(crx, cix)] in JuMP.SecondOrderCone())
+    JuMP.@constraint(pm.model, [_rms_headroom(c_rating, cm_fund, "transformer winding $idx");
+                                vcat(crx, cix)] in JuMP.SecondOrderCone())
 end
