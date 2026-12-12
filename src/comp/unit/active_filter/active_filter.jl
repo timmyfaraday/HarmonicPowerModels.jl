@@ -91,6 +91,7 @@ function fnct_unit_coupling(nm::NetworkModel{P,F}, ::Type{ActiveFilter}
     p(u, n) = (i = unit(nm, u; nw = n).node;
                var(nm, :v_real, i; nw = n) * var(nm, :i_unit_real, u; nw = n) +
                var(nm, :v_imag, i; nw = n) * var(nm, :i_unit_imag, u; nw = n))
+    any(c -> c isa ActiveFilter, values(units(network(nm)))) || return nothing
 
     for n1 in nw_ids(nm)
         fundamental_id(nm, n1) == n1 || continue
