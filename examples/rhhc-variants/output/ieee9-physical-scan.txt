@@ -1,7 +1,8 @@
-git commit: 15cd134779e3c7f298ac207d68722205ac34a5b1
-LCM commit: e180b435e39495eeb7eb16dbdaa5193d374a9f60
+git commit: 4b8627259167d87a56351c234b1fac3d679cb15f
+LCM version: 0.1.0
 case: examples/rhhc-variants/cases/ieee9-physical.toml
 threads: 16; solver: Clarabel
+angle tables: up to the 13th harmonic; moments: pce
 Sequence file: ieee9-physical-sequences.csv; 763 frequencies per circuit.
 branch,buses,kV,spec,formation,length_m,circuit,source_X_ohm_per_km,scenario_C_uF_per_km
 1,6–7,230.00000000000003,Cardinal,O230-F,76000.0,Cardinal/O230-F,0.4374682638903368,0.008379218495130873
@@ -11,7 +12,7 @@ branch,buses,kV,spec,formation,length_m,circuit,source_X_ohm_per_km,scenario_C_u
 5,2–4,230.00000000000003,Cardinal,O230-F,89000.0,Cardinal/O230-F,0.4372928705644243,0.008380936422605699
 6,2–3,230.00000000000003,Cardinal,O230-F,97000.0,Cardinal/O230-F,0.437171223281118,0.00838212864475098
 50 Hz sequences per meter: circuit,z0,z1,y0,y1
-Cardinal/O230-F,0.00030015613764007636 + 0.0011754554993870514im,6.0257307260845926e-5 + 0.0004357681366383324im,-1.4543940615079126e-16 + 1.8637169149957564e-9im,-2.0289789802773e-17 + 2.636462716284721e-9im
+Cardinal/O230-F,0.00030015613763965303 + 0.001175455499387933im,6.0257307261221535e-5 + 0.00043576813663780785im,4.072820540238295e-16 + 1.8637167834219804e-9im,9.27045027964006e-18 + 2.63646271566996e-9im
 resonances at the nominal point: h = 6.1507, h = 9.4499, h = 10.9171
 Data checks. DC uses the positive-sequence real impedance at 0.01 Hz and 20 °C.
 All values below are per km. R and X are in Ω/km. C is in µF/km.

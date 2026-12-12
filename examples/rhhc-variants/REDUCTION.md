@@ -19,8 +19,8 @@ The generated files are:
 | Scaled | `cases/ieee30-full-exact-scaled.toml` | The same factor data | The same reduction evidence |
 
 `reduce.jl` generates these files from the physical inputs through the current
-builders and the pinned LCM extension. Raw numerical tables go to the supplied
-evidence directory. The data identify their source case, revision, LCM pin and
+builders and the LCM extension. Raw numerical tables go to the supplied
+evidence directory. The data identify their source case, revision, LCM version and
 regeneration command. The source commit identifies the last change to the case
 file. Capacity reports record the current HPM revision. Uncommitted study changes
 can affect a run.

@@ -11,6 +11,6 @@ Printf = "de0858da-6303-5e67-8744-51eddeeeb8d7"
 
 [sources]
 HarmonicPowerModels = {path = "../.."}
-# LineCableModels main as of 5 Dec 2026, a revision with the @cable macro used by
-# ieee30_lcm.jl (the rev pinned in examples/rhhc-variants is older and lacks it)
-LineCableModels = {url = "https://github.com/Electa-Git/LineCableModels.jl", rev = "17b5051d526c0f74a1d15e6541069ef131b9a6b2"}
+
+[compat]
+LineCableModels = "0.1"

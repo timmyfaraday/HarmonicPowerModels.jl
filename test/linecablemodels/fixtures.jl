@@ -22,7 +22,7 @@ function fixture(p, f)
     placements = trefoil(design;
         spacing, at = Placement(0.0, -1.0 + spacing / (2sqrt(3))))
     system = build(CableSystem, fill(design, 3), placements;
-        connections = [(core = k, sheath = 0) for k in 1:3],
+        connections = [[:core => k, :sheath => 0] for k in 1:3],
         id = "cable_30kv_630mm2_trefoil", line_length = 1.0)
     earth = homogeneous(rho = p.rho_earth, eps_r = 10.0) # [Ω·m]
     return LineParametersProblem(system, earth; temperature = 20.0, frequencies = [f])
@@ -50,7 +50,7 @@ function flat_fixture(p, f)
     spacing = 2 * 2r_ex(design.outer) # [m]
     placements = flat(design; n = 3, spacing, at = Placement(0.0, -1.0))
     system = build(CableSystem, fill(design, 3), placements;
-        connections = [(core = k, sheath = 0) for k in 1:3],
+        connections = [[:core => k, :sheath => 0] for k in 1:3],
         id = "cable_30kv_630mm2_flat", line_length = 1.0)
     earth = homogeneous(rho = p.rho_earth, eps_r = 10.0) # [Ω·m]
     return LineParametersProblem(system, earth; temperature = 20.0, frequencies = [f])

@@ -67,7 +67,7 @@
 end
 
 @testset "IEEE30 cable sequence references" begin
-    # `scan.jl cases/ieee30-full.toml`, November 8, 2026, HPM 6059a62, LCM e180b435e.
+    # `scan.jl cases/ieee30-full.toml` with LCM 0.1.0, December 12, 2026.
     s = study("cases/ieee30-full.toml")
     p = nominal_point(s.box)
     checked = Set{String}()

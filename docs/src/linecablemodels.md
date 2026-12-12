@@ -9,16 +9,10 @@ sequences and supplies them to HPM.
 
 ## Install and load
 
-Use Julia 1.12. In an environment containing this version of HPM, add LCM's dependency
-and source records to `Project.toml`, then run `julia --project -e 'using Pkg; Pkg.instantiate()'`:
+Use Julia 1.12. Add LCM 0.1 to an environment that contains this version of HPM:
 
-```toml
-[deps]
-HarmonicPowerModels = "56365af1-a032-4c1d-861b-3c9f15bdb54e"
-LineCableModels = "dffb7669-8cd4-4628-99dd-7694e356ba37"
-
-[sources]
-LineCableModels = {url = "https://github.com/Electa-Git/LineCableModels.jl", rev = "e180b435e39495eeb7eb16dbdaa5193d374a9f60"}
+```
+pkg> add HarmonicPowerModels LineCableModels
 ```
 
 The examples below run in order from the HPM repository root. Start Julia with
@@ -92,7 +86,7 @@ function cable_problem(p, f)
     placements = trefoil(design;
         spacing, at = Placement(0.0, -1.0 + spacing / (2sqrt(3))))
     system = build(CableSystem, fill(design, 3), placements;
-        connections = [(core = k, sheath = 0) for k in 1:3],
+        connections = [[:core => k, :sheath => 0] for k in 1:3],
         id = "manual_cable", line_length = 1.0)
     earth = homogeneous(rho = 100.0, eps_r = 10.0)
     return LineParametersProblem(system, earth; temperature = 20.0, frequencies = [f])

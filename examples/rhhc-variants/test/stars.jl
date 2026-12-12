@@ -1,6 +1,6 @@
 @testset "IEEE30 ACSR sequence references" begin
-    # Frozen table added at HPM 85cdb95 from the run recorded at 28bec0e:
-    # `scan.jl cases/ieee30-full.toml`. Current comparison uses LCM 59cc3f232.
+    # Frozen table from `scan.jl cases/ieee30-full.toml` with LCM 0.1.0,
+    # December 12, 2026.
     s = study("cases/ieee30-full.toml")
     p = nominal_point(s.box)
     checked = Set{String}()
@@ -40,14 +40,14 @@ end
     aluminum = metal(s.mat.al1, s.mat.reference; rho = s.families.ACSR.rho_aluminium.nominal)
     conductor = @design "Falcon-reference" begin
         @terminal :core begin
-            stranded(steel; center = Circle(0.00262 / 2), shape = Circle(0.00262 / 2),
-                n = (6, 12), lay = (LayRatio(21), LayRatio(18)),
-                boundary = Circle(5 * 0.00262 / 2), tag = :steel)
-            wires(aluminum; shape = Circle(0.00436 / 2), n = 12,
+            stranded(steel; shape = Circular(0.00262 / 2),
+                n = (1, 6, 12), lay = (LayRatio(21), LayRatio(21), LayRatio(18)),
+                boundary = Circular(5 * 0.00262 / 2), tag = :steel)
+            wires(aluminum; shape = Circular(0.00436 / 2), n = 12,
                 lay = LayRatio(13), tag = :inner)
-            wires(aluminum; shape = Circle(0.00436 / 2), n = 18,
+            wires(aluminum; shape = Circular(0.00436 / 2), n = 18,
                 lay = LayRatio(13), tag = :middle)
-            wires(aluminum; shape = Circle(0.00436 / 2), n = 24,
+            wires(aluminum; shape = Circular(0.00436 / 2), n = 24,
                 lay = LayRatio(12), tag = :outer)
         end
     end
@@ -90,8 +90,9 @@ end
         end
     end
     v = s.model.branches[1].zy(p, 50.0)
-    @test v.positive.z ≈ 3.7248844831307796e-5 + 0.00036143382355627963im rtol = 1e-12
-    @test v.positive.y ≈ -5.217612165824774e-18 + 3.1698808627923176e-9im rtol = 1e-12
+    # Reference: scan.jl cases/star3-physical.toml with LCM 0.1.0, December 12, 2026.
+    @test v.positive.z ≈ 3.724884483147168e-5 + 0.0003614338235563614im rtol = 1e-12
+    @test v.positive.y ≈ 7.67597901281019e-18 + 3.169880862279983e-9im rtol = 1e-12
     @test abs(real(v.positive.z) * length0 / source_r - 1) < 0.2
     @test abs(imag(v.positive.z) * length0 / source_x - 1) < 0.2
     @test s.hd["nw"]["1"]["branch"]["1"]["rate_a"] ≈

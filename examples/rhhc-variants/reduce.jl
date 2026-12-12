@@ -54,9 +54,8 @@ connections, earth, temperature and frequencies of the source problem.
 """
 function equivalent(source::LineParametersProblem)
     circuit = source.system
-    connections = [(;
-                       (design.terminals[row.terminal].name => row.connection
-                   for row in circuit.terminals if row.cable == k)...)
+    connections = [[design.terminals[row.terminal].name => row.connection
+                    for row in circuit.terminals if row.cable == k]
                    for (k, design) in enumerate(circuit.designs)]
     reduced = build(CableSystem, equivalent.(circuit.designs), circuit.placements;
         connections, id = circuit.id, line_length = circuit.line_length)
@@ -75,24 +74,26 @@ function quantities(problem)
     rows = Pair{String, Float64}[]
     formulation = CoaxialFormulation(transposition = true)
     for (k, design) in enumerate(problem.system.designs)
-        blueprint = LineCableModels.flatten(design)
-        for (i, tube) in enumerate(blueprint.conductors)
+        blueprint = make_blueprint(design)
+        for (i, (r_in, r_ex, material)) in
+            enumerate(zip(blueprint.r_in, blueprint.r_ex, blueprint.material))
             prefix = "cable.$k.tube.$i."
             append!(rows,
-                [prefix * "r_in" => tube.r_in, prefix * "r_ex" => tube.r_ex,
+                [prefix * "r_in" => r_in, prefix * "r_ex" => r_ex,
                     prefix * "rho" =>
-                        formulation.resistivity(tube.material, problem.temperature),
-                    prefix * "mu_r" => tube.material.mu_r,
+                        formulation.resistivity(material, problem.temperature),
+                    prefix * "mu_r" => material.mu_r,
                     prefix * "mu_r_ins" => blueprint.mu_r_ins[i]])
         end
-        for (i, layer) in enumerate(blueprint.dielectrics)
+        for (i, (r_in, r_ex, material)) in enumerate(zip(blueprint.dielectric_r_in,
+            blueprint.dielectric_r_ex, blueprint.dielectric_material))
             prefix = "cable.$k.layer.$i."
             append!(rows,
-                [prefix * "r_in" => layer.r_in, prefix * "r_ex" => layer.r_ex,
-                    prefix * "eps_r" => layer.material.eps_r,
-                    prefix * "rho" => layer.material.rho,
-                    prefix * "mu_r" => layer.material.mu_r,
-                    prefix * "tan_delta" => layer.material.tan_delta])
+                [prefix * "r_in" => r_in, prefix * "r_ex" => r_ex,
+                    prefix * "eps_r" => material.eps_r,
+                    prefix * "rho" => material.rho,
+                    prefix * "mu_r" => material.mu_r,
+                    prefix * "tan_delta" => material.tan_delta])
         end
         center = problem.system.placements[k] * Placement(only(blueprint.positions)...)
         append!(rows,
@@ -114,20 +115,22 @@ Return the largest relative difference among numerical blueprint quantities.
 Zero values must agree exactly. Topology and terminal ordering must agree.
 """
 function blueprint_error(source, reduced)
-    a = LineCableModels.flatten(source)
-    b = LineCableModels.flatten(reduced)
-    for field in (:dielectric_ranges, :assembly_ranges, :interior_ranges, :positions)
+    a = make_blueprint(source)
+    b = make_blueprint(reduced)
+    for field in (:dielectric_ranges, :stacks, :interior_ranges, :positions)
         getproperty(a, field) == getproperty(b, field) || return Inf
     end
     values = Float64[]
-    for field in (:conductors, :dielectrics)
-        length(getproperty(a, field)) == length(getproperty(b, field)) || return Inf
-        for (x, y) in zip(getproperty(a, field), getproperty(b, field))
-            for key in (:r_in, :r_ex)
+    for fields in ((:r_in, :r_ex, :material),
+        (:dielectric_r_in, :dielectric_r_ex, :dielectric_material))
+        length(getproperty(a, first(fields))) == length(getproperty(b, first(fields))) ||
+            return Inf
+        r_in, r_ex, material = fields
+        append!(values, relative_error.(getproperty(a, r_in), getproperty(b, r_in)))
+        append!(values, relative_error.(getproperty(a, r_ex), getproperty(b, r_ex)))
+        for (x, y) in zip(getproperty(a, material), getproperty(b, material))
+            for key in fieldnames(typeof(x))
                 push!(values, relative_error(getproperty(x, key), getproperty(y, key)))
-            end
-            for key in fieldnames(typeof(x.material))
-                push!(values, relative_error(getproperty(x.material, key), getproperty(y.material, key)))
             end
         end
     end
@@ -1738,7 +1741,7 @@ function generated_equivalent(inputs, evidence)
     command = "SHHC_HMAX=25 julia --project=examples/rhhc-variants examples/rhhc-variants/reduce.jl " *
               source
     method = "effective coordinates, subdivision, constrained hull search, exact sharing at $(METHOD.sharing_tolerance), $(100METHOD.admission_threshold) percent admission"
-    origin = "$source at $commit, LCM public flatten and the computed equivalent hulls"
+    origin = "$source at $commit, LCM make_blueprint and the computed equivalent hulls"
     data_path = "data/equivalent/" * splitext(basename(inputs.file))[1] * ".toml"
     case_path = "cases/" * splitext(basename(inputs.file))[1] * "-equivalent.toml"
     coordinates_data = Dict{String, Any}()
@@ -1813,9 +1816,9 @@ function generated_equivalent(inputs, evidence)
         end
         circuits_data[row.name] = entry
     end
-    lcm_commit = TOML.parsefile(joinpath(STUDIES, "Manifest.toml"))["deps"]["LineCableModels"][1]["repo-rev"]
+    lcm_version = pkgversion(LineCableModels)
     data = Dict(
-        "source_case" => source, "source_commit" => commit, "lcm_commit" => lcm_commit,
+        "source_case" => source, "source_commit" => commit, "lcm_version" => string(lcm_version),
         "method" => method, "regenerate" => command,
         "coordinates" => coordinates_data, "circuits" => circuits_data)
     config = Dict{String, Any}("base" => splitext(basename(inputs.file))[1])
@@ -1833,7 +1836,7 @@ function generated_equivalent(inputs, evidence)
     config["note"] = "Generated equivalent intervals with solid grounding and ideal transposition. " *
                      "Source correlations are dropped between independent coordinates. " *
                      "Five screened radial widths keep their nominal values."
-    header = "# Generated. Source: $source\n# Source commit: $commit\n# LCM commit: $lcm_commit\n# Method: $method\n# Regenerate: `$command`\n\n"
+    header = "# Generated. Source: $source\n# Source commit: $commit\n# LCM version: $lcm_version\n# Method: $method\n# Regenerate: `$command`\n\n"
     return (; case_path, data_path, case_text = header * toml_text(config),
         data_text = header * toml_text(data), data, admitted, decisions, source, commit, command)
 end
@@ -1848,7 +1851,7 @@ function reduction_report(generated, evidence)
     digest = bytes2hex(sha256(generated.data_text))
     println(io, "Equivalent uncertainty reduction")
     println(io, "Source: ", generated.source, "; source commit: ", generated.commit)
-    println(io, "LCM commit: ", generated.data["lcm_commit"])
+    println(io, "LCM version: ", generated.data["lcm_version"])
     println(io, "Method: ", generated.data["method"])
     println(io, "Regenerate: ", generated.command)
     println(io, "Data: ", generated.data_path, "; SHA-256: ", digest)
@@ -2097,13 +2100,13 @@ function screen_loss_evidence(inputs, results)
                 physical = effective_point(r.row, state, axis, position)
                 problem = effective_problem(
                     r.row.spec, physical, r.row.layout, inputs.mat, frequency)
-                blueprint = LineCableModels.flatten(first(problem.system.designs))
-                length(blueprint.conductors) >= 2 || continue
+                blueprint = make_blueprint(first(problem.system.designs))
+                length(blueprint.r_ex) >= 2 || continue
                 values = Dict(equivalent_values(problem, r.row.layout.kind))
-                screen = blueprint.conductors[2]
+                screen_radius = blueprint.r_ex[2]
                 a, b = problem.system.placements[1:2]
                 spacing = hypot(a.x - b.x, a.y - b.y)
-                estimate = LineCableModels.μ₀ * frequency * log(spacing / screen.r_ex)
+                estimate = LineCableModels.μ₀ * frequency * log(spacing / screen_radius)
                 resistance = values["cable.1.tube.2.resistance"]
                 range_values = Float64[]
                 temperature = findfirst(
@@ -2129,7 +2132,7 @@ function screen_loss_evidence(inputs, results)
                         screen_reference = position, operating_screen_resistance = resistance,
                         estimated_mutual_reactance = estimate, screen_lower = minimum(range_values),
                         screen_upper = maximum(range_values), lower_ratio = left, peak_ratio = peak,
-                        upper_ratio = right, spacing, screen_radius = screen.r_ex,
+                        upper_ratio = right, spacing, screen_radius,
                         relative_peak_location_error = resistance / estimate - 1))
                 found = true
                 break
@@ -2145,10 +2148,10 @@ function generate_surrogates(result; destination = STUDIES)
     inputs = result.inputs
     source = relpath(inputs.file, STUDIES)
     commit = readchomp(`git -C $STUDIES log -1 --format=%H -- $source`)
-    lcm_commit = TOML.parsefile(joinpath(STUDIES, "Manifest.toml"))["deps"]["LineCableModels"][1]["repo-rev"]
+    lcm_version = pkgversion(LineCableModels)
     command = "SHHC_HMAX=25 julia -t 4 --project=examples/rhhc-variants examples/rhhc-variants/reduce.jl $source"
     method = "effective coordinates, subdivision, constrained hull search, positive-sequence R/L/C ratios at case frequencies, $(METHOD.verification_samples) mapped verification samples"
-    header = "# Generated. Source: $source\n# Source commit: $commit\n# LCM commit: $lcm_commit\n# Method: $method\n# Regenerate: `$command`\n\n"
+    header = "# Generated. Source: $source\n# Source commit: $commit\n# LCM version: $lcm_version\n# Method: $method\n# Regenerate: `$command`\n\n"
     stem = splitext(basename(inputs.file))[1]
     data_path = "data/surrogate/$stem.toml"
     families = sort(unique(string(r.row.spec.family_name) for r in result.results))
@@ -2180,7 +2183,7 @@ function generate_surrogates(result; destination = STUDIES)
     end
     physics = result.physics
     data = Dict("source_case" => source, "source_commit" => commit,
-        "lcm_commit" => lcm_commit, "method" => method, "regenerate" => command,
+        "lcm_version" => string(lcm_version), "method" => method, "regenerate" => command,
         "screen_loss_evidence" => [plain(e) for e in physics],
         "frequencies" => result.frequencies, "coordinates" => coordinates_data,
         "verification" =>
@@ -2208,7 +2211,7 @@ function generate_surrogates(result; destination = STUDIES)
     end
     io = IOBuffer()
     println(io, "Surrogate uncertainty reduction")
-    println(io, "Source: ", source, "; commit: ", commit, "; LCM commit: ", lcm_commit)
+    println(io, "Source: ", source, "; commit: ", commit, "; LCM version: ", lcm_version)
     println(io, "Method: ", method, "; parameters: ", METHOD)
     println(io, "Frequencies: ", result.frequencies, " Hz. Positive sequence defines the intervals.")
     println(io,
