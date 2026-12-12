@@ -109,6 +109,13 @@
 # (a) ALMOST_OPTIMAL. Mosek (HPM_SOC_SOLVER=mosek) gives 11.35 for abs. eq.    #
 #     of rule "paper", as Clarabel, and stalls on the other principles.        #
 # Computed on 7 December 2026 (commit 2c0bcea), Apple M5.                      #
+# The published instance (ii) values are not certified optima. The raw Gurobi  #
+# results behind the table (large-case-journal, deprecated/results, commit     #
+# 3b543bd) end with primal status UNKNOWN_RESULT_STATUS for abs. eq. (after    #
+# 85 h, i.e., the published time is in hours), max. eff. (4.6 h) and maximin,  #
+# and with NUMERICAL_ERROR for KS barg. The stored abs. eq. point is           #
+# infeasible, e.g., 15.9 pu at bus 448 at h = 8, so 3.59 is no valid hosting   #
+# capacity. The max. eff. gap equals that of instance (i), see below.          #
 #                                                                              #
 # 1) Vector groups. The paper assigns YNyn0 when the primary voltage is at     #
 #    least 30 kV and YNd11 otherwise, which on this case gives YNyn0 for all   #
@@ -127,12 +134,21 @@
 #    (maximin). Rule "paper" has no delta windings, so it is not affected.     #
 #                                                                              #
 # The other known differences with the code used for the paper apply to both   #
-# rules. Their individual contributions were not separated.                    #
+# rules. Differences 3 and 5 explain the instance (i) gap. With the paper's    #
+# generator model, global angles and unscaled bus shunts (side script,         #
+# Clarabel, rule "paper", 12 December 2026), instance (i) gives:               #
+#   variant                              abs. eq.   max. eff.                  #
+#   this script                          12.05      435.99                     #
+#   + paper generator model              12.56      499.73                     #
+#   + global angles                      12.42      563.37                     #
+#   + both                               13.31      633.36                     #
+#   + both + unscaled bus shunts         12.77      629.16                     #
+#   published (Gurobi)                   13.07      630.02                     #
 # 3) Generators. The paper does not state a harmonic generator model. The code #
-#    used for the paper set the harmonic admittance to                         #
-#    g = sqrt(1 + xr^2) / (Snom sqrt(h)) and b = sqrt(1 + 1/xr^2) / (Snom h),  #
-#    with xr the reactance to resistance ratio. This script uses the           #
-#    subtransient impedance j x h with x = 1 / Snom on the system base.        #
+#    used for the paper (large-case-journal 3b543bd) added a frequency-        #
+#    independent shunt susceptance b = -1 / xd, xd = 1 / Snom on the system    #
+#    base, at every harmonic, i.e., an impedance j xd at every h. This script  #
+#    uses the subtransient impedance j xd h, which grounds h times less.       #
 # 4) Kalai-Smorodinsky bargaining. The maximum current of each unit is now the #
 #    exact single-unit maximum over the ihd limits of all buses, rather than   #
 #    the limit at the unit's own bus, which was an upper bound.                #
