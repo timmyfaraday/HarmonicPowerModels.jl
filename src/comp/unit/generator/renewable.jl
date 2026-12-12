@@ -10,6 +10,7 @@
 ################################################################################
 # Changelog:                                                                   #
 # v0.4.0 - copied from NetworkModelBuilder.jl 3520cef                          #
+# v0.4.0 - redispatch and rolling horizon cut                                  #
 ################################################################################
 
 export Renewable
@@ -45,9 +46,8 @@ and what it pays is `\\sum_{l} c^{\\text{curt}}_{u,l} p^{\\text{curt}}_{u,l}`.
 # Fields
 - `id`, `name`: the identifier and a human readable label.
 - `node`: the node the unit is connected to.
-- `p_set`: the output the weather offers [pu], non-negative. It is the market
-  schedule of a [`RedispatchProblem`](@ref) and the output a [`LoadFlowProblem`](@ref)
-  holds. May vary over the network index, which is how a profile arrives.
+- `p_set`: the output the weather offers [pu], non-negative. It is the output a
+  [`LoadFlowProblem`](@ref) holds. May vary over the network index, which is how a profile arrives.
 - `q_set`: the reactive output a load flow holds [pu].
 - `q_min`, `q_max`: the reactive limits [pu] of a dispatch in a formulation that
   has reactive power. `-Inf` and `Inf`, the defaults, leave it unlimited.
@@ -64,14 +64,10 @@ and what it pays is `\\sum_{l} c^{\\text{curt}}_{u,l} p^{\\text{curt}}_{u,l}`.
   decides nothing. This holds at the reference node too, where the unit never
   closes the balance.
 - An **optimal power flow** chooses the volume of each level.
-- A **redispatch** takes `p_set` as the market schedule and a curtailment as a
-  move down: the unit has no way up, and every per unit it gives up is the
-  intervention itself, priced at `c_curt`.
 
 The number of levels is one number for the unit over the whole network index,
 and the prices, the limits and the output are checked against each other at
-every index when the unit is built. See [`Redispatch`](@ref) for which
-curtailments are held across contingencies.
+every index when the unit is built.
 """
 Base.@kwdef struct Renewable <: AbstractGenerator
     id        ::Int
@@ -134,7 +130,7 @@ _ratio_columns(::Type{Renewable}) = (:f_curt => (:p_curt_max, :p_set),)
 # reads a capability it does not have, is written out again here with the same
 # signature. A method with a more general signature in either argument would be
 # ambiguous with the generator's rather than the more specific, which is why this
-# is a loop over the six signatures and not a method on the abstract problem or
+# is a loop over the four signatures and not a method on the abstract problem or
 # formulation.
 #
 # `variable_unit` creates the curtailment of every in-service renewable and, in a
@@ -147,7 +143,7 @@ _ratio_columns(::Type{Renewable}) = (:f_curt => (:p_curt_max, :p_set),)
 # injects `p_set` less the curtailed volume, and a reactive power that is free
 # within `[q_min, q_max]`.
 
-for P in (:AbstractPowerFlowProblem, :AbstractDispatchProblem, :RedispatchProblem),
+for P in (:AbstractPowerFlowProblem, :AbstractDispatchProblem),
     F in (:IVRFormulation, :LPFFormulation)
     @eval begin
         variable_unit(nm::NetworkModel{P,F}, ::Type{Renewable}; nw::Int = nw_id_default(nm)
@@ -238,23 +234,13 @@ fnct_unit_coupling(::NetworkModel{P,F}, ::Type{Renewable}
 
 """
     dispatch_cost(nm, T, u; nw)
-    redispatch_cost(nm, T, u; nw)
 
 What renewable `u` pays at network index `nw` for what it curtails,
-see `_curtailment_cost`, as a JuMP expression or `0.0`.
-
-The same in both problems: the unit has no cost of generating, and in a
-redispatch it has no market schedule to move away from but the output itself,
-so every per unit it gives up is the intervention.
+see `_curtailment_cost`, as a JuMP expression or `0.0`: the unit has no cost of
+generating.
 """
 dispatch_cost(nm::NetworkModel, ::Type{Renewable}, u::Int; nw::Int) =
     _curtailment_cost(nm, unit(nm, u; nw)::Renewable, u; nw)
-
-redispatch_cost(nm::NetworkModel, ::Type{Renewable}, u::Int; nw::Int) =
-    _curtailment_cost(nm, unit(nm, u; nw)::Renewable, u; nw)
-
-"a preventive renewable holds one volume per level across every contingency"
-redispatch_controls(::NetworkModel, ::Type{Renewable}) = (:p_curt,)
 
 ################################################################################
 # Renewable — solution                                                         #
@@ -265,11 +251,6 @@ redispatch_controls(::NetworkModel, ::Type{Renewable}) = (:p_curt,)
 
 The output of renewable `u` under `"p_gen"`, and, where the problem gave it a
 level, what it curtailed under `"p_curt"` and `"p_curt_1"`, `"p_curt_2"`, ...
-
-In a redispatch the keys of a generator are given too, so a report that reads
-the volumes moved off the market schedule reads them off a renewable the same
-way: `"p_gen_mkt"` is `p_set`, `"p_gen_up"` is zero and `"p_gen_dn"` is what was
-curtailed.
 """
 function solution_unit!(sol::Dict{String,Any}, nm::NetworkModel{P,F}, ::Type{Renewable},
                         u::Int, nw::Int) where {P<:AbstractProblemType,F<:AbstractACFormulation}
@@ -288,13 +269,7 @@ end
 
 function _solution_renewable!(sol::Dict{String,Any}, nm::NetworkModel, u::Int, nw::Int)
     sol["p_gen"] = sol["p_unit"]
-    curtailed    = _solution_curtailment!(sol, nm, u, nw)
-
-    if nm isa NetworkModel{<:RedispatchProblem}
-        sol["p_gen_mkt"] = unit(nm, u; nw).p_set
-        sol["p_gen_up"]  = 0.0
-        sol["p_gen_dn"]  = curtailed === nothing ? 0.0 : curtailed
-    end
+    _solution_curtailment!(sol, nm, u, nw)
 
     return nothing
 end

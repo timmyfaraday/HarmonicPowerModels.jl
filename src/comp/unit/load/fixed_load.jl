@@ -10,6 +10,7 @@
 ################################################################################
 # Changelog:                                                                   #
 # v0.4.0 - copied from NetworkModelBuilder.jl 3520cef                          #
+# v0.4.0 - redispatch and rolling horizon cut                                  #
 ################################################################################
 
 export FixedLoad
@@ -57,10 +58,6 @@ p^{\\text{set}}_{u}`, so that curtailing a load does not silently change what it
 to voltages; a load with no active demand keeps its reactive one. A power flow
 decides nothing and withdraws `p_set` and `q_set`. A curtailable load is no island
 source: it puts no power into the island it is in.
-
-In a [`RedispatchProblem`](@ref) the market serves `p_set`, and a curtailment is the
-volume of load shed to relieve the network, priced at `c_curt` and held equal across
-the contingencies where it is preventive.
 """
 Base.@kwdef struct FixedLoad <: AbstractLoad
     id    ::Int
@@ -125,24 +122,9 @@ end
 
 """
     dispatch_cost(nm, FixedLoad, u; nw)
-    redispatch_cost(nm, FixedLoad, u; nw)
 
 What load `u` pays at network index `nw` for what it curtails, as a JuMP expression
-or `0.0`. The same in both problems: the load has no cost of consuming, and in a
-redispatch every per unit it gives up is the intervention itself.
+or `0.0`: the load has no cost of consuming.
 """
 dispatch_cost(nm::NetworkModel, ::Type{FixedLoad}, u::Int; nw::Int) =
     _curtailment_cost(nm, unit(nm, u; nw)::FixedLoad, u; nw)
-
-redispatch_cost(nm::NetworkModel, ::Type{FixedLoad}, u::Int; nw::Int) =
-    _curtailment_cost(nm, unit(nm, u; nw)::FixedLoad, u; nw)
-
-"""
-    redispatch_controls(nm, FixedLoad)
-
-The volume of a **preventive** curtailment, held equal across the contingencies, and
-nothing where no load has levels: a load is a measure only if it curtails, and one
-that does not must stay free to be lost in a contingency.
-"""
-redispatch_controls(nm::NetworkModel, ::Type{FixedLoad}) =
-    any(ld -> ld isa FixedLoad && _has_levels(ld.c_curt), values(units(network(nm)))) ? (:p_curt,) : ()

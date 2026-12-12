@@ -10,6 +10,7 @@
 ################################################################################
 # Changelog:                                                                   #
 # v0.4.0 - copied from NetworkModelBuilder.jl 3520cef                          #
+# v0.4.0 - redispatch and rolling horizon cut                                  #
 ################################################################################
 
 # What a transformer does, written so that it does not depend on how one is
@@ -89,27 +90,6 @@ function winding_network(; v_magn_max = 1.1, kw...)
         3 => FixedLoad(; id = 3, node = 3, p_set = 0.25, q_set = 0.10))
 
     return NetworkData(Network(I, E, U); name = "windings")
-end
-
-"""
-A tight corridor `1–3` in parallel with a path `1–2–3` that carries a transformer
-whose angle can move, which is what relieves the corridor.
-"""
-function shifter_network()
-    I = Dict{Int,AbstractNode}(1 => Node(; id = 1, type = REF, v_magn_set = 1.0),
-                               2 => Node(; id = 2), 3 => Node(; id = 3))
-    E = Dict{Int,AbstractEdge}(
-        1 => Branch(; id = 1, terminals = [1, 3], r = 0.0, x = 0.1, s_max = 0.5),
-        2 => pst(; id = 2, terminals = [1, 2], r = 0.0, x = 0.1, t_angl_min = -0.3, t_angl_max = 0.3),
-        3 => Branch(; id = 3, terminals = [2, 3], r = 0.0, x = 0.1))
-    U = Dict{Int,AbstractUnit}(
-        1 => Generator(; id = 1, node = 1, p_max = 5.0, q_min = -5.0, q_max = 5.0,
-                       p_set = 1.0, c = [0.0, 10.0]),
-        2 => Generator(; id = 2, node = 3, p_max = 5.0, q_min = -5.0, q_max = 5.0,
-                       p_set = 0.0, c = [0.0, 100.0]),
-        3 => FixedLoad(; id = 3, node = 3, p_set = 1.0, q_set = 0.0))
-
-    return NetworkData(Network(I, E, U); name = "shifter", s_base_mva = 100.0)
 end
 
 "the optimal power flow of case5 with branch 5 as `make`, against what it gave"
@@ -306,59 +286,6 @@ end
         end
     end
 
-    @testset "a winding of three held across the contingencies" begin
-        dim  = Dimension(:contingency => 2)
-        data = meshed_network(; dim, out = (2,), star = true)
-
-        for (F, keys) in ((LPFFormulation, (:t_angl,)), (IVRFormulation, (:t_real, :t_imag)))
-            tied = held_controls(instantiate_model(data, RedispatchProblem, F))
-
-            @test all((:edge, Arc(2, 1, 1), k, 2) in tied for k in keys)
-            @test !any((:edge, a, k, 2) in tied
-                       for a in (Arc(2, 2, 2), Arc(2, 3, 4)), k in (:t_angl, :t_real, :t_imag, :t_magn))
-        end
-
-        # the optimum is the two-winding one, held or not; the setpoint angle is zero,
-        # where dependent rows would stop the current-based solver
-        two = meshed_network(; dim, out = (2,))
-        for F in (LPFFormulation, IVRFormulation), control in (:preventive, :corrective)
-            rd    = Redispatch(; control)
-            three = quiet(() -> solve_rd(data, F, OPTIMIZER; redispatch = rd))
-            @test three["termination_status"] == JuMP.LOCALLY_SOLVED
-            @test three["objective"] ≈
-                  quiet(() -> solve_rd(two, F, OPTIMIZER; redispatch = rd))["objective"] rtol = 1e-6
-
-            control === :preventive && @test taps_of(three, 2, 1)[1]["t_angl"] ≈
-                                             taps_of(three, 2, 2)[1]["t_angl"] atol = 1e-6
-        end
-
-        # a held winding has no tap rows of its own, the base case's imply them
-        for (control, held) in ((:preventive, true), (:corrective, false))
-            nm = instantiate_model(data, RedispatchProblem, IVRFormulation;
-                                   ext = Dict{Symbol,Any}(:redispatch => Redispatch(; control)))
-
-            @test haskey(_HPM.con(nm; nw = 1)[:cstr_tf_tap_setting], Arc(2, 1, 1))
-            @test haskey(_HPM.con(nm; nw = 2)[:cstr_tf_tap_setting], Arc(2, 1, 1)) == !held
-        end
-    end
-
-    @testset "redispatch with a phase shifter" begin
-        # any angle that clears the rating of the corridor costs nothing, so only
-        # the objective and the limits are determined
-        nm, result = solved(shifter_network(), RedispatchProblem, LPFFormulation)
-        @test result["termination_status"] == JuMP.LOCALLY_SOLVED
-        @test result["objective"] ≈ 0.0 atol = 1e-5
-        @test tap_of(result, 2)["t_magn"] == 1.0
-        @test -0.3 - 1e-6 <= tap_of(result, 2)["t_angl"] <= 0.3 + 1e-6
-        @test tap_of(result, 2)["t_angl_mkt"] == 0.0
-        @test size_of(nm) == (19, 20)
-
-        nm, result = solved(shifter_network(), RedispatchProblem, IVRFormulation)
-        @test result["termination_status"] == JuMP.LOCALLY_SOLVED
-        @test result["objective"] ≈ 0.0 atol = 1e-5
-        @test size_of(nm) == (42, 53)
-    end
-
     @testset "stepped windings" begin
         exact   = JuMP.optimizer_with_attributes(HiGHS.Optimizer, "output_flag" => false,
                                                  "mip_rel_gap" => 0.0, "mip_abs_gap" => 0.0)
@@ -467,42 +394,6 @@ end
             @test length(_HPM.var(nm)[:z_step]) == 7              # the windings that hold have none
             @test taps_of(three, 2)[1]["t_angl"] <= -0.1 + 1e-9
             @test taps_of(three, 2)[2]["t_angl"] == 0.0 && !haskey(taps_of(three, 2)[2], "z_step")
-        end
-
-        @testset "preventive: one position over the contingencies" begin
-            dim = Dimension(:contingency => 2)
-            for star in (false, true)
-                t    = star ? (pst = [STEPPED, FIXED, FIXED], t_angl_step = [0.1, 0.1, 0.1]) : stepping
-                data = meshed_network(; dim, out = (2,), star, tap = t)
-
-                # one angle for both states, so the best of the enumerated fixed ones
-                runs = [quiet(() -> solve_rd(held_at(a; dim, out = (2,), star), LPFFormulation,
-                                             exact))["objective"] for a in positions]
-                preventive = quiet(() -> solve_rd(data, LPFFormulation, exact))
-                corrective = quiet(() -> solve_rd(data, LPFFormulation, exact;
-                                          redispatch = Redispatch(; control = :corrective)))
-
-                @test preventive["objective"] ≈ minimum(runs) atol = 1e-6
-                @test corrective["objective"] < preventive["objective"] - 1.0
-                @test taps_of(preventive, 2, 1)[1]["z_step"] == taps_of(preventive, 2, 2)[1]["z_step"]
-            end
-
-            # a held winding has no binaries and no row of its own: it takes the base
-            # case's, so nothing is tied and the corrective one keeps a set per state
-            data = meshed_network(; dim, out = (2,), tap = stepping)
-            arc  = Arc(2, 1, 1)
-            for F in (LPFFormulation, IVRFormulation), control in (:preventive, :corrective)
-                nm = instantiate_model(data, RedispatchProblem, F;
-                                       ext = Dict{Symbol,Any}(:redispatch => Redispatch(; control)))
-                held = control === :preventive
-
-                @test count(JuMP.is_binary, JuMP.all_variables(nm.model)) == (held ? 7 : 14)
-                @test all((_HPM.var(nm, :z_step, (arc, s); nw = 2) === _HPM.var(nm, :z_step, (arc, s); nw = 1))
-                          == held for s in 1:7)
-                @test !any(key[3] === :z_step for key in held_controls(nm))
-                @test haskey(_HPM.con(nm; nw = 1)[:cstr_tf_tap_step], arc)
-                @test haskey(_HPM.con(nm; nw = 2)[:cstr_tf_tap_step], arc) == !held
-            end
         end
     end
 

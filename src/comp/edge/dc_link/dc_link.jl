@@ -10,6 +10,7 @@
 ################################################################################
 # Changelog:                                                                   #
 # v0.4.0 - copied from NetworkModelBuilder.jl 3520cef                          #
+# v0.4.0 - redispatch and rolling horizon cut                                  #
 ################################################################################
 
 export AbstractDCLink, DCLink, transfer_loss, transfer_limits
@@ -228,37 +229,6 @@ end
 """
     variable_edge(nm, T; nw)
 
-The transfer of every in-service DC link, plus the volumes it moved away from
-its market schedule.
-
-The volumes are bounded by the room left in each direction, clipped at zero the
-way a generator's are, so a schedule outside the rating can still be brought
-back inside it rather than making the problem infeasible.
-"""
-function variable_edge(nm::NetworkModel{P,F}, ::Type{T}; nw::Int = nw_id_default(nm)
-                      ) where {P<:RedispatchProblem,F<:LPFFormulation,T<:AbstractDCLink}
-    isempty(ids(nm, T; nw)) && return nothing
-
-    _variable_dc_link!(nm, T, nw)
-
-    variable_container!(nm, :p_dcl_up, :p_dcl_dn; nw)
-
-    for e in ids(nm, T; nw)
-        dl         = edge(nm, e; nw)::T
-        down, up   = transfer_limits(dl)
-
-        variable!(nm, :p_dcl_up, e; nw, start = 0.0,
-                  lower = 0.0, upper = isfinite(up) ? max(up - dl.p_set, 0.0) : nothing)
-        variable!(nm, :p_dcl_dn, e; nw, start = 0.0,
-                  lower = 0.0, upper = isfinite(down) ? max(dl.p_set - down, 0.0) : nothing)
-    end
-
-    return nothing
-end
-
-"""
-    variable_edge(nm, T; nw)
-
 A DC link has no model in an alternating current formulation, and says so.
 
 The reason is not that it is hard to write but that it would be a different
@@ -441,74 +411,11 @@ function fnct_edge_limit(nm::NetworkModel{P,F}, ::Type{T}; nw::Int = nw_id_defau
     return nothing
 end
 
-"""
-    fnct_edge(nm, T; nw)
-
-The physics of every in-service DC link, and its transfer split into the market
-schedule and the volumes moved away from it,
-
-```math
-p_{a^{\\text{f}}} = p^{\\text{dc,mkt}}_{e} + p^{\\uparrow}_{e} - p^{\\downarrow}_{e} .
-```
-
-The same statement a generator makes about its dispatch, and for the same
-reason: what a redispatch prices is the move, not the transfer. A link left at
-its schedule costs nothing however much it carries.
-"""
-function fnct_edge(nm::NetworkModel{P,F}, ::Type{T}; nw::Int = nw_id_default(nm)
-                        ) where {P<:RedispatchProblem,F<:LPFFormulation,T<:AbstractDCLink}
-    isempty(ids(nm, T; nw)) && return nothing
-
-    _constraint_dc_link!(nm, T, nw)
-
-    p_term   = var(nm, :p_term;   nw)
-    p_dcl_up = var(nm, :p_dcl_up; nw)
-    p_dcl_dn = var(nm, :p_dcl_dn; nw)
-    split    = get!(() -> Dict{Int,Any}(), con(nm; nw), :cstr_dcl_redispatch)
-
-    for e in ids(nm, T; nw)
-        dl      = edge(nm, e; nw)::T
-        a_fr, _ = edge_arcs(nm, e; nw)
-
-        split[e] = constrain!(nm, :cstr_dcl_redispatch, e, JuMP.@build_constraint(
-                       p_term[a_fr] == dl.p_set + p_dcl_up[e] - p_dcl_dn[e]); nw)
-    end
-
-    return nothing
-end
-
-################################################################################
-# DC link — redispatch                                                         #
-################################################################################
-
-"""
-    redispatch_cost(nm, T, e; nw)
-
-What moving DC link `e` away from its market schedule costs at network index
-`nw`, `c_{e} (p^{\\uparrow}_{e} + p^{\\downarrow}_{e})`.
-
-One price for both directions: a link is symmetric equipment, and moving it
-either way is the same intervention. A link whose `c` is zero has no cost
-here and is a **non-costly** measure, taken before anything that is priced —
-which is usually the right model of a link the operator already controls.
-"""
-function redispatch_cost(nm::NetworkModel, ::Type{T}, e::Int; nw::Int) where {T<:AbstractDCLink}
-    dl = edge(nm, e; nw)::T
-
-    return JuMP.@expression(nm.model,
-        dl.c * (var(nm, :p_dcl_up, e; nw) + var(nm, :p_dcl_dn, e; nw)))
-end
-
-"a preventive dc link holds one transfer across every contingency"
-redispatch_controls(::NetworkModel{P,F}, ::Type{T}
-                   ) where {P<:AbstractProblemType,F<:LPFFormulation,T<:AbstractDCLink} =
-    (:p_dcl_up, :p_dcl_dn)
-
 ################################################################################
 # DC link — solution                                                           #
 ################################################################################
 
-"the transfer, the loss and the redispatch volumes of a dc link"
+"the transfer and the loss of a dc link"
 function solution_edge!(entry::Dict{String,Any}, nm::NetworkModel{P,F}, ::Type{T},
                         e::Int, nw::Int) where {P<:AbstractProblemType,F<:LPFFormulation,
                                                 T<:AbstractDCLink}
@@ -518,12 +425,6 @@ function solution_edge!(entry::Dict{String,Any}, nm::NetworkModel{P,F}, ::Type{T
 
     entry["p_dcl"]  = p_fr
     entry["p_loss"] = p_fr + p_to
-
-    if haskey(var(nm; nw), :p_dcl_up) && haskey(var(nm, :p_dcl_up; nw), e)
-        entry["p_dcl_mkt"] = edge(nm, e; nw).p_set
-        entry["p_dcl_up"]      = JuMP.value(var(nm, :p_dcl_up, e; nw))
-        entry["p_dcl_dn"]      = JuMP.value(var(nm, :p_dcl_dn, e; nw))
-    end
 
     return nothing
 end

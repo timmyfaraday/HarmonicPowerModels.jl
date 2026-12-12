@@ -10,6 +10,7 @@
 ################################################################################
 # Changelog:                                                                   #
 # v0.4.0 - copied from NetworkModelBuilder.jl 3520cef                          #
+# v0.4.0 - redispatch and rolling horizon cut                                  #
 ################################################################################
 
 # What a switch is, before any model is built from one: the data it takes and
@@ -282,40 +283,6 @@ end
         end
     end
 
-    @testset "a rolling horizon over a position that changes is every hour on its own" begin
-        dim = Dimension(:time => 6)
-        I = Dict{Int,AbstractNode}(1 => Node(; id = 1, type = REF), 2 => Node(; id = 2))
-        E = Dict{Int,AbstractEdge}(
-            1 => sw(1, 1, 2; position = nw_vector(dim, [1, 1, 1, 0, 0, 0])))
-        U = Dict{Int,AbstractUnit}(1 => gen(1, 1; c = [0.0, 10.0]),
-                                   2 => gen(2, 2; c = [0.0, 50.0]),
-                                   3 => load(3, 2))
-        data = NetworkData(Network(I, E, U; dim))
-
-        @test same_structure(data, 1, 2) && same_structure(data, 5, 6)
-        @test !same_structure(data, 3, 4)
-
-        roll(F; reuse) = quiet(() -> solve_rolling_horizon(data, OptimalPowerFlowProblem,
-                                                           F, OPTIMIZER;
-                                                           horizon = 2, step = 1, reuse))
-
-        for F in (LPFFormulation, IVRFormulation)
-            whole  = quiet(() -> solve_opf(data, F, OPTIMIZER))
-            built  = roll(F; reuse = false)
-            reused = roll(F; reuse = true)
-
-            for result in (built, reused)
-                @test result["termination_status"] == JuMP.LOCALLY_SOLVED
-                @test result["objective"] ≈ whole["objective"] rtol = 1e-6
-                @test [nw_solution(result, n)["unit"]["2"]["p_gen"] for n in 1:6] ≈
-                      [0.0, 0.0, 0.0, 1.0, 1.0, 1.0] atol = 1e-5
-            end
-
-            # one model served the windows that had the same shape, and no more
-            @test 1 < reused["horizon"]["built"] < built["horizon"]["built"]
-        end
-    end
-
     @testset "a power flow holds a free switch where the data has it" begin
         data = toy([br(1, 1, 2), sw(2, 2, 3; lock = FREE, s_max = 5.0), br(3, 1, 3)],
                    [gen(1, 1), load(2, 3)])
@@ -457,24 +424,6 @@ end
         @test err isa ArgumentError && occursin("v_magn_min", err.msg)
         @test instantiate_model(data(; rate = 2.0, vmin = 0.0), OptimalPowerFlowProblem,
                                 LPFFormulation) isa NetworkModel
-    end
-
-    @testset "a rolling horizon on one model keeps the position binary" begin
-        dim  = Dimension(:time => 4)
-        data = free((1, 1, 1); dim, pd = nw_vector(dim, [1.8, 0.5, 1.8, 1.5]))
-
-        roll(; reuse) = quiet(() -> solve_rolling_horizon(data, OptimalPowerFlowProblem,
-                                                          LPFFormulation, exact;
-                                                          horizon = 2, step = 1, reuse))
-        whole  = quiet(() -> solve_opf(data, LPFFormulation, exact))
-        built  = roll(reuse = false)
-        reused = roll(reuse = true)
-
-        for result in (built, reused)
-            @test result["termination_status"] == JuMP.OPTIMAL
-            @test result["objective"] ≈ whole["objective"] atol = 1e-4      # the integrality tolerance
-        end
-        @test reused["horizon"]["built"] < built["horizon"]["built"]
     end
 
     @testset "in current a free switch is nine rows and a nonconvex one" begin
@@ -630,56 +579,6 @@ end
             e
         end
         @test err isa ArgumentError && occursin("1000 loops", err.msg)
-    end
-
-    @testset "a free switch is a measure that can be preventive or corrective" begin
-        # in the first state the load can only come over the closed switch, in the
-        # second the closed switch cannot take it and the branch, open, can
-        dim   = Dimension(:contingency => 2)
-        state(a, b) = nw_vector(dim, (n, c) -> n == 1 ? a : b)
-        data  = NetworkData(Network(
-            Dict{Int,AbstractNode}(1 => Node(; id = 1, type = REF), 2 => Node(; id = 2)),
-            Dict{Int,AbstractEdge}(
-                1 => Branch(; id = 1, terminals = [1, 2], r = 0.0, x = 0.1,
-                            v_angl_min = -0.05, v_angl_max = 0.05),
-                2 => sw(2, 1, 2; lock = FREE, s_max = state(5.0, 0.2))),
-            Dict{Int,AbstractUnit}(
-                1 => gen(1, 1; p_set = state(1.0, 0.4), c = [0.0, 10.0]),
-                2 => gen(2, 2; p_set = 0.0, c = [0.0, 100.0]),
-                3 => load(3, 2; pd = state(1.0, 0.4))); dim))
-
-        @test _HPM.redispatch_controls(instantiate_model(data, RedispatchProblem, LPFFormulation;
-                                                         build = false), Switch) == (:z_sw,)
-
-        corrective = quiet(() -> solve_rd(data, LPFFormulation, exact;
-                                          redispatch = Redispatch(; control = :corrective)))
-        preventive = quiet(() -> solve_rd(data, LPFFormulation, exact))
-
-        position(r, n) = nw_solution(r, n)["edge"]["2"]["position"]
-        @test corrective["termination_status"] == JuMP.OPTIMAL
-        @test preventive["termination_status"] == JuMP.OPTIMAL
-
-        # after the outage it is closed in the one state and open in the other, at no cost
-        @test [position(corrective, n) for n in 1:2] == [1, 0]
-        @test corrective["objective"] ≈ 0.0 atol = 1e-6
-
-        # decided beforehand it has to serve both, and one of them pays for it
-        @test position(preventive, 1) == position(preventive, 2)
-        @test preventive["objective"] > corrective["objective"] + 1e-3
-
-        # the tie is a row for the free switch under a preventive setup and none under a corrective one
-        ties(nm) = [id for (_, key, id) in keys(registered_constraints(nm)) if key == :cstr_rd_control]
-        @test (:edge, 2, :z_sw) in ties(instantiate_model(data, RedispatchProblem, LPFFormulation))
-        @test (:edge, 2, :z_sw) ∉ ties(instantiate_model(data, RedispatchProblem, LPFFormulation;
-            ext = Dict{Symbol,Any}(:redispatch => Redispatch(; control = :corrective))))
-
-        # a locked switch has nothing to tie
-        locked_data = NetworkData(Network(
-            Dict{Int,AbstractNode}(1 => Node(; id = 1, type = REF), 2 => Node(; id = 2)),
-            Dict{Int,AbstractEdge}(1 => br(1, 1, 2), 2 => sw(2, 1, 2)),
-            Dict{Int,AbstractUnit}(1 => gen(1, 1), 2 => load(2, 2)); dim))
-        @test all(first(id) == :unit
-                  for id in ties(instantiate_model(locked_data, RedispatchProblem, LPFFormulation)))
     end
 
     @testset "the solution says where a switch is, and how it was allowed to be" begin

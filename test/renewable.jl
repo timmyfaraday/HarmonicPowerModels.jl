@@ -10,6 +10,7 @@
 ################################################################################
 # Changelog:                                                                   #
 # v0.4.0 - copied from NetworkModelBuilder.jl 3520cef                          #
+# v0.4.0 - redispatch and rolling horizon cut                                  #
 ################################################################################
 
 # A renewable is the generator whose output is given and whose only action is to
@@ -282,7 +283,7 @@ const REN_HIGHS = JuMP.optimizer_with_attributes(HiGHS.Optimizer, "output_flag" 
         @test nw_solution(result, 1)["unit"]["3"]["p_curt"] ≈ 0.6 atol = 1e-4
     end
 
-    @testset "what it costs is what it gives up, in both problems" begin
+    @testset "what it costs is what it gives up" begin
         r  = Renewable(; id = 3, node = 1, p_set = 1.0, c_curt = [100.0, 500.0],
                          p_curt_max = [0.3, Inf])
         nm = instantiate_model(ren_node(r), OptimalPowerFlowProblem, LPFFormulation)
@@ -292,91 +293,10 @@ const REN_HIGHS = JuMP.optimizer_with_attributes(HiGHS.Optimizer, "output_flag" 
         @test JuMP.coefficient(dispatch_cost(nm, Renewable, 3; nw = 1),
                                _HPM.var(nm, :p_curt, (3, 2))) ≈ 500.0
 
-        # it has no market schedule to move away from, so every per unit it gives up
-        # is the intervention itself
-        rd = instantiate_model(ren_line(r), RedispatchProblem, LPFFormulation)
-        @test JuMP.coefficient(redispatch_cost(rd, Renewable, 3; nw = 1),
-                               _HPM.var(rd, :p_curt, (3, 2))) ≈ 500.0
-
         # and one that curtails nothing costs nothing
         free = instantiate_model(ren_node(Renewable(; id = 3, node = 1, p_set = 1.0)),
                                  OptimalPowerFlowProblem, LPFFormulation)
         @test dispatch_cost(free, Renewable, 3; nw = 1) == 0.0
-    end
-
-    @testset "a redispatch curtails what the branch cannot carry" begin
-        r      = Renewable(; id = 3, node = 2, p_set = 1.0, c_curt = [20.0])
-        result = quiet(() -> solve_rd(ren_line(r), LPFFormulation, OPTIMIZER;
-                                      redispatch = Redispatch(; monitored = [1])))
-
-        sol = nw_solution(result, 1)["unit"]
-        @test sol["3"]["p_curt"]   ≈ 0.5 atol = 1e-6            # half of it cannot get out
-        @test sol["1"]["p_gen_up"] ≈ 0.5 atol = 1e-6            # and the generator replaces it
-
-        # the market ran the renewable flat out, curtailing is moving down, and the
-        # renewable has no way up
-        @test sol["3"]["p_gen_mkt"] == 1.0
-        @test sol["3"]["p_gen_dn"] ≈ 0.5 atol = 1e-6
-        @test sol["3"]["p_gen_up"] == 0.0
-
-        # 20 · 0.5 of curtailment plus 10 · 0.5 of the generator moving up
-        @test result["objective"] ≈ 15.0 atol = 1e-4
-    end
-
-    @testset "a preventive curtailment holds across the contingencies" begin
-        dim = Dimension(:contingency => 2)
-        r   = Renewable(; id = 3, node = 2, p_set = 1.0, c_curt = [20.0])
-        data = ren_line(r; dim, parallel = true)
-
-        nm = instantiate_model(data, RedispatchProblem, LPFFormulation)
-        @test redispatch_controls(nm, Renewable) == (:p_curt,)
-
-        # the volume of every level is what is held
-        @test (:unit, (3, 1), :p_curt, 2) in held_controls(nm)
-        @test (:unit, (3, 1), :p_curt, 1) ∉ held_controls(nm)
-
-        # preventive: one curtailment serves both states, so what the outage needs
-        # is curtailed in the base case too, and paid for in both
-        preventive = quiet(() -> solve_rd(data, LPFFormulation, OPTIMIZER;
-                                          redispatch = Redispatch(; monitored = [1, 2])))
-        @test nw_solution(preventive, 1)["unit"]["3"]["p_curt"] ≈
-              nw_solution(preventive, 2)["unit"]["3"]["p_curt"] atol = 1e-6
-        @test nw_solution(preventive, 2)["unit"]["3"]["p_curt"] ≈ 0.5 atol = 1e-6
-        @test preventive["objective"] ≈ 15.0 atol = 1e-4        # 15 in each of two states, half each
-
-        # corrective: only the state that needs it curtails, and only it pays
-        corrective = quiet(() -> solve_rd(data, LPFFormulation, OPTIMIZER;
-                                          redispatch = Redispatch(; monitored = [1, 2],
-                                                                    control = :corrective)))
-        @test nw_solution(corrective, 1)["unit"]["3"]["p_curt"] ≈ 0.0 atol = 1e-6
-        @test nw_solution(corrective, 2)["unit"]["3"]["p_curt"] ≈ 0.5 atol = 1e-6
-        @test corrective["objective"] ≈ 7.5 atol = 1e-4
-        @test corrective["objective"] < preventive["objective"]
-    end
-
-    @testset "a renewable that is lost is a measure only if it has levels" begin
-        dim = Dimension(:contingency => 2)
-        lost(; kw...) = Renewable(; id = 3, node = 2, p_set = 1.0,
-                                    status = nw_vector(dim, (n, c) -> n == 1), kw...)
-
-        # one that has none holds nothing, so there is nothing for an outage to break
-        @test instantiate_model(ren_line(lost(); dim, parallel = true), RedispatchProblem,
-                                LPFFormulation) isa NetworkModel
-
-        # one that has some is a preventive measure it cannot take in the state it is lost in
-        @test_throws ArgumentError instantiate_model(
-            ren_line(lost(c_curt = [20.0]); dim, parallel = true), RedispatchProblem, LPFFormulation)
-    end
-
-    @testset "a levelled curtailment is held level by level" begin
-        dim = Dimension(:contingency => 2)
-        r   = Renewable(; id = 3, node = 2, p_set = 1.0, c_curt = [10.0, 30.0],
-                          p_curt_max = [0.2, Inf])
-        nm  = instantiate_model(ren_line(r; dim, parallel = true), RedispatchProblem,
-                                LPFFormulation)
-
-        @test (:unit, (3, 1), :p_curt, 2) in held_controls(nm)
-        @test (:unit, (3, 2), :p_curt, 2) in held_controls(nm)
     end
 
     @testset "it is what a generator that can only back off is, to the cent" begin
@@ -409,53 +329,6 @@ const REN_HIGHS = JuMP.optimizer_with_attributes(HiGHS.Optimizer, "output_flag" 
             @test nw_solution(a, n)["unit"]["3"]["p_curt"] ≈
                   avail[n] - nw_solution(b, n)["unit"]["3"]["p_gen"] atol = 1e-7
         end
-    end
-
-    @testset "a redispatch of it is a redispatch of a generator that can only back off" begin
-        avail = [1.0, 0.8, 0.4, 0.5]
-        dim   = Dimension(:time => length(avail))
-        rd    = Redispatch(; monitored = [1])
-
-        ren = Renewable(; id = 3, node = 2, c_curt = [20.0],
-                          p_set = nw_vector(dim, :time, avail))
-        emu = Generator(; id = 3, node = 2, p_min = 0.0, q_min = -5.0, q_max = 5.0,
-                          p_set = nw_vector(dim, :time, avail),
-                          p_max = nw_vector(dim, :time, avail),
-                          c = [0.0], c_up = 0.0, c_dn = 20.0)
-
-        # the generator behind the branch is the market's answer to the same profile
-        market = nw_vector(dim, :time, 1.0 .- avail)
-        a = solve_rd(ren_line(ren; dim, market), LPFFormulation, REN_HIGHS; redispatch = rd)
-        b = solve_rd(ren_line(emu; dim, market), LPFFormulation, REN_HIGHS; redispatch = rd)
-
-        @test a["termination_status"] == JuMP.OPTIMAL
-        @test a["objective"] ≈ b["objective"] rtol = 1e-9
-
-        # (20 + 10) · (0.5 + 0.3) at the two steps that overload the branch
-        @test a["objective"] ≈ 24.0 atol = 1e-6
-    end
-
-    @testset "a roll updates its curtailment in place" begin
-        avail = [1.0, 0.8, 0.4, 0.5]
-        dim   = Dimension(:time => length(avail))
-        rd    = Redispatch(; monitored = [1])
-        ren   = Renewable(; id = 3, node = 2, c_curt = [10.0, 20.0], p_curt_max = [0.2, Inf],
-                            p_set = nw_vector(dim, :time, avail))
-        data  = ren_line(ren; dim, market = nw_vector(dim, :time, 1.0 .- avail))
-
-        # no step couples to another, so a window of two committing one is the whole problem,
-        # whether each is built or the first is updated into the next
-        whole  = solve_rd(data, LPFFormulation, REN_HIGHS; redispatch = rd)
-        built  = solve_rd(data, LPFFormulation, REN_HIGHS; redispatch = rd, horizon = 2, step = 1)
-        reused = solve_rd(data, LPFFormulation, REN_HIGHS; redispatch = rd, horizon = 2, step = 1,
-                          reuse = true)
-
-        # 10 · 0.2 + 20 · 0.3 of curtailment and 10 · 0.5 of the generator at the first step,
-        # 10 · 0.2 + 20 · 0.1 and 10 · 0.3 at the second
-        @test whole["objective"] ≈ 13.0 + 7.0 atol = 1e-6
-        @test built["objective"] ≈ whole["objective"] rtol = 1e-9
-        @test reused["objective"] ≈ whole["objective"] rtol = 1e-9
-        @test reused["horizon"]["built"] < built["horizon"]["built"]
     end
 
     @testset "a ratio is read as a share of the output" begin

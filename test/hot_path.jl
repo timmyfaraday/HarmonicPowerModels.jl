@@ -10,13 +10,13 @@
 ################################################################################
 # Changelog:                                                                   #
 # v0.4.0 - copied from NetworkModelBuilder.jl 3520cef                          #
+# v0.4.0 - redispatch and rolling horizon cut                                  #
 ################################################################################
 
-# A model build resolves a component at a network index for every node, edge and
-# unit it touches, tens of thousands of times a window. Before v0.12.2 each of
-# those walked the fields of the component with a runtime index and boxed every
-# one of them: 1,248 to 2,176 bytes a call, 12 % of a rolling horizon, and no test
-# that asks whether an answer is right could see it. Counting bytes does.
+# A build resolves a component at a network index for every node, edge and unit
+# it touches, tens of thousands of times. Before v0.12.2 each call boxed every
+# field of the component, 1,248 to 2,176 bytes, which no test of an answer could
+# see. Counting bytes does.
 
 "bytes allocated by `f(args...)`: the least of five calls, made after one that compiles it"
 function allocated(f, args...)

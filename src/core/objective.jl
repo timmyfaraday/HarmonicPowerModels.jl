@@ -10,6 +10,7 @@
 ################################################################################
 # Changelog:                                                                   #
 # v0.4.0 - copied from NetworkModelBuilder.jl 3520cef                          #
+# v0.4.0 - redispatch and rolling horizon cut                                  #
 ################################################################################
 
 ################################################################################
@@ -47,11 +48,8 @@ The weight a coordinate of dimension `name` carries when the data gives it no
 One, except along `:contingency`, where it is `1/N` with `N` the number of
 contingencies. A set of contingencies is a set of *states of the world*, and a
 weight that does not sum to one over them is not a probability: the objective
-would then be the sum of the cost in every state rather than its expectation,
-and a measure that has to serve every state — a preventive one, see
-[`Redispatch`](@ref) — would be charged once per contingency while a corrective
-one is charged once. Uniform probabilities are the least surprising default, and
-give the two the same footing.
+would then be the sum of the cost in every state rather than its expectation.
+Uniform probabilities are the least surprising default.
 
 Give the coordinates an explicit `:weight` wherever the contingencies are not
 equally likely, which is the usual case; it overrides this entirely.
@@ -120,9 +118,7 @@ expression or a number.
 Where [`objective`](@ref) says *what is minimized*, this says *what one network
 index of it costs* — and the objective is nothing more than the weighted sum of
 these, see [`minimize_network_cost`](@ref). Splitting the two apart is what lets
-the cost of a **part** of a solved problem be read back: a rolling horizon
-prices only the network indices each of its windows commits, and does it without
-knowing which problem it is rolling.
+the cost of a **part** of a solved problem be read back.
 
 Like [`objective`](@ref) this is a dispatch point, and a new problem type needs
 a method here rather than an objective of its own.
@@ -140,11 +136,8 @@ network_cost(::NetworkModel{P,F}, ::Int) where {P<:AbstractPowerFlowProblem,F} =
 What component `id` of type `T` costs at network index `nw` in a dispatch
 problem, as a JuMP expression or a number.
 
-The counterpart of [`redispatch_cost`](@ref), and the difference between the two
-is the difference between the problems: a redispatch prices the *deviation* from
-a schedule, so a component that is already where the market put it costs
-nothing, whereas a dispatch prices the *level*, so a generator pays for every per
-unit it produces.
+A dispatch prices the *level*, so a generator pays for every per unit it
+produces.
 
 Zero for anything that does not say otherwise, which is what makes a component
 free — a branch, a load whose demand is data — rather than what makes it
@@ -172,93 +165,6 @@ function network_cost(nm::NetworkModel{P,F}, n::Int) where {P<:OptimalPowerFlowP
 end
 
 """
-    horizon_cost(nm)
-    horizon_cost(nm, ids)
-
-The objective contribution that belongs to no single network index, as a JuMP
-expression or a number, and zero for a problem that has none.
-
-[`network_cost`](@ref) prices one network index and
-[`minimize_network_cost`](@ref) weights it by that index's weight. A cost over a
-*period* — the worst overload of a day — has no
-index to be attributed to and no weight that is right for it, because the
-quantity is not a rate. This is where it goes instead, added to the objective
-unweighted: what weighting a period-spanning cost does deserve is
-[`period_weight`](@ref), and applying it is the business of whatever writes the
-term, not of the sum that holds it.
-
-The second form is what a **rolling horizon** reports. A window models more
-network indices than it commits, so a period-spanning cost belongs to a
-committed step only where the whole period is inside it: `ids` is the set of
-network indices a caller is willing to pay for, and the answer is the part of
-the horizon cost whose periods lie entirely within it. A period the roll never
-closes is never charged, which is the honest answer rather than a prorated one —
-a peak is not a rate and cannot be cut into hours.
-"""
-function horizon_cost end
-
-horizon_cost(::NetworkModel{P,F}) where {P,F} = 0.0
-horizon_cost(::NetworkModel{P,F}, ::AbstractVector{Int}) where {P,F} = 0.0
-
-"a dispatch problem pays whatever its components charge per period"
-horizon_cost(nm::NetworkModel{P,F}) where {P<:AbstractDispatchProblem,F} =
-    component_period_cost(nm, nothing)
-
-horizon_cost(nm::NetworkModel{P,F}, settled::AbstractVector{Int}
-            ) where {P<:AbstractDispatchProblem,F} =
-    component_period_cost(nm, settled)
-
-"""
-    period_cost(nm, T, id; nw)
-
-What component `id` of type `T` costs over the **period** beginning at network
-index `nw`, as a JuMP expression or a number.
-
-The period counterpart of [`dispatch_cost`](@ref), and the reason both exist is
-that some charges do not divide into indices. A price per unit of energy a
-unit moves is per index and belongs on `dispatch_cost`; a charge on a quantity
-defined over a whole period, as the worst of it is, belongs here, where
-[`horizon_cost`](@ref) pays it once per period rather than once per hour. No
-component of the package has one at present, and it is the hook a type of your own
-uses.
-
-Called only at the first network index of each period, see
-[`is_first_period_id`](@ref), and zero for anything that does not say otherwise.
-"""
-period_cost(::NetworkModel, ::Type{T}, ::Int; nw::Int) where {T<:AbstractComponent} = 0.0
-
-"""
-    component_period_cost(nm, settled)
-
-The sum of [`period_cost`](@ref) over every registered edge and unit type and
-every period of `nm`, each weighted by its [`period_weight`](@ref).
-
-`settled` restricts the sum to the periods lying entirely within it, as
-[`horizon_cost`](@ref) describes; `nothing` takes every period. A problem with no
-`:time` dimension has no periods and pays nothing here.
-"""
-function component_period_cost(nm::NetworkModel, settled)
-    has_dim(nm, :time) || return 0.0
-
-    total = JuMP.AffExpr(0.0)
-
-    for n in nw_ids(nm)
-        is_first_period_id(nm, n, :time) || continue
-        settled === nothing || all(in(settled), period_ids(nm, n, :time)) || continue
-
-        w = period_weight(nm, n, :time)
-        for T in edge_types(), id in ids(nm, T; nw = n)
-            JuMP.add_to_expression!(total, w, period_cost(nm, T, id; nw = n))
-        end
-        for T in unit_types(), id in ids(nm, T; nw = n)
-            JuMP.add_to_expression!(total, w, period_cost(nm, T, id; nw = n))
-        end
-    end
-
-    return total
-end
-
-"""
     terminal_cost(nm)
 
 The objective contribution of what the units leave at the end of the horizon, as a JuMP
@@ -266,9 +172,7 @@ expression or `0.0`: [`terminal_cost`](@ref) of every unit at the last network i
 `:time`, weighted by the [`period_weight`](@ref) of the state of the world it sits in, and
 `0.0` for a problem with no `:time` dimension.
 
-It is a price put on the end to shape a decision and not a cost anyone pays, so it is in the
-objective and **not** in what a rolling horizon reports: that is [`network_cost`](@ref) of the
-steps it commits and [`horizon_cost`](@ref) of the periods it closes.
+It is a price put on the end to shape a decision and not a cost anyone pays.
 """
 function terminal_cost(nm::NetworkModel)
     has_dim(nm, :time) || return 0.0
@@ -301,20 +205,20 @@ terminal_cost(::NetworkModel, ::Type{T}, ::Int; nw::Int) where {T<:AbstractCompo
     minimize_network_cost(nm)
 
 Set the objective to the weighted sum of [`network_cost`](@ref) over every
-network index, plus whatever [`horizon_cost`](@ref) spans them and what the units are
-charged for the end of the horizon, [`terminal_cost`](@ref),
+network index, plus what the units are charged for the end of the horizon,
+[`terminal_cost`](@ref),
 
 ```math
-\\min\\quad \\sum_{n \\in \\mathcal{N}} w_{n} \\, c_{n} + c^{\\text{h}} + c^{\\text{t}} ,
+\\min\\quad \\sum_{n \\in \\mathcal{N}} w_{n} \\, c_{n} + c^{\\text{t}} ,
 ```
 
 with `w_n` the weight of network index `n`, see [`network_weight`](@ref). The
-last two terms are zero for every problem that does not write one.
+last term is zero for every problem that does not write one.
 """
 minimize_network_cost(nm::NetworkModel) =
     JuMP.@objective(nm.model, Min,
         sum(network_weight(nm, n) * network_cost(nm, n) for n in nw_ids(nm); init = 0.0) +
-        horizon_cost(nm) + terminal_cost(nm))
+        terminal_cost(nm))
 
 """
     objective_generation_cost(nm)

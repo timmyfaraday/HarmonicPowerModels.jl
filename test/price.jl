@@ -10,6 +10,7 @@
 ################################################################################
 # Changelog:                                                                   #
 # v0.4.0 - copied from NetworkModelBuilder.jl 3520cef                          #
+# v0.4.0 - redispatch and rolling horizon cut                                  #
 ################################################################################
 
 # Two nodes, a cheap generator on one and a dear one on the other, and a branch
@@ -104,31 +105,6 @@ prices(result, n = 1) = [nw_solution(result, n)["node"]["$i"]["dual_node_balance
 
         # and a node the model does not hold has no price rather than an error
         @test active_nodal_price(nm, 99) === nothing
-    end
-
-    @testset "a redispatch prices the measures it would have to take" begin
-        # nothing is congested, so relieving one more per unit of withdrawal at
-        # either node costs what moving the generators costs — and never zero,
-        # since both directions of a redispatch are priced
-        result = quiet(() -> solve_rd(priced_network(; rate = 0.4), LPFFormulation,
-                                      OPTIMIZER))
-        @test result["dual_status"] == JuMP.FEASIBLE_POINT
-        @test haskey(nw_solution(result)["node"]["1"], "dual_node_balance_p")
-    end
-
-    @testset "a roll reports the prices of the steps it committed" begin
-        dim  = Dimension(:time => 4)
-        data = priced_network(; rate = 0.4, pd = NetworkVector([0.2, 1.0, 0.2, 1.0]), dim)
-
-        result = quiet(() -> solve_rd(data, LPFFormulation, OPTIMIZER;
-                                      horizon = 2, step = 1))
-
-        # every window was priced, so the roll says so rather than claiming it
-        # has no duals while carrying a price at every node it committed
-        @test result["dual_status"] == JuMP.FEASIBLE_POINT
-        for n in 1:4, i in ("1", "2")
-            @test haskey(nw_solution(result, n)["node"][i], "dual_node_balance_p")
-        end
     end
 
     @testset "a feasibility problem prices nothing" begin

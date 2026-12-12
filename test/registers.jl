@@ -10,6 +10,7 @@
 ################################################################################
 # Changelog:                                                                   #
 # v0.4.0 - copied from NetworkModelBuilder.jl 3520cef                          #
+# v0.4.0 - redispatch and rolling horizon cut                                  #
 ################################################################################
 
 # `var` and `con` are keyed by `Symbol`, shared by the package and every
@@ -104,15 +105,14 @@ end
     end
 
     @testset "a model keeps its own state in fields, not in ext" begin
-        # nothing the package writes is in the caller's storage, a load flow writes none,
-        # a redispatch the setup it was posed with
+        # nothing the package writes is in the caller's storage
         nm = instantiate_model(mn, LoadFlowProblem, LPFFormulation)
         @test isempty(nm.ext)
         @test !isempty(nm.registered)
 
-        rd = instantiate_model(mn, RedispatchProblem, LPFFormulation)
-        @test issubset(keys(rd.ext), [:redispatch])
-        @test !isempty(registered_constraints(rd))
+        opf = instantiate_model(mn, OptimalPowerFlowProblem, LPFFormulation)
+        @test isempty(opf.ext)
+        @test !isempty(registered_constraints(opf))
 
         # the register is a typed field, and no two models share one
         @test @inferred(registered_constraints(nm)) === nm.registered
@@ -134,20 +134,17 @@ end
             return sort!([key for (key, shapes) in seen if length(shapes) > 1])
         end
 
-        priced = Dict{Symbol,Any}(:redispatch => Redispatch(; overload = 500.0))
         moving = (oltc = true, t_magn_min = 0.9, t_magn_max = 1.1)
 
         for F in (IVRFormulation, LPFFormulation)
-            for P in (LoadFlowProblem, OptimalPowerFlowProblem, RedispatchProblem), d in (mn, radial_network())
+            for P in (LoadFlowProblem, OptimalPowerFlowProblem), d in (mn, radial_network())
                 @test mixed(instantiate_model(d, P, F)) == Symbol[]
             end
 
-            for P in (OptimalPowerFlowProblem, RedispatchProblem),
+            for P in (OptimalPowerFlowProblem,),
                 d in (meshed_network(), meshed_network(; star = true), meshed_network(; tap = moving))
                 @test mixed(instantiate_model(d, P, F)) == Symbol[]
             end
-
-            @test mixed(instantiate_model(radial_network(), RedispatchProblem, F; ext = priced)) == Symbol[]
         end
     end
 

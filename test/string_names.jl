@@ -10,6 +10,7 @@
 ################################################################################
 # Changelog:                                                                   #
 # v0.4.0 - copied from NetworkModelBuilder.jl 3520cef                          #
+# v0.4.0 - redispatch and rolling horizon cut                                  #
 ################################################################################
 
 # A variable and a constraint are named from their key and their id, and only
@@ -76,7 +77,7 @@ named(nm) = all(v -> !isempty(JuMP.name(v)), JuMP.all_variables(nm.model)) &&
         @test _HPM._constraint_name(1, :k, (4, :real)) == "1_k[4,real]"
         @test _HPM._constraint_name(1, :k, (Arc(3, 2, 5), :imag)) == "1_k[3,2,imag]"
         @test _HPM._constraint_name(3, :k, ((1, 2, 3), :max)) == "3_k[1,2,3,max]"
-        @test _HPM._constraint_name(1, :k, (:unit, 7, :p_gen_up)) == "1_k[unit,7,p_gen_up]"
+        @test _HPM._constraint_name(1, :k, (:unit, 7, :p_gen)) == "1_k[unit,7,p_gen]"
     end
 
     @testset "by default nothing is named, and the model is the same" begin
@@ -112,20 +113,6 @@ named(nm) = all(v -> !isempty(JuMP.name(v)), JuMP.all_variables(nm.model)) &&
                                debug_mode = true)
         @test JuMP.set_string_names_on_creation(off)
         @test named(nm)
-    end
-
-    @testset "a rolling horizon names every window it builds, or none" begin
-        data = named_network(; dim = Dimension(:time => 3))
-
-        for reuse in (false, true), debug_mode in (false, true)
-            flags = Bool[]
-            quiet(() -> solve_rolling_horizon(data, RedispatchProblem, LPFFormulation, OPTIMIZER;
-                                              horizon = 2, step = 1, reuse, debug_mode,
-                                              solution_processors = [(nm, _) -> push!(flags, debug_mode ? named(nm) : unnamed(nm))]))
-
-            @test length(flags) == 3
-            @test all(flags)
-        end
     end
 
     @testset "set_string_name is not asked for any more, nor a name by hand" begin

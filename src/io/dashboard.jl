@@ -10,6 +10,7 @@
 ################################################################################
 # Changelog:                                                                   #
 # v0.4.0 - copied from NetworkModelBuilder.jl 3520cef                          #
+# v0.4.0 - redispatch and rolling horizon cut                                  #
 ################################################################################
 
 ################################################################################
@@ -20,11 +21,8 @@
 # of every edge at every time step in every contingency but the base case, and
 # the two tables that reduce those down to the worst case in either direction.
 # This file builds that shape from any solved `NetworkData` posed over a
-# `:contingency` dimension. It is not part of the Zorba adapter and does not
-# read `data.ext[:zorba]` — the shape is what an N-1 security screening is, for
-# any grid this package can solve, and a study `parse_zorba` built happens to
-# already carry the names a dashboard was written against. See
-# `docs/src/manual/dashboard.md` for how the two vocabularies line up.
+# `:contingency` dimension — the shape is what an N-1 security screening is, for
+# any grid this package can solve.
 
 "the active power into the first terminal of `entry`, the flow of `label` in the direction its nodes were given"
 function _terminal_power(entry::Dict{String,Any}, label::String)
@@ -77,18 +75,15 @@ whole sweep, not just its extremes.
 - `contingencies`: the `:contingency` coordinates to sweep, every one but the
   base case (coordinate `1`) by default.
 - `outage`: the label written for each of `contingencies`, in the same order.
-  Defaults to its coordinate as a string; give the real names of an adapter that
-  tracks them, e.g. `zorba_study(data).outage[2:end]`.
+  Defaults to its coordinate as a string; give the real names where an adapter
+  tracks them.
 - `time_id`: the label written for each `:time` coordinate, `1:dim_length(data,
   :time)` by default. Give the real ones where the network's own time steps are
-  not what a reader outside this package expects — `zorba_study(data)` carries
-  them for a Zorba study.
+  not what a reader outside this package expects.
 
 # Examples
 ```julia
 tables = security_tables(data, result)
-tables = security_tables(data, result; outage = zorba_study(data).outage[2:end],
-                                       time_id = zorba_study(data).time_id)
 ```
 """
 function security_tables(data::NetworkData, result::Dict{String,Any};

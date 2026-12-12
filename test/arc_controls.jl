@@ -10,6 +10,7 @@
 ################################################################################
 # Changelog:                                                                   #
 # v0.4.0 - copied from NetworkModelBuilder.jl 3520cef                          #
+# v0.4.0 - redispatch and rolling horizon cut                                  #
 ################################################################################
 
 # A control that belongs to one terminal of an edge rather than to the edge, such
@@ -65,9 +66,6 @@ function _HPM.fnct_edge(nm::NetworkModel{P,F}, ::Type{ArcShifter};
     return nothing
 end
 
-_HPM.redispatch_controls(::NetworkModel{P,F}, ::Type{ArcShifter}
-                        ) where {P<:AbstractProblemType,F<:LPFFormulation} = (:shift,)
-
 """
 A tight corridor `1–3` in parallel with a path `1–2–3` through an `ArcShifter`.
 Edge 3 is out of service at the network indices in `out`.
@@ -109,30 +107,5 @@ end
         @test variable!(nm, :probe, a; nw = 1, lower = 0.0, upper = 2.0) === v
         @test JuMP.upper_bound(v) == 2.0
         @test variable!(nm, :probe, Arc(2, 2, 2); nw = 1) !== v
-    end
-
-    @testset "a preventive redispatch holds each terminal's control" begin
-        dim  = Dimension(:contingency => 2)
-        data = arc_network(; dim, out = (2,))
-
-        nm   = instantiate_model(data, RedispatchProblem, LPFFormulation)
-        tied = held_controls(nm)
-
-        @test (:edge, Arc(2, 1, 1), :shift, 2) in tied
-        @test (:edge, Arc(2, 2, 2), :shift, 2) in tied
-        @test (:edge, Arc(2, 1, 1), :shift, 1) ∉ tied             # the base case is the reference
-
-        result = quiet(() -> optimize_model!(nm, OPTIMIZER))
-        @test result["termination_status"] == JuMP.LOCALLY_SOLVED
-        for a in (Arc(2, 1, 1), Arc(2, 2, 2))
-            @test JuMP.value(_HPM.var(nm, :shift, a; nw = 1)) ≈
-                  JuMP.value(_HPM.var(nm, :shift, a; nw = 2)) atol = 1e-6
-        end
-
-        # corrective, nothing is held
-        free = instantiate_model(data, RedispatchProblem, LPFFormulation;
-                                 ext = Dict{Symbol,Any}(:redispatch =>
-                                     Redispatch(; control = :corrective)))
-        @test isempty(held_controls(free))
     end
 end

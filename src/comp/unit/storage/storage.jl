@@ -10,6 +10,7 @@
 ################################################################################
 # Changelog:                                                                   #
 # v0.4.0 - copied from NetworkModelBuilder.jl 3520cef                          #
+# v0.4.0 - redispatch and rolling horizon cut                                  #
 ################################################################################
 
 export AbstractStorage, Storage, inflow
@@ -17,7 +18,7 @@ export Exclusion, RELAXED, EXACT, FROZEN
 export AbstractTerminal, Pin, Cyclic, Floor, Value, Soft, Quad
 export check_storage, scheduled_energy, energy_at
 export variable_storage_active!, variable_storage_reactive!, variable_stor_terminal!
-export fnct_stor_cycle!, fnct_stor_final_energy!, fnct_stor_range!
+export fnct_stor_cycle!, fnct_stor_final_energy!
 
 ################################################################################
 # Storage — data                                                               #
@@ -879,7 +880,6 @@ function fnct_unit_coupling(nm::NetworkModel{P,F}, ::Type{T}
     end
 
     fnct_stor_cycle!(nm, T)
-    fnct_stor_range!(nm, T)
     fnct_stor_final_energy!(nm, T)
     _warn_inexact_relaxation(nm, T)
 
@@ -1060,7 +1060,6 @@ function fnct_stor_cycle!(nm::NetworkModel, ::Type{T}) where {T<:AbstractStorage
 
                 n  = path[j]
                 st = unit(nm, u; nw = n)::T
-                is_held(nm, :unit, u; nw = n) && continue
 
                 expr = JuMP.AffExpr(0.0)
                 for i in lo:j
@@ -1095,64 +1094,6 @@ function _counted(history, room::Float64)
     end
 
     return used
-end
-
-"""
-    fnct_stor_range!(nm, T)
-
-Hold the net power of every corrective storage unit that carries a curative holding time in one band over
-the states of the world, at every time step,
-
-```math
-p^{\\text{min}}_{u,n} \\le p^{\\text{sd}}_{u,m} - p^{\\text{sc}}_{u,m} \\le p^{\\text{max}}_{u,n}
-\\quad \\forall m \\in \\mathcal{C}_{n}, \\qquad
-p^{\\text{max}}_{u,n} - p^{\\text{min}}_{u,n} \\le e^{\\text{max}}_{u,n} / h^{\\text{cur}}_{u} ,
-```
-
-with `𝒞` the `:contingency` coordinates of the time step the unit is in service at, the base case among
-them, and `n` the first of them. The band is two free variables per unit and time step, `:p_stor_max` and
-`:p_stor_min`, registered at `n`; the unit is free to centre it by moving its output in the base case, and its
-trajectory in each state stays its own. What the band says is that one position taken in advance serves
-whichever contingency occurs, which a unit that takes `h_cur` hours to reach another one has to be held to.
-
-Written for a [`RedispatchProblem`](@ref) with more than one coordinate of `:contingency` only, and for a
-unit whose `h_cur` is positive and whose control mode is corrective: a preventive unit has the same net power
-in every state, and a unit that is in service in one state has nothing to be held with. `e_min` is another
-thing, a floor on the energy in every state.
-"""
-fnct_stor_range!(::NetworkModel, ::Type{T}) where {T<:AbstractStorage} = nothing
-
-function fnct_stor_range!(nm::NetworkModel{P}, ::Type{T}
-                         ) where {P<:RedispatchProblem,T<:AbstractStorage}
-    has_dim(nm, :contingency) && dim_length(nm, :contingency) > 1 || return nothing
-    any(c -> c isa T && c.h_cur > 0, values(units(network(nm)))) || return nothing
-
-    for n in nw_ids(nm)
-        is_first_id(nm, n, :contingency) || continue
-        states = similar_ids(nm, n; contingency = 1:dim_length(nm, :contingency))
-
-        for u in _present(nm, T)
-            units(network(nm))[u].h_cur > 0 && is_corrective(nm, :unit, u) || continue
-
-            serving = [m for m in states if _held(nm, :p_dch, u, m) !== nothing]
-            length(serving) > 1 || continue
-
-            owner = first(serving)
-            st    = unit(nm, u; nw = owner)::T
-            top   = variable!(nm, :p_stor_max, u; nw = owner, start = 0.0)
-            bot   = variable!(nm, :p_stor_min, u; nw = owner, start = 0.0)
-
-            for m in serving
-                net = JuMP.@expression(nm.model, var(nm, :p_dch, u; nw = m) - var(nm, :p_chg, u; nw = m))
-                constrain!(nm, :cstr_stor_range, (u, :min), JuMP.@build_constraint(bot <= net); nw = m)
-                constrain!(nm, :cstr_stor_range, (u, :max), JuMP.@build_constraint(net <= top); nw = m)
-            end
-            constrain!(nm, :cstr_stor_range_limit, u, JuMP.@build_constraint(
-                top - bot <= nw_value(nm, st.e_max, owner) / st.h_cur); nw = owner)
-        end
-    end
-
-    return nothing
 end
 
 """
@@ -1400,8 +1341,7 @@ function _constraint_storage_injection(nm::NetworkModel, ::Type{T}, nw::Int) whe
         p  = JuMP.@expression(nm.model, p_dch[u] - p_chg[u])
         power[u] = fnct_unit_injection!(nm, u, p; nw)
 
-        # a unit that is held has the net injection of the base case, which that case's row bounds
-        isfinite(st.s_max) && !is_held(nm, :unit, u; nw) || continue
+        isfinite(st.s_max) || continue
         constrain!(nm, :cstr_stor_rating, (u, :max),
                    JuMP.@build_constraint(p <= st.s_max); nw)
         constrain!(nm, :cstr_stor_rating, (u, :min),
@@ -1412,191 +1352,14 @@ function _constraint_storage_injection(nm::NetworkModel, ::Type{T}, nw::Int) whe
 end
 
 ################################################################################
-# Storage — the redispatch problem                                             #
+# Storage — over a window                                                      #
 ################################################################################
-
-"""
-    variable_unit(nm, T; nw)
-
-The charge, discharge and state of charge of every in-service storage unit, plus
-the volumes it moved away from its market schedule — and its reactive power
-where the formulation has any.
-
-The volumes are bounded by the headroom the ratings leave in each direction,
-`p^{\\uparrow}_{u} \\le p^{\\text{sd,max}}_{u} - p^{\\text{s}}_{u}` and
-`p^{\\downarrow}_{u} \\le p^{\\text{s}}_{u} + p^{\\text{sc,max}}_{u}`, clipped at
-zero so that a market schedule outside the ratings can still be brought back
-inside them.
-"""
-function variable_unit(nm::NetworkModel{P,F}, ::Type{T}; nw::Int = nw_id_default(nm)
-                      ) where {P<:RedispatchProblem,F<:AbstractFormulationType,T<:AbstractStorage}
-    isempty(ids(nm, T; nw)) && return nothing
-    variable_storage_active!(nm, T; nw)
-    _variable_storage_redispatch(nm, T, nw)
-
-    return nothing
-end
-
-function variable_unit(nm::NetworkModel{P,F}, ::Type{T}; nw::Int = nw_id_default(nm)
-                      ) where {P<:RedispatchProblem,F<:AbstractACFormulation,T<:AbstractStorage}
-    isempty(ids(nm, T; nw)) && return nothing
-    variable_storage_active!(nm, T; nw)
-    variable_storage_reactive!(nm, T; nw)
-    _variable_storage_redispatch(nm, T, nw)
-
-    return nothing
-end
-
-function _variable_storage_redispatch(nm::NetworkModel, ::Type{T}, nw::Int) where {T<:AbstractStorage}
-    variable_container!(nm, :p_stor_up, :p_stor_dn; nw)
-
-    for u in ids(nm, T; nw)
-        st = unit(nm, u; nw)::T
-
-        variable!(nm, :p_stor_up, u; nw, start = 0.0,
-                  lower = 0.0, upper = max(st.p_dch_max - st.p_set, 0.0))
-        variable!(nm, :p_stor_dn, u; nw, start = 0.0,
-                  lower = 0.0, upper = max(st.p_set + st.p_chg_max, 0.0))
-    end
-
-    return nothing
-end
-
-"""
-    fnct_unit(nm, T; nw)
-
-Link the injection of every in-service storage unit to what it injects, and
-split that injection into the market schedule and the volumes moved away from
-it,
-
-```math
-p^{\\text{sd}}_{u} - p^{\\text{sc}}_{u}
-    = p^{\\text{s}}_{u} + p^{\\uparrow}_{u} - p^{\\downarrow}_{u} .
-```
-
-The market schedule is the setpoint `p_set` the unit already carries. Where it
-varies over `:time` it is a whole schedule; where it is a plain zero — the
-default — the unit was not scheduled by the market at all and every per unit it
-moves counts as redispatch.
-"""
-function fnct_unit(nm::NetworkModel{P,F}, ::Type{T}; nw::Int = nw_id_default(nm)
-                        ) where {P<:RedispatchProblem,F<:IVRFormulation,T<:AbstractStorage}
-    isempty(ids(nm, T; nw)) && return nothing
-    _constraint_storage_power(nm, T, nw)
-    _constraint_storage_redispatch(nm, T, nw)
-
-    return nothing
-end
-
-function fnct_unit(nm::NetworkModel{P,F}, ::Type{T}; nw::Int = nw_id_default(nm)
-                        ) where {P<:RedispatchProblem,F<:LPFFormulation,T<:AbstractStorage}
-    isempty(ids(nm, T; nw)) && return nothing
-    _constraint_storage_injection(nm, T, nw)
-    _constraint_storage_redispatch(nm, T, nw)
-
-    return nothing
-end
-
-function _constraint_storage_redispatch(nm::NetworkModel, ::Type{T}, nw::Int
-                                       ) where {T<:AbstractStorage}
-    p_chg, p_dch         = var(nm, :p_chg;     nw), var(nm, :p_dch;     nw)
-    p_stor_up, p_stor_dn = var(nm, :p_stor_up; nw), var(nm, :p_stor_dn; nw)
-    split                = get!(() -> Dict{Int,Any}(), con(nm; nw), :cstr_stor_redispatch)
-
-    for u in ids(nm, T; nw)
-        st = unit(nm, u; nw)::T
-        split[u] = constrain!(nm, :cstr_stor_redispatch, u, JuMP.@build_constraint(
-            p_dch[u] - p_chg[u] == st.p_set + p_stor_up[u] - p_stor_dn[u]); nw)
-    end
-
-    return nothing
-end
-
-"""
-    redispatch_cost(nm, T, u; nw)
-
-What storage unit `u` costs at network index `nw`,
-`c^{\\uparrow}_{u} p^{\\uparrow}_{u} + c^{\\downarrow}_{u} p^{\\downarrow}_{u}`
-plus its wear, see [`dispatch_cost`](@ref). Zero unless one of the prices was given.
-
-The wear is in both because degradation does not care why the energy
-moved: a battery asked to relieve a congestion wears exactly as much as one
-following a market schedule, and the volumes priced by `c_up` and `c_dn`
-are the deviation rather than the movement.
-"""
-function redispatch_cost(nm::NetworkModel, ::Type{T}, u::Int; nw::Int) where {T<:AbstractStorage}
-    haskey(var(nm; nw), :p_stor_up) || return 0.0
-    st = unit(nm, u; nw)::T
-
-    expr = JuMP.@expression(nm.model,
-        st.c_up * var(nm, :p_stor_up, u; nw) + st.c_dn * var(nm, :p_stor_dn, u; nw))
-    JuMP.add_to_expression!(expr, _wear(nm, st, u, nw))
-
-    return expr
-end
-
-"""
-    redispatch_controls(nm, T)
-
-A preventive storage unit holds its whole schedule across the contingencies:
-what it charges and discharges, and so the trajectory of its state of charge
-too. Tying only the net injection would leave the split between charging and
-discharging free per contingency, and with it the energy the unit ends the
-horizon on.
-"""
-redispatch_controls(::NetworkModel, ::Type{T}) where {T<:AbstractStorage} =
-    (:p_chg, :p_dch, :p_stor_up, :p_stor_dn)
-
-################################################################################
-# Storage — across windows                                                     #
-################################################################################
-
-"""
-    _with(st; kwargs...)
-
-The storage unit `st` with the fields in `kwargs` replaced and every other field
-copied by name, so that a field added to [`Storage`](@ref) travels through a
-rolling horizon without a list that names it being changed.
-"""
-function _with(st::Storage; kwargs...)
-    names  = fieldnames(Storage)
-    fields = NamedTuple{names}(Tuple(getfield(st, f) for f in names))
-
-    return Storage(; merge(fields, NamedTuple(kwargs))...)
-end
-
-"""
-    interior_state(st)
-
-The storage unit `st` with what belongs to the end of the problem released: `e_fin`, a
-[`Pin`](@ref), a [`Cyclic`](@ref) end and a [`Floor`](@ref).
-
-The counterpart of [`initial_state`](@ref), and the two are what make a rolling
-horizon mean the same thing as the problem it is rolling. One carries the start
-of a window forward from the window before it; this holds the *end* back, for a
-window whose last time step is not the last time step of the problem.
-
-Without it every window would be asked to arrive at `e_fin`, which is
-[`EnergyGuide`-style stitching](@ref Storage) by another name: a target invented
-for each batch because the batches do not talk to each other. They do talk here,
-through `initial_state`, so only the window that actually reaches the end of the
-horizon carries the target.
-
-A price on the end, [`Value`](@ref), [`Soft`](@ref) or [`Quad`](@ref), stays. It is not a
-target the batches have to agree on but what the energy left at the end of a window is worth,
-and a window that cannot see past its end needs exactly that to know not to spend it.
-"""
-function interior_state(st::Storage)
-    isnan(st.e_fin) && !any(_closes, st.terminal) && return st
-
-    return _with(st; e_fin = NaN, terminal = AbstractTerminal[c for c in st.terminal if !_closes(c)])
-end
 
 """
     _sliced(x, dim, indices)
 
-The field `x` of a component over the network indices `indices` of `dim`, for [`window`](@ref):
-the end conditions of a storage unit carry a profile that follows its window.
+The end conditions of a storage unit over the network indices `indices` of `dim`, for
+[`window`](@ref): a condition that carries a profile follows its window.
 """
 _sliced(x::AbstractVector{<:AbstractTerminal}, dim::Dimension, indices::Vector{Int}) =
     AbstractTerminal[_sliced(c, dim, indices) for c in x]
@@ -1607,64 +1370,3 @@ _sliced(c::Soft, dim::Dimension, indices::Vector{Int}) =
     Soft(_sliced(c.e, dim, indices); c_up = c.c_up, c_dn = c.c_dn)
 _sliced(c::Quad, dim::Dimension, indices::Vector{Int}) =
     Quad(_sliced(c.e, dim, indices); weight = c.weight)
-
-"""
-    initial_state(st, nm, n)
-
-The storage unit `st` starting from the energy it holds at network index `n` of
-the solved model `nm`.
-
-This is the one thing a rolling horizon carries: everything else a window
-decided it decides again, but the energy left in a battery at the end of a
-committed step is a fact the next window inherits rather than a choice it makes.
-Without it each window would start from `e_init` again and the unit
-would appear to refill itself for free between them.
-
-A unit out of service at `n` carries what it held there, see [`energy_at`](@ref), and not
-the energy it started the window with, which would refill it across the boundary. The unit is
-returned untouched where the model has no state of charge to read, i.e. where it was built for
-a power flow rather than a dispatch problem.
-"""
-function initial_state(st::Storage, nm::NetworkModel, n::Int)
-    nm isa NetworkModel{<:AbstractPowerFlowProblem} && return st
-
-    return _with(st; e_init = _energy_value(energy_at(nm, st.id, n)),
-                     e_cycl_init = _cycle_history(nm, st, n))
-end
-
-"""
-    _cycle_history(nm, st, n)
-
-What the storage unit `st` counted toward its cycle limit in the 24 hours up to network index `n` of
-the solved model `nm`, as `(hours, energy)` per step, oldest first: what it carried into the window,
-and then every step of the window up to `n`.
-
-Only what can still count is kept, the entries that fit in 24 hours counted back from `n`, which is what
-keeps this the length of a day and not of the roll. A unit with no cycle limit counts nothing and
-returns what it had.
-"""
-function _cycle_history(nm::NetworkModel, st::Storage, n::Int)
-    isfinite(st.k_cycl_max) || return st.e_cycl_init
-
-    history = copy(st.e_cycl_init)
-    for k in 1:coordinates(nm, n).time
-        m    = similar_id(nm, n; time = k)
-        h    = time_step(nm, m)
-        chg  = _held(nm, :p_chg, st.id, m)
-        dch  = _held(nm, :p_dch, st.id, m)
-        push!(history, (h, chg === nothing ? 0.0 :
-                           h * max(st.η_chg * JuMP.value(chg) + JuMP.value(dch) / st.η_dch, 0.0) / 2))
-    end
-
-    span, keep = 0.0, length(history) + 1
-    for i in length(history):-1:1
-        span += history[i][1]
-        span > _CYCLE_WINDOW + 1e-9 && break
-        keep = i
-    end
-
-    return history[keep:end]
-end
-
-_energy_value(e::Real) = float(e)
-_energy_value(e::JuMP.VariableRef) = JuMP.value(e)

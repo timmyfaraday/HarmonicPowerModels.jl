@@ -10,6 +10,7 @@
 ################################################################################
 # Changelog:                                                                   #
 # v0.4.0 - copied from NetworkModelBuilder.jl 3520cef                          #
+# v0.4.0 - redispatch and rolling horizon cut                                  #
 ################################################################################
 
 export register_edge_type!, edge_types
@@ -20,7 +21,6 @@ export solution_edge, solution_edge!
 export susceptance
 export fnct_edge_rating!, fnct_edge_angle_difference!
 export fnct_edge_flow_linear!, fnct_edge_rating_linear!, fnct_edge_angle_difference_linear!
-export variable_edge_overload!
 
 ################################################################################
 # Edge — registry                                                              #
@@ -251,43 +251,19 @@ Bound the apparent power at every terminal of edge `e` by `s_max`,
 number of them. `s_max` is one number for every terminal or one per terminal, and
 a terminal whose rating is not finite is not bounded.
 
-Skipped where the data leaves every rating unbounded, and where the problem does
-not watch the edge for congestion, see [`is_monitored`](@ref).
-
-Where the problem prices congestion rather than forbidding it, see
-[`overload_price`](@ref), the bound is relaxed by the overload of the edge,
-
-```math
-(v^{\\text{r}}_i{}^2 + v^{\\text{i}}_i{}^2)(i^{\\text{r}}_a{}^2 + i^{\\text{i}}_a{}^2)
-\\le (s^{\\text{max}}_e + o_e)^2 ,
-```
-
-with one `o_e ≥ 0` shared by every terminal, so the overload is the excess of the
-worst of them rather than a separate allowance for each. The constraint stays the
-same degree it already was and is written under its own key, since a row whose
-set is `≤ (s^{max})^2` cannot be updated in place into one holding a variable.
+Skipped where the data leaves every rating unbounded.
 """
 function fnct_edge_rating!(nm::NetworkModel, e::Int, s_max::Union{Real,AbstractVector};
                                  nw::Int)
-    _any_finite(s_max) && is_monitored(nm, e) || return nothing
+    _any_finite(s_max) || return nothing
 
     v_real, v_imag           = var(nm, :v_real;      nw), var(nm, :v_imag;      nw)
     i_term_real, i_term_imag = var(nm, :i_term_real; nw), var(nm, :i_term_imag; nw)
-    price                    = overload_price(nm)
 
-    price === nothing &&
-        return [constrain!(nm, :cstr_edge_rating, (e, t),
-                    JuMP.@build_constraint(
-                        (v_real[a.node]^2 + v_imag[a.node]^2) * (i_term_real[a]^2 + i_term_imag[a]^2) <=
-                        _rating_at(s_max, t)^2); nw)
-                for (t, a) in enumerate(edge_arcs(nm, e; nw)) if isfinite(_rating_at(s_max, t))]
-
-    ol = variable_edge_overload!(nm, e; nw)
-
-    return [constrain!(nm, :cstr_edge_overload, (e, t),
+    return [constrain!(nm, :cstr_edge_rating, (e, t),
                 JuMP.@build_constraint(
                     (v_real[a.node]^2 + v_imag[a.node]^2) * (i_term_real[a]^2 + i_term_imag[a]^2) <=
-                    (_rating_at(s_max, t) + ol)^2); nw)
+                    _rating_at(s_max, t)^2); nw)
             for (t, a) in enumerate(edge_arcs(nm, e; nw)) if isfinite(_rating_at(s_max, t))]
 end
 
@@ -298,23 +274,6 @@ _rating_at(s_max::AbstractVector, t::Int) = s_max[t]
 "whether any terminal has a rating that bounds anything"
 _any_finite(s_max::Real) = isfinite(s_max)
 _any_finite(s_max::AbstractVector) = any(isfinite, s_max)
-
-"""
-    variable_edge_overload!(nm, e; nw)
-
-The overload of edge `e` at network index `nw`: how far past its rating the
-problem is willing to pay to run it, in per-unit and non-negative.
-
-One variable per monitored edge, in the `:s_ovl` container shared by every edge
-type and both formulations. It is apparent power where the formulation has
-reactive power and active power where it does not, which is the same thing the
-rating means in each.
-"""
-function variable_edge_overload!(nm::NetworkModel, e::Int; nw::Int)
-    variable_container!(nm, :s_ovl; nw)
-
-    return variable!(nm, :s_ovl, e; nw, start = 0.0, lower = 0.0)
-end
 
 """
     fnct_edge_angle_difference!(nm, a_fr, a_to, v_angl_min, v_angl_max; nw)
@@ -399,45 +358,20 @@ The rating at each terminal of an edge with any number of them in a linearized
 formulation: a bound on the terminal power, since with no reactive power in the
 model apparent power is active power. `s_max` is one number for every terminal
 or one per terminal, and a terminal whose rating is not finite has no row.
-Skipped where no terminal has a finite rating, and where the problem does not
-watch the edge for congestion, see [`is_monitored`](@ref).
+Skipped where no terminal has a finite rating.
 
 ```math
 -s^{\\text{max}}_{a} \\le p_{a} \\le s^{\\text{max}}_{a} .
 ```
-
-Where the problem prices congestion rather than forbidding it, see
-[`overload_price`](@ref), the rating is relaxed by the overload of the edge and
-written as a pair of one-sided rows per terminal,
-
-```math
-p_{a} - o_{e} \\le s^{\\text{max}}_{a}, \\qquad -p_{a} - o_{e} \\le s^{\\text{max}}_{a},
-```
-
-rather than as one two-sided bound: the bounds of a range constraint are
-constants, and `o_e` is not. The pair is what a bound on `|p_a|` becomes once
-the allowance is a variable, and it is exact without a binary because the
-objective pays for `o_e` and so never lifts it further than one of the two rows
-requires.
 """
 function fnct_edge_rating_linear!(nm::NetworkModel, e::Int, arcs,
                                     s_max::Union{Real,AbstractVector}; nw::Int)
-    _any_finite(s_max) && is_monitored(nm, e) || return nothing
+    _any_finite(s_max) || return nothing
 
     p_term = var(nm, :p_term; nw)
-    price  = overload_price(nm)
 
-    price === nothing &&
-        return [constrain!(nm, :cstr_edge_rating, (e, t),
-                           JuMP.@build_constraint(-_rating_at(s_max, t) <= p_term[a] <= _rating_at(s_max, t)); nw)
-                for (t, a) in enumerate(arcs) if isfinite(_rating_at(s_max, t))]
-
-    ol = variable_edge_overload!(nm, e; nw)
-
-    return [(constrain!(nm, :cstr_edge_overload, (e, t, :pos),
-                        JuMP.@build_constraint(p_term[a] - ol <= _rating_at(s_max, t)); nw),
-             constrain!(nm, :cstr_edge_overload, (e, t, :neg),
-                        JuMP.@build_constraint(-p_term[a] - ol <= _rating_at(s_max, t)); nw))
+    return [constrain!(nm, :cstr_edge_rating, (e, t),
+                       JuMP.@build_constraint(-_rating_at(s_max, t) <= p_term[a] <= _rating_at(s_max, t)); nw)
             for (t, a) in enumerate(arcs) if isfinite(_rating_at(s_max, t))]
 end
 
@@ -451,8 +385,7 @@ formulation, where the limit is already linear,
 \\theta^{\\text{min}}_{e} \\le v^{\\text{a}}_{i} - v^{\\text{a}}_{j} \\le \\theta^{\\text{max}}_{e} .
 ```
 
-Skipped where the data leaves it unbounded. The angle limit is not congestion, so
-it holds whether or not the problem watches the edge, see [`is_monitored`](@ref).
+Skipped where the data leaves it unbounded.
 """
 function fnct_edge_angle_difference_linear!(nm::NetworkModel, a_fr::Arc, a_to::Arc,
                                              v_angl_min::Real, v_angl_max::Real; nw::Int)
@@ -507,33 +440,12 @@ function solution_edge(nm::NetworkModel{P,F}, nw::Int; only::Union{Bool,Set{Int}
                 terminals[string(a.terminal)] = terminal
             end
             entry = Dict{String,Any}("terminal" => terminals)
-            _solution_edge_overload!(entry, nm, e, nw)
             solution_edge!(entry, nm, T, e, nw)
             sol[string(e)] = entry
         end
     end
 
     return sol
-end
-
-"""
-    _solution_edge_overload!(entry, nm, e, nw)
-
-Record how far past its rating edge `e` was run, where the problem priced that
-rather than forbidding it.
-
-Reported for every monitored edge that has a rating, including the ones the
-answer left at zero: the overload volume is an output of the problem, and an
-edge missing from the result reads as *not asked*, not as *asked and clear*.
-"""
-function _solution_edge_overload!(entry::Dict{String,Any}, nm::NetworkModel, e::Int, nw::Int)
-    haskey(var(nm; nw), :s_ovl) || return nothing
-    s_ovl = var(nm, :s_ovl; nw)
-    haskey(s_ovl, e) || return nothing
-
-    entry["s_ovl"] = JuMP.value(s_ovl[e])
-
-    return nothing
 end
 
 "add the type specific entries of edge `e` to its solution dictionary"
@@ -560,7 +472,6 @@ function solution_edge(nm::NetworkModel{P,F}, nw::Int; only::Union{Bool,Set{Int}
                 terminals[string(a.terminal)] = terminal
             end
             entry = Dict{String,Any}("terminal" => terminals)
-            _solution_edge_overload!(entry, nm, e, nw)
             solution_edge!(entry, nm, T, e, nw)
             sol[string(e)] = entry
         end

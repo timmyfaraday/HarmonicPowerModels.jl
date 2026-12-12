@@ -10,12 +10,13 @@
 ################################################################################
 # Changelog:                                                                   #
 # v0.4.0 - copied from NetworkModelBuilder.jl 3520cef                          #
+# v0.4.0 - redispatch and rolling horizon cut                                  #
 ################################################################################
 
-# A model built for one window of a rolling horizon is very nearly the model the
-# next window needs: the same variables, the same constraints between them, and
-# different numbers in them. Throwing it away and building it again is most of
-# what a roll spends its time on, and it throws away the solver's basis with it.
+# A model built for one set of data is very nearly the model the next set
+# needs: the same variables, the same constraints between them, and different
+# numbers in them. Throwing it away and building it again is most of what a
+# sequence of solves spends its time on, and it throws away the solver's basis.
 #
 # Rather than carry a second set of methods that write those numbers into an
 # existing model — one per component per formulation, to be kept in step with
@@ -89,7 +90,7 @@ function constrain!(nm::NetworkModel, key::Symbol, id, c::JuMP.ScalarConstraint;
     index     = JuMP.index(ref)
     changed   = false
 
-    # most of what a window is asked is what the last one was asked. Writing a
+    # most of what a model is asked is what it was last asked. Writing a
     # row the solver already holds costs more than adding one, so the ones that
     # did not move are left alone — which is the difference between this being
     # worth doing and not
@@ -152,7 +153,7 @@ a problem that fixes a switch to its position and one that leaves it free then
 build the same model.
 
 `lower` and `upper` are dropped where they are `nothing` or not finite, so a
-limit that was `1.0` in one window and `Inf` in the next leaves the variable
+limit that was `1.0` in one build and `Inf` in the next leaves the variable
 free rather than bounded by infinity. `fix` pins the variable outright, as a
 load flow does to a generator setpoint, and releases it where it is `nothing`.
 """
@@ -263,8 +264,8 @@ Bring the bounds of variable `v` to what the arguments say, adding, moving and
 removing them as needed, and return `v`.
 
 A bound that is `nothing` or not finite is removed rather than set to infinity,
-which is what lets a limit come and go between two windows of a rolling horizon
-without the variable being left pinned by the one it had before.
+which is what lets a limit come and go between two builds of a model without
+the variable being left pinned by the one it had before.
 """
 function bound!(v::JuMP.VariableRef; lower = nothing, upper = nothing, fix = nothing)
     if fix !== nothing
@@ -332,9 +333,7 @@ second time, against different numbers.
 constraints between them — which is [`same_structure`](@ref) asked of every
 network index. Nothing here checks that, because the caller is in a position to
 know it cheaply and this is not: handing in data of a different shape leaves the
-model holding constraints belonging to the data it had before, silently. A
-rolling horizon asks the question once per window and rebuilds where the answer
-is no, see [`solve_rolling_horizon`](@ref).
+model holding constraints belonging to the data it had before, silently.
 """
 function update_model!(nm::NetworkModel, data::NetworkData)
     nw_ids(data) == nm.nws ||
