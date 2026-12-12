@@ -115,7 +115,18 @@
 # 85 h, i.e., the published time is in hours), max. eff. (4.6 h) and maximin,  #
 # and with NUMERICAL_ERROR for KS barg. The stored abs. eq. point is           #
 # infeasible, e.g., 15.9 pu at bus 448 at h = 8, so 3.59 is no valid hosting   #
-# capacity. The max. eff. gap equals that of instance (i), see below.          #
+# capacity. The max. eff. gap has the causes of instance (i), see below: with  #
+# the paper's generator model, global angles, unscaled bus shunts and no       #
+# coupler merge (side script, Clarabel, rule "paper", 12 December 2026),       #
+# instance (ii) gives, objective / Xi [pu] / time [min]:                       #
+#   abs. eq.         12.20 / 12.20 / 43               (published 3.59)         #
+#   max. eff.        601.74 / 601.74 / 30             (published 575.70)       #
+#   maximin          0.0385 / 382.27 / 42 (a)                                  #
+#   KS barg.         2.10 / 44.73 / 50 (a)                                     #
+# The max. eff. optimum lies 4.5 % above the published value, at a feasible    #
+# point (largest harmonic rms voltage 0.056 pu), so the published run most     #
+# likely stopped short of the optimum. Under every principle the paper's       #
+# set-up raises Xi, by 7 to 50 %.                                              #
 #                                                                              #
 # 1) Vector groups. The paper assigns YNyn0 when the primary voltage is at     #
 #    least 30 kV and YNd11 otherwise, which on this case gives YNyn0 for all   #
