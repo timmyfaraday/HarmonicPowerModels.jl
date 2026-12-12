@@ -144,6 +144,20 @@
 #   + both                               13.31      633.36                     #
 #   + both + unscaled bus shunts         12.77      629.16                     #
 #   published (Gurobi)                   13.07      630.02                     #
+# Without the coupler merge of 7), max. eff. gives 629.25. The angle reference #
+# adds about 130 and the generator model about 65, more together than apart,   #
+# as they interact; the shunt scaling of 9) takes off about 4. Our shortfall   #
+# sat at the odd harmonics, e.g., the total unit current at h = 13 was 21.0    #
+# against 33.4 stored, which the angle reference explains, while h = 2         #
+# matched (6.31 against 6.34). The abs. eq. residual of 2.3 % is within the    #
+# objective error of Gurobi at BarConvTol 1e-4, see 6). The bus ihd limits are #
+# the same in both codes, ihdmax times the fundamental vm, and the paper's     #
+# operating point also used [0.9, 1.1] pu. Each of the three choices of this   #
+# script is the more physical one, so its lower capacity is a modelling        #
+# choice, not an error. In the stored solution of the paper the generator      #
+# currents were not linked to the network (no generator current constraint),   #
+# so they sat at arbitrary values of up to 15 pu, without effect on the        #
+# capacity.                                                                    #
 # 3) Generators. The paper does not state a harmonic generator model. The code #
 #    used for the paper (large-case-journal 3b543bd) added a frequency-        #
 #    independent shunt susceptance b = -1 / xd, xd = 1 / Snom on the system    #
@@ -155,6 +169,9 @@
 # 5) Harmonic angle reference. Since the paper, harmonic angles are by default #
 #    relative to each unit's own fundamental voltage (local reference), rather #
 #    than to the reference bus (global reference, used in the paper).          #
+#    The code used for the paper put every unit at angle 0 in the network      #
+#    frame, e.g., all 378 active units at h = 5. The local reference spreads   #
+#    them from -61 to 152 degrees, so their injections cancel less.            #
 # 6) Solver. The values above were computed with Clarabel. It needs a          #
 #    reduced-accuracy gap tolerance of 1e-3, otherwise it reports a numerical  #
 #    error on abs. eq. and maximin, although these converge to a relative gap  #
@@ -181,6 +198,9 @@
 #    Change j) raises its rating, so the instance stays comparable with the    #
 #    paper. With the source rating and Clarabel, the transformer limits lower  #
 #    the maximum efficiency capacity of rule "secondary" from 393.36 to 379.22.#
+# 9) Bus shunts. Since the paper, replicate scales a capacitive bus shunt      #
+#    with h and an inductive one with 1/h. The code used for the paper kept    #
+#    them at their fundamental value.                                          #
 #                                                                              #
 ################################################################################
 # Changelog:                                                                   #
