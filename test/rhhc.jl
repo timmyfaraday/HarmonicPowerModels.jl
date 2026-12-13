@@ -1,0 +1,95 @@
+################################################################################
+# HarmonicPowerModels.jl                                                       #
+# Steady-state power system optimization with power harmonics.                 #
+# See http://github.com/timmyfaraday/HarmonicPowerModels.jl                    #
+################################################################################
+# Authors: Tom Van Acker                                                       #
+################################################################################
+# Changelog:                                                                   #
+# v0.4.0 - the robust hosting capacity                                         #
+################################################################################
+
+"the responses of `resp` as one vector, to compare two systems"
+flat_responses(resp) = reduce(vcat, [vcat((r.response[c] for c in sort!(collect(keys(r.response))))...) for r in resp])
+
+@testset "robust hosting capacity" begin
+    H    = [1, 5, 7]
+    data = quiet(() -> harmonic_data(zero_sequence_standins!(read_case(hpm_case("industrial_network_hhc")));
+                                     harmonics = H))
+    fp   = fundamental_point(data, OPTIMIZER)
+    hd   = harmonics_only(data)
+
+    spread = AngleUncertainty(; support = Dict(5 => (-0.4, 0.4), 7 => (-0.6, 0.6)),
+                                shape = (2.0, 2.0), centre = ReferenceCentre())
+    bound  = CantelliBound(0.05)
+    cables = [2, 3]
+    box    = ParameterBox(:kR => (1.0, 0.9, 1.2), :kC => (1.0, 0.7, 1.3))
+    lines  = UncertainLines(box, p -> Dict(e => ScaledLine(LumpedLine(); r = p.kR, b = p.kC) for e in cables))
+
+    @testset "the box" begin
+        @test_throws DomainError ParameterBox(:a => (2.0, 0.0, 1.0))
+        @test_throws ArgumentError ParameterBox(:a => (1.0, 0.0, 2.0, :cubic))
+        @test_throws DomainError ParameterBox(:a => (1.0, 0.0, 2.0, :log))
+        @test latent(box, [-1.0, 1.0]) == (kR = 0.9, kC = 1.3)
+        @test collect(latent(box, nominal_latent(box))) ≈ box.nominal
+        logbox = ParameterBox(:ρ => (100.0, 10.0, 1000.0, :log))
+        @test latent(logbox, nominal_latent(logbox)).ρ ≈ 100.0
+        pts = background_points(box, 64)
+        @test length(pts) == 64 && all(ξ -> all(x -> -1 <= x <= 1, ξ), pts)
+        @test background_points(box, 8; seed = 1) != background_points(box, 8; seed = 2)
+    end
+
+    @testset "the data at a point" begin
+        row = hd.ext[:case]["branch"][2]
+        @test line_parameters(ScaledLine(LumpedLine()), row, 5, PositiveSequence()) ==
+              line_parameters(LumpedLine(), row, 5, PositiveSequence())
+        at = data_at(hd, lines, [1.0, -1.0])
+        br, br0 = edges(network(at))[2], edges(network(hd))[2]
+        for n in nw_ids(hd)
+            @test nw_value(dimension(hd), br.r, n) ≈ 1.2 .* nw_value(dimension(hd), br0.r, n)
+            @test nw_value(dimension(hd), br.b_shnt, n) ≈ 0.7 .* nw_value(dimension(hd), br0.b_shnt, n)
+            @test nw_value(dimension(hd), br.x, n) == nw_value(dimension(hd), br0.x, n)
+        end
+        @test edges(network(at))[1] === edges(network(hd))[1]
+        @test_throws ArgumentError data_at(hd, UncertainLines(box, p -> Dict(99 => LumpedLine())), [0.0, 0.0])
+    end
+
+    @testset "the response system is the network equations, updated in place" begin
+        sys = ResponseSystem(hd, fp)
+        @test size(sys.A, 1) == size(sys.A, 2)
+        for ξ in ([1.0, -1.0], [-0.3, 0.8], [0.0, 0.0])
+            at = data_at(hd, lines, ξ)
+            update_system!(sys, at)
+            @test flat_responses(limit_responses(sys)) ≈ flat_responses(limit_responses(at, fp)) rtol = 1e-10
+        end
+        @test length(limit_responses(sys; only = 2)) == 1
+    end
+
+    @testset "the cutting set" begin
+        # a box of one point is the reduced stochastic hosting capacity
+        fixed = UncertainLines(ParameterBox(:kR => (1.0, 1.0, 1.0)),
+                               p -> Dict(e => ScaledLine(LumpedLine(); r = p.kR) for e in cables))
+        red = solve_shhc_reduced(data, CONIC, fp, spread; bound)
+        one = solve_rhhc(data, CONIC, fp, spread, fixed; bound, nbackground = 4)
+        @test one["signed_off"]
+        @test one["iterations"] == 1
+        @test one["lower_bound"] ≈ red["objective"] rtol = 1e-6
+
+        rob = solve_rhhc(data, CONIC, fp, spread, lines; bound, nbackground = 32, posterior = 64)
+        @test rob["termination_status"] in (JuMP.OPTIMAL, JuMP.ALMOST_OPTIMAL)
+        @test rob["signed_off"]
+        @test rob["lower_bound"] <= rob["upper_bound"] * (1 + 1e-9)
+        @test rob["upper_bound"] <= red["objective"] * (1 + 1e-6)
+        @test rob["gap"] <= 1e-3
+        @test rob["posterior"].max_violation <= 1e-3
+        @test Set(keys(rob["solution"]["i_unit_magn"])) == Set([5, 7])
+
+        # every vertex holds the robust solution
+        rs = rob["setup"]
+        g  = [rob["solution"]["i_unit_magn"][rs.order[c]]^2 for c in rs.coords]
+        for ξ in ([-1.0, -1.0], [-1.0, 1.0], [1.0, -1.0], [1.0, 1.0])
+            ms = point_moments(rs, ξ)
+            @test all(j -> rs.rhs[j] <= 0 || _HPM._violation(ms[j], rs, j, g) <= 1e-3, eachindex(ms))
+        end
+    end
+end

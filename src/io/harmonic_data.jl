@@ -217,8 +217,10 @@ end
 The [`NetworkVector`](@ref) of `f(h, sequence)` over the network indices, or the
 plain value where `f` gives the same value at every harmonic.
 """
-function _per_harmonic(f, hb::_HarmonicBuild)
-    values = [f(harmonic_order(hb.dim, n), harmonic_sequence(hb.dim, n)) for n in nw_ids(hb.dim)]
+_per_harmonic(f, hb::_HarmonicBuild) = _per_harmonic(f, hb.dim)
+
+function _per_harmonic(f, dim::Dimension)
+    values = [f(harmonic_order(dim, n), harmonic_sequence(dim, n)) for n in nw_ids(dim)]
     return allequal(values) ? first(values) : NetworkVector(values)
 end
 
@@ -347,15 +349,9 @@ function _harmonic_branches!(hb::_HarmonicBuild, line_model::AbstractLineModel,
         in_svc = row["status"] > 0
         open0  = _zero_sequence_open(row)
 
-        # a branch that carries nothing at a harmonic keeps its fundamental π-section there
-        pi = _per_harmonic(hb) do h, s
-            s isa ZeroSequence && open0 ? line_parameters(model, row, 1, PositiveSequence()) :
-                                          line_parameters(model, row, h, s)
-        end
-        part(k) = pi isa NetworkVector ? NetworkVector([p[k] for p in pi.data]) : pi[k]
-
+        r, x, g, b = _line_pi(hb.dim, row, model)
         hb.E[e] = Branch(; id = e, name = "branch $e", terminals = [f, t],
-                         r = part(1), x = part(2), g_shnt = part(3), b_shnt = part(4),
+                         r, x, g_shnt = g, b_shnt = b,
                          v_angl_min = _angle_limit(hb, row, "angmin", -1),
                          v_angl_max = _angle_limit(hb, row, "angmax", +1),
                          status = _per_harmonic((h, s) -> in_svc && !(s isa ZeroSequence && open0), hb),
@@ -365,6 +361,25 @@ function _harmonic_branches!(hb::_HarmonicBuild, line_model::AbstractLineModel,
     end
 
     return nothing
+end
+
+"""
+    _line_pi(dim, row, model)
+
+The π-section `(r, x, g, b)` of the branch `row` under the line model `model`
+at every harmonic of `dim`, each a [`NetworkVector`](@ref) where it varies. A
+branch that carries no zero-sequence current keeps its fundamental π-section at
+the triplen harmonics, where it is out of service.
+"""
+function _line_pi(dim::Dimension, row::Dict{String,Any}, model::AbstractLineModel)
+    open0 = _zero_sequence_open(row)
+    pi    = _per_harmonic(dim) do h, s
+        s isa ZeroSequence && open0 ? line_parameters(model, row, 1, PositiveSequence()) :
+                                      line_parameters(model, row, h, s)
+    end
+    part(k) = pi isa NetworkVector ? NetworkVector([p[k] for p in pi.data]) : pi[k]
+
+    return part(1), part(2), part(3), part(4)
 end
 
 "the angle difference limit of a branch row at the fundamental, none at the harmonics"

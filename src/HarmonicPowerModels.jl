@@ -20,6 +20,7 @@
 # v0.4.0 - polynomial chaos, moments and chance bounds                         #
 # v0.4.0 - the stochastic hosting capacity                                     #
 # v0.4.0 - its reduction on the responses of the limits                        #
+# v0.4.0 - the robust hosting capacity                                         #
 ################################################################################
 
 module HarmonicPowerModels
@@ -31,6 +32,7 @@ module HarmonicPowerModels
     import MathOptInterface as MOI
     import PolyChaos
     import Random
+    import SparseArrays
     import Printf
 
     # pkg constants
@@ -102,6 +104,11 @@ module HarmonicPowerModels
     include("io/case.jl")
     include("io/line_model.jl")
     include("io/harmonic_data.jl")
+
+    # include — robust hosting capacity, depending on the line models
+    include("robust/box.jl")
+    include("robust/dictionary.jl")
+    include("robust/cutting_set.jl")
 
     # export — paths
     export BASE_DIR

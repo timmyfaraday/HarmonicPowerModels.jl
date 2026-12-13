@@ -7,9 +7,10 @@
 ################################################################################
 # Changelog:                                                                   #
 # v0.4.0 - line models: the π-section parameters of a branch per harmonic     #
+# v0.4.0 - from v0.3.0 ScaledBranchModel: a scaled line model                 #
 ################################################################################
 
-export AbstractLineModel, LumpedLine, ExactPiLine, PerLengthLine
+export AbstractLineModel, LumpedLine, ExactPiLine, PerLengthLine, ScaledLine
 export line_parameters
 
 ################################################################################
@@ -97,6 +98,31 @@ function line_parameters(m::PerLengthLine, ::Dict{String,Any}, h::Integer, seq::
     z, y = m.zy(h * m.f1, seq)
     zp, yp = _exact_pi(z * m.length / m.z_base, y * m.length * m.z_base)
     return (real(zp), imag(zp), real(yp), imag(yp))
+end
+
+"""
+    ScaledLine(line; r = 1.0, x = 1.0, g = 1.0, b = 1.0)
+
+The π-section of the line model `line` with its series resistance and
+reactance and its shunt conductance and susceptance scaled by the factors `r`,
+`x`, `g` and `b` at every harmonic: a cable of uncertain parameters, or of an
+uncertain length when every factor is that length's ratio. With every factor 1
+it is `line`.
+"""
+struct ScaledLine{L<:AbstractLineModel} <: AbstractLineModel
+    line::L
+    r   ::Float64
+    x   ::Float64
+    g   ::Float64
+    b   ::Float64
+end
+
+ScaledLine(line::AbstractLineModel; r::Real = 1.0, x::Real = 1.0, g::Real = 1.0, b::Real = 1.0) =
+    ScaledLine(line, Float64(r), Float64(x), Float64(g), Float64(b))
+
+function line_parameters(m::ScaledLine, row::Dict{String,Any}, h::Integer, seq::AbstractSequence)
+    r, x, g, b = line_parameters(m.line, row, h, seq)
+    return (m.r * r, m.x * x, m.g * g, m.b * b)
 end
 
 """

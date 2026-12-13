@@ -137,14 +137,15 @@ end
 ################################################################################
 
 """
-    _reduced_program(limits, factors, U, optimizer)
+    _reduced_program(limits, factors, U, optimizer) -> (model, I, S)
 
 The program of the header of this file over the [`LimitMoments`](@ref)
 `limits`, each held by the chance factor in `factors`, with `U[c]` the number
-of sources at coordinate `c`. The variables are scaled, `I_c = s_c I'_c` with
+of sources at coordinate `c`; `I[c]` the magnitude at coordinate `c` and `S`
+the scale of the objective. The variables are scaled, `I_c = s_c I'_c` with
 `s_c` the largest `I_c` the means alone allow, and every row is divided by its
 bound: unscaled, `g_c` is of the order of `1e-7` pu, the tolerance of a conic
-solver.
+solver. More limits join it by [`_chance_row!`](@ref).
 """
 function _reduced_program(limits::Vector{LimitMoments}, factors::Vector{Float64},
                           U::Dict{Int,Int}, optimizer)
@@ -159,23 +160,9 @@ function _reduced_program(limits::Vector{LimitMoments}, factors::Vector{Float64}
     for c in cs
         JuMP.@constraint(model, [gp[c], 0.5, Ip[c]] in JuMP.RotatedSecondOrderCone())
     end
-    g(c) = s[c]^2 * gp[c]
-
+    model[:g] = Dict(c => s[c]^2 * gp[c] for c in cs)
     for (l, λ) in zip(limits, factors)
-        E = JuMP.@expression(model, sum(μ * g(c) for (c, μ) in l.mean; init = 0.0))
-        if l.rhs <= 0
-            @warn "the fundamental point takes $(l.name) $(l.key) to its limit, the harmonics have no room left there" maxlog = 10
-            JuMP.@constraint(model, E <= l.rhs)
-            continue
-        end
-        σ = 1 / l.rhs
-        if λ <= 0 || isempty(l.spread)
-            JuMP.@constraint(model, σ * E <= 1)
-            continue
-        end
-        k = length(first(values(l.spread)))
-        V = [JuMP.@expression(model, sum(v[j] * g(c) for (c, v) in l.spread)) for j in 1:k]
-        JuMP.@constraint(model, [σ * (l.rhs - E) / λ; σ .* V] in JuMP.SecondOrderCone())
+        _chance_row!(model, l, λ)
     end
 
     S = sum(U[c] * s[c] for c in cs; init = 0.0)
@@ -183,6 +170,29 @@ function _reduced_program(limits::Vector{LimitMoments}, factors::Vector{Float64}
     JuMP.@objective(model, Max, sum(U[c] * s[c] / S * Ip[c] for c in cs; init = 0.0))
 
     return model, Dict(c => s[c] * Ip[c] for c in cs), S
+end
+
+"""
+    _chance_row!(model, limit, λ)
+
+Add the chance constraint `E[X] + λ √Var[X] ≤ rhs` of the [`LimitMoments`](@ref)
+`limit` to a reduced program, see [`_reduced_program`](@ref), divided by its
+bound: a second order cone, or a linear row where it has no variance. A bound
+the fundamental already takes holds the harmonics at zero there.
+"""
+function _chance_row!(model::JuMP.Model, l::LimitMoments, λ::Real)
+    g = model[:g]
+    E = JuMP.@expression(model, sum(μ * g[c] for (c, μ) in l.mean; init = 0.0))
+    if l.rhs <= 0
+        @warn "the fundamental point takes $(l.name) $(l.key) to its limit, the harmonics have no room left there" maxlog = 10
+        return JuMP.@constraint(model, E <= l.rhs)
+    end
+    σ = 1 / l.rhs
+    (λ <= 0 || isempty(l.spread)) && return JuMP.@constraint(model, σ * E <= 1)
+    k = length(first(values(l.spread)))
+    V = [JuMP.@expression(model, sum(v[j] * g[c] for (c, v) in l.spread)) for j in 1:k]
+
+    return JuMP.@constraint(model, [σ * (l.rhs - E) / λ; σ .* V] in JuMP.SecondOrderCone())
 end
 
 "the number of sources in service at every harmonic coordinate of `data`"
@@ -222,17 +232,15 @@ end
 
 """
     solve_shhc_reduced(data, optimizer, fundamental, angles; moments = ExpansionMoments(),
-                       angle_reference = LocalAngle(), bound = CantelliBound(0.05),
-                       response_optimizer = optimizer)
+                       angle_reference = LocalAngle(), bound = CantelliBound(0.05))
 
 Solve the reduced stochastic hosting capacity under [`AbsoluteEquality`](@ref)
 over the harmonics of `data`, see [`harmonics_only`](@ref), around the
 [`FundamentalPoint`](@ref) `fundamental` with the random angles `angles`, an
 [`AngleUncertainty`](@ref), see the header of this file (D10). `moments` is an
 [`AbstractMomentModel`](@ref) and `bound` the [`AbstractChanceBound`](@ref)
-every limit holds by. `optimizer` takes second order cones, e.g., Clarabel,
-and `response_optimizer` solves the linear system of the responses, see
-[`limit_responses`](@ref).
+every limit holds by. `optimizer` takes second order cones, e.g., Clarabel.
+The responses need no solver, see [`limit_responses`](@ref).
 
 With [`ExpansionMoments`](@ref) the program is the full stochastic model under
 absolute equality, see [`solve_shhc`](@ref), solved as a convex one. The
@@ -242,11 +250,10 @@ result holds the magnitude every source draws per order under
 function solve_shhc_reduced(data::NetworkData, optimizer, fundamental::FundamentalPoint, angles::AngleUncertainty;
                             moments::AbstractMomentModel = ExpansionMoments(),
                             angle_reference::AbstractAngleReference = LocalAngle(),
-                            bound::AbstractChanceBound = CantelliBound(0.05),
-                            response_optimizer = optimizer)
+                            bound::AbstractChanceBound = CantelliBound(0.05))
     hd     = harmonics_only(data)
     setup  = pce_setup(hd, angles, fundamental, angle_reference, bound)
-    limits = limit_moments(limit_responses(hd, response_optimizer, fundamental), moments, setup, angles)
+    limits = limit_moments(limit_responses(hd, fundamental), moments, setup, angles)
 
     return first(_solve_reduced(_orders(hd), _sources_per_harmonic(hd), limits,
                                 fill(risk_factor(bound), length(limits)), optimizer))
@@ -318,7 +325,7 @@ end
     solve_shhc_calibrated(data, optimizer, fundamental, angles; ε = 0.05,
                           moments = ExpansionMoments(), angle_reference = LocalAngle(),
                           samples = 20_000, iterations = 6, tol = 1e-3,
-                          rng = Random.default_rng(), response_optimizer = optimizer)
+                          rng = Random.default_rng())
 
 [`solve_shhc_reduced`](@ref) with every limit held at risk `ε` by its own,
 empirical, factor `λ*`: the factor with which the bound on the moments in use
@@ -336,13 +343,13 @@ function solve_shhc_calibrated(data::NetworkData, optimizer, fundamental::Fundam
                                ε::Real = 0.05, moments::AbstractMomentModel = ExpansionMoments(),
                                angle_reference::AbstractAngleReference = LocalAngle(),
                                samples::Int = 20_000, iterations::Int = 6, tol::Real = 1e-3,
-                               rng = Random.default_rng(), response_optimizer = optimizer)
+                               rng = Random.default_rng())
     start     = GaussianBound(ε)
     hd        = harmonics_only(data)
     order     = _orders(hd)
     U         = _sources_per_harmonic(hd)
     setup     = pce_setup(hd, angles, fundamental, angle_reference, start)
-    responses = limit_responses(hd, response_optimizer, fundamental)
+    responses = limit_responses(hd, fundamental)
     limits    = limit_moments(responses, moments, setup, angles)
     draws     = _sample_squares(responses, setup, angles, order, samples, rng)
 

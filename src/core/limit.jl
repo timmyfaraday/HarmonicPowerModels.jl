@@ -154,12 +154,11 @@ end
     limit_ids(dim, n)
 
 The network indices one limit spans from `n`: those that share every coordinate
-of `n` but the harmonic one, the `:pce` one where the harmonics are random,
-see [`StochasticHostingCapacityProblem`](@ref), and the `:source` one where
-they are the response to each source, see [`HarmonicResponseProblem`](@ref).
+of `n` but the harmonic one, and the `:pce` one where the harmonics are random,
+see [`StochasticHostingCapacityProblem`](@ref).
 """
 function limit_ids(dim::Dimension, n::Int)
-    spans = Dict(name => 1:dim_length(dim, name) for name in (:harmonic, :pce, :source) if has_dim(dim, name))
+    spans = Dict(name => 1:dim_length(dim, name) for name in (:harmonic, :pce) if has_dim(dim, name))
 
     return similar_ids(dim, n; spans...)
 end
