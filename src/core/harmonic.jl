@@ -7,12 +7,14 @@
 ################################################################################
 # Changelog:                                                                   #
 # v0.4.0 - harmonic problem and formulation types, the harmonic dimension      #
+# v0.4.0 - the response problem of the reduced stochastic hosting capacity     #
 ################################################################################
 
 export HarmonicIVRFormulation
 export AbstractHostingCapacityProblem
 export HarmonicPowerFlowProblem, HarmonicOptimalPowerFlowProblem
 export HostingCapacityProblem, StochasticHostingCapacityProblem, RobustHostingCapacityProblem
+export HarmonicResponseProblem
 export AbstractSequence, PositiveSequence, NegativeSequence, ZeroSequence
 export harmonic_dimension, harmonic_order, harmonic_sequence, harmonic_ids, fundamental_id
 export is_fundamental
@@ -77,6 +79,18 @@ every point of a box of uncertain network parameters, solved by a cutting set
 whose parameter points are coordinates of the `:scenario` dimension.
 """
 abstract type RobustHostingCapacityProblem <: AbstractHostingCapacityProblem end
+
+"""
+    HarmonicResponseProblem <: AbstractHostingCapacityProblem
+
+The response of every limited quantity at every harmonic to a unit current of
+each harmonic source alone, one source per coordinate of the `:source`
+dimension, around a fundamental that is data. A linear system: the network
+equations of the hosting capacity, without its principle or objective. The
+reduced stochastic hosting capacity is built from it, see
+[`limit_responses`](@ref).
+"""
+abstract type HarmonicResponseProblem <: AbstractHostingCapacityProblem end
 
 ################################################################################
 # Formulation types                                                            #

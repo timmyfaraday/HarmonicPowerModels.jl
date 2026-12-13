@@ -25,7 +25,7 @@
 ################################################################################
 
 export AbstractAngleCentre, RangeCentre, ReferenceCentre, TypeGerm, AngleUncertainty
-export PCESetup, pce_setup, add_pce_dimension, pce_row, mean_id, is_mean
+export PCESetup, pce_setup, add_pce_dimension, pose_over, pce_row, mean_id, is_mean
 
 ################################################################################
 # The angles of the harmonic sources — data                                    #
@@ -179,7 +179,7 @@ the limits held by the [`AbstractChanceBound`](@ref) `bound`.
 function pce_setup(data::NetworkData, au::AngleUncertainty, fundamental::FundamentalPoint,
                    angle_reference::AbstractAngleReference, bound::AbstractChanceBound)
     dim     = dimension(data)
-    sources = sort!(unique(u for n in nw_ids(data) for u in ids(network(data), HarmonicSource; nw = n)))
+    sources = harmonic_sources(data)
     isempty(sources) && throw(ArgumentError("the data hold no harmonic source in service"))
     all(u -> u in sources, (u for t in au.types for u in t.units)) ||
         throw(ArgumentError("a converter type lists a unit that is not a harmonic source in service"))
@@ -251,17 +251,26 @@ dimension is the slowest varying one, and every component holds at a
 coordinate of `:pce` what it held at the same other coordinates: the network
 is deterministic, only the harmonic sources are not.
 """
-function add_pce_dimension(data::NetworkData, setup::PCESetup)
-    dim     = dimension(data)
-    props   = [Dict{Symbol,Any}(:k => k) for k in setup.rows]
-    pce     = add_dimension(dim, :pce, length(props); properties = props)
-    sources = [only(nw_ids(dim; Base.structdiff(coordinates(pce, m), NamedTuple{(:pce,)})...))
-               for m in nw_ids(pce)]
+add_pce_dimension(data::NetworkData, setup::PCESetup) =
+    pose_over(data, :pce, [Dict{Symbol,Any}(:k => k) for k in setup.rows])
 
-    I = Dict{Int,AbstractNode}(i => _slice(c, dim, sources) for (i, c) in nodes(network(data)))
-    E = Dict{Int,AbstractEdge}(e => _slice(c, dim, sources) for (e, c) in edges(network(data)))
-    U = Dict{Int,AbstractUnit}(u => _slice(c, dim, sources) for (u, c) in units(network(data)))
-    net = Network(I, E, U; dim = pce, ext = deepcopy(network(data).ext))
+"""
+    pose_over(data, name, properties)
+
+`data` posed over one more dimension, `name`, the slowest varying one, with a
+coordinate per entry of `properties`. Every component holds at a coordinate of
+`name` what it held at the same other coordinates.
+"""
+function pose_over(data::NetworkData, name::Symbol, properties::Vector{Dict{Symbol,Any}})
+    dim  = dimension(data)
+    over = add_dimension(dim, name, length(properties); properties)
+    from = [only(nw_ids(dim; Base.structdiff(coordinates(over, m), NamedTuple{(name,)})...))
+            for m in nw_ids(over)]
+
+    I = Dict{Int,AbstractNode}(i => _slice(c, dim, from) for (i, c) in nodes(network(data)))
+    E = Dict{Int,AbstractEdge}(e => _slice(c, dim, from) for (e, c) in edges(network(data)))
+    U = Dict{Int,AbstractUnit}(u => _slice(c, dim, from) for (u, c) in units(network(data)))
+    net = Network(I, E, U; dim = over, ext = deepcopy(network(data).ext))
 
     return NetworkData(net; name = data.name, s_base_mva = s_base_mva(data), ext = deepcopy(data.ext))
 end

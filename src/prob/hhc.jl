@@ -139,7 +139,7 @@ end
 Maximize the hosting capacity as the fairness principle of the model measures
 it, see [`AbstractFairnessPrinciple`](@ref).
 """
-objective(nm::NetworkModel{P,F}) where {P<:AbstractHostingCapacityProblem,F} =
+objective(nm::NetworkModel{P,F}) where {P<:AbstractHostingCapacityProblem,F<:AbstractFormulationType} =
     JuMP.@objective(nm.model, Max, _hosting_capacity(nm, fairness_principle(nm)))
 
 "the measure of the hosting capacity a principle maximizes"
@@ -236,11 +236,13 @@ expansion, the harmonic sources decide their magnitude at the mean and draw
 their random angle, see [`fnct_unit_coupling`](@ref), and the limits are chance
 constraints. The program is then a nonconvex quadratic one.
 
+The response problem is the same model over the `:source` dimension, without
+principle or objective, see [`limit_responses`](@ref).
+
 The voltage magnitude and edge rating limits of a dispatch problem are left
 out: they are limits of the fundamental, which is data here.
 """
-function build_model!(nm::NetworkModel{P,F}
-                     ) where {P<:Union{HostingCapacityProblem,StochasticHostingCapacityProblem},F<:HarmonicIVRFormulation}
+function build_model!(nm::NetworkModel{P,F}) where {P<:AbstractHostingCapacityProblem,F<:HarmonicIVRFormulation}
     for n in nw_ids(nm)
         variable_node_voltage(nm; nw = n)
         variable_edge(nm; nw = n)

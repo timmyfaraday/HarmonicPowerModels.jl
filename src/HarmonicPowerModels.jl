@@ -19,6 +19,7 @@
 # v0.4.0 - the fundamental point and the hosting capacity                      #
 # v0.4.0 - polynomial chaos, moments and chance bounds                         #
 # v0.4.0 - the stochastic hosting capacity                                     #
+# v0.4.0 - its reduction on the responses of the limits                        #
 ################################################################################
 
 module HarmonicPowerModels
@@ -29,6 +30,7 @@ module HarmonicPowerModels
     import LinearAlgebra
     import MathOptInterface as MOI
     import PolyChaos
+    import Random
     import Printf
 
     # pkg constants
@@ -91,6 +93,8 @@ module HarmonicPowerModels
     include("prob/hopf.jl")
     include("prob/hhc.jl")
     include("prob/shhc.jl")
+    include("prob/response.jl")
+    include("prob/reduction.jl")
 
     # include — input and output
     include("io/common.jl")

@@ -7,6 +7,7 @@
 ################################################################################
 # Changelog:                                                                   #
 # v0.4.0 - the stochastic hosting capacity                                     #
+# v0.4.0 - its reduction on the responses of the limits                        #
 ################################################################################
 
 "the coefficients of the voltage of node `i` at order `h` of a stochastic result, scattered onto the basis"
@@ -20,6 +21,11 @@ function shhc_voltage(res, setup::PCESetup, h, i)
 
     return v
 end
+
+"the magnitudes a stochastic result decided, at the mean, keyed by order and source"
+shhc_magnitudes(res) = Dict((sol["h"], parse(Int, u)) => s["i_unit_magn"]
+                            for sol in values(res["solution"]["nw"]) if sol["k"] == 1
+                            for (u, s) in sol["unit"] if s["type"] == "HarmonicSource")
 
 "the coefficients of `|v|²` from those of `v`"
 shhc_square(setup::PCESetup, v) = galerkin_product(setup.basis, real(v), real(v)) .+
@@ -110,5 +116,43 @@ shhc_square(setup::PCESetup, v) = galerkin_product(setup.basis, real(v), real(v)
                 @test w[1] + λ * sqrt(pce_variance(w, setup.basis)) <= lim.ihd_max[h]^2 * v1 * (1 + 1e-6)
             end
         end
+    end
+
+    @testset "the reduction on the responses of the limits" begin
+        responses = limit_responses(hd, OPTIMIZER, fp)
+        @test !isempty(responses)
+        @test all(r -> all(R -> length(R) == length(harmonic_sources(hd)), values(r.response)), responses)
+
+        det = solve_hhc(data, OPTIMIZER, fp; principle = AbsoluteEquality())
+
+        # a point mass is the deterministic capacity, whatever the moments
+        for moments in (ExpansionMoments(), ExactMoments())
+            red = solve_shhc_reduced(data, CONIC, fp, point; moments, bound, response_optimizer = OPTIMIZER)
+            @test red["termination_status"] == JuMP.OPTIMAL
+            @test red["objective"] ≈ det["objective"] rtol = 1e-4
+        end
+
+        # without recombination the contributions align, which hosts no more than any angles do
+        worst = solve_shhc_reduced(data, CONIC, fp, point; moments = WorstCaseMoments(), response_optimizer = OPTIMIZER)
+        @test worst["termination_status"] == JuMP.OPTIMAL
+        @test worst["objective"] <= det["objective"] * (1 + 1e-4)
+
+        # with a spread angle the reduction is the full model under absolute equality, convex
+        full = solve_shhc(data, OPTIMIZER, fp, spread; principle = AbsoluteEquality(), bound)
+        red  = solve_shhc_reduced(data, CONIC, fp, spread; bound, response_optimizer = OPTIMIZER)
+        @test red["objective"] ≈ full["objective"] rtol = 1e-4
+        for (h, m) in red["solution"]["i_unit_magn"]
+            @test m ≈ shhc_magnitudes(full)[(h, first(harmonic_sources(hd)))] rtol = 1e-3 atol = 1e-8
+        end
+        exact = solve_shhc_reduced(data, CONIC, fp, spread; moments = ExactMoments(), bound, response_optimizer = OPTIMIZER)
+        @test exact["objective"] ≈ red["objective"] rtol = 0.05
+
+        # the empirical factors are no larger than the distribution-free one
+        cal = solve_shhc_calibrated(data, CONIC, fp, spread; samples = 5_000, rng = _HPM.Random.MersenneTwister(1),
+                                    response_optimizer = OPTIMIZER)
+        @test cal["termination_status"] == JuMP.OPTIMAL
+        @test cal["iterations"] >= 1
+        @test all(λ -> 0 <= λ <= risk_factor(bound) + 1e-6, values(cal["factors"]))
+        @test cal["objective"] >= red["objective"] * (1 - 1e-6)
     end
 end

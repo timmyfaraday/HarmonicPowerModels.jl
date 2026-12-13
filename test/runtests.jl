@@ -25,6 +25,7 @@ using Logging
 using Markdown
 using TOML
 
+using Clarabel
 using Ipopt
 using JuMP
 import PowerModels   # `using` would export `parse_file`, `ids`, ... over this package's own
@@ -37,6 +38,9 @@ const OPTIMIZER = JuMP.optimizer_with_attributes(Ipopt.Optimizer,
                                                  "print_level" => 0,
                                                  "tol"         => 1e-9,
                                                  "sb"          => "yes")
+
+"a conic solver, for the reduced stochastic hosting capacity"
+const CONIC = JuMP.optimizer_with_attributes(Clarabel.Optimizer, "verbose" => false)
 
 "the path of a Matpower case in the test data"
 case(name::String) = joinpath(@__DIR__, "data", "matpower", "$name.m")
