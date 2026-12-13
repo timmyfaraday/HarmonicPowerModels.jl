@@ -183,7 +183,7 @@ there, and `rhs` holds what the fundamental leaves, data or a decision.
 The method is the problem's: a deterministic problem writes the sum as it is,
 
 ```math
-\sum_{n} \left(r_{n}^{2} + i_{n}^{2}\right) \le \text{rhs},
+\\sum_{n} \\left(r_{n}^{2} + i_{n}^{2}\\right) \\le \\text{rhs},
 ```
 
 a stochastic one a chance constraint on it, see
@@ -246,7 +246,7 @@ _exceeds(x, bound, what) = nothing
     fnct_limit!(nm, lim::VoltageRMSLimit, fund, hs; nw)
 
 ```math
-\left(v^{\text{min}}_{i}\right)^{2} \le |v_{i,1}|^{2} + \sum_{n} |v_{i,n}|^{2} \le \left(v^{\text{max}}_{i}\right)^{2}.
+\\left(v^{\\text{min}}_{i}\\right)^{2} \\le |v_{i,1}|^{2} + \\sum_{n} |v_{i,n}|^{2} \\le \\left(v^{\\text{max}}_{i}\\right)^{2}.
 ```
 
 A lower bound of zero writes no row, nor does a lower bound where the
@@ -272,7 +272,7 @@ end
     fnct_limit!(nm, lim::VoltageTHDLimit, fund, hs; nw)
 
 ```math
-\sum_{n} |v_{i,n}|^{2} \le \left(\text{THD}^{\text{max}}_{i}\right)^{2} |v_{i,1}|^{2}.
+\\sum_{n} |v_{i,n}|^{2} \\le \\left(\\text{THD}^{\\text{max}}_{i}\\right)^{2} |v_{i,1}|^{2}.
 ```
 """
 function fnct_limit!(nm::NetworkModel{P,F}, lim::VoltageTHDLimit, fund, hs; nw::Int
@@ -291,7 +291,7 @@ end
 For every order `h` that the limit holds, over the indices `n` of that order,
 
 ```math
-\sum_{n : h_{n} = h} |v_{i,n}|^{2} \le \left(\text{IHD}^{\text{max}}_{i,h}\right)^{2} |v_{i,1}|^{2},
+\\sum_{n : h_{n} = h} |v_{i,n}|^{2} \\le \\left(\\text{IHD}^{\\text{max}}_{i,h}\\right)^{2} |v_{i,1}|^{2},
 ```
 
 one index per order in a deterministic problem, one per coefficient of the
@@ -352,7 +352,7 @@ _current_sq(::NetworkModel, lim::CurrentRMSLimit, fp::FundamentalPoint) =
 With `i_n` the sum of the terms of the limit that are in service at `n`,
 
 ```math
-|i_{1}|^{2} + \sum_{n} |i_{n}|^{2} \le \left(i^{\text{max}}\right)^{2}.
+|i_{1}|^{2} + \\sum_{n} |i_{n}|^{2} \\le \\left(i^{\\text{max}}\\right)^{2}.
 ```
 """
 function fnct_limit!(nm::NetworkModel{P,F}, lim::CurrentRMSLimit, fund, hs; nw::Int
