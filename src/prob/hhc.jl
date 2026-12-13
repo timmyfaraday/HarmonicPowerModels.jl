@@ -223,11 +223,19 @@ end
 
 The voltages at the harmonics, unbounded: the magnitude limits of a node are
 those of the fundamental, which is data here, and a response to a unit
-current, see [`HarmonicResponseProblem`](@ref), may lie far beyond them.
+current, see [`HarmonicResponseProblem`](@ref), may lie far beyond them. They
+start at zero, which a harmonic voltage is close to, where a start at the
+fundamental puts a local solver of the stochastic problem far from any
+feasible point.
 """
-variable_node_voltage(nm::NetworkModel{P,F}; nw::Int = nw_id_default(nm)
-                     ) where {P<:AbstractHostingCapacityProblem,F<:IVRFormulation} =
-    _variable_node_voltage_rectangular(nm, nw, false)
+function variable_node_voltage(nm::NetworkModel{P,F}; nw::Int = nw_id_default(nm)
+                              ) where {P<:AbstractHostingCapacityProblem,F<:IVRFormulation}
+    I = ids(nm, Node; nw)
+    variables!(nm, :v_real, I; nw, start = _ -> 0.0)
+    variables!(nm, :v_imag, I; nw, start = _ -> 0.0)
+
+    return nothing
+end
 
 """
     fnct_node_voltage_reference(nm::NetworkModel{<:AbstractHostingCapacityProblem}; nw)
