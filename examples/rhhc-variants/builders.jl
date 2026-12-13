@@ -536,7 +536,12 @@ function parameterbox(rows, families, names, branches)
     return ParameterBox(entries..., lengths...)
 end
 
+"""
+    equivalent_values(source, kind)
 
+Describe plain-tube equivalents by positive radial widths in meters, operating
+DC resistances in ohms per meter, and material properties. The widths reconstruct
+the blueprint radii. Contact formations retain their geometric spacing law.
 """
 function equivalent_values(source::LineParametersProblem, kind)
     rows = Pair{String, Float64}[]
