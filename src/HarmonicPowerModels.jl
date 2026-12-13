@@ -16,6 +16,7 @@
 # v0.4.0 - tables, arrow and dashboard input and output cut                    #
 # v0.4.0 - unused formulation tags and stepped taps cut                        #
 # v0.4.0 - harmonic types, limits and the harmonic data of a case              #
+# v0.4.0 - the fundamental point and the hosting capacity                      #
 ################################################################################
 
 module HarmonicPowerModels
@@ -39,6 +40,7 @@ module HarmonicPowerModels
     include("core/rebuild.jl")
     include("core/window.jl")
     include("core/harmonic.jl")
+    include("core/fundamental.jl")
     include("core/limit.jl")
 
     "`include` every `.jl` file under `src/<dir>`, the file named like its own directory first"
@@ -74,6 +76,7 @@ module HarmonicPowerModels
     include("prob/opf.jl")
     include("prob/hpf.jl")
     include("prob/hopf.jl")
+    include("prob/hhc.jl")
 
     # include — input and output
     include("io/common.jl")

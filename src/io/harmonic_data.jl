@@ -651,8 +651,8 @@ generator on a clean bus, one marked `inf = 1` in `gen_imp`, or one without
 impedance data has no shunt.
 
 A clean bus holds its voltage at zero at the harmonics, so it takes whatever
-harmonic current reaches it: an ideal source, i.e., a generator of zero power
-in service at the harmonics only, is its sink there. A generator with a current rating `c_rating` in
+harmonic current reaches it: an [`IdealSource`](@ref) in service at the
+harmonics only is its sink there. A generator with a current rating `c_rating` in
 `gen`, `gen_sc` or `gen_imp` is limited over the harmonics.
 """
 function _harmonic_generators!(hb::_HarmonicBuild)
@@ -688,10 +688,9 @@ function _harmonic_generators!(hb::_HarmonicBuild)
 
     for i in sort!(collect(hb.clean))
         u = _next_unit(hb)
-        hb.U[u] = Generator(; id = u, name = "ideal source at bus $i", node = i,
-                            p_min = 0.0, p_max = 0.0, q_min = 0.0, q_max = 0.0,
-                            status = _status_where(hb, hb.fund.node[i].status::Bool, _is_harm),
-                            ext = Dict{Symbol,Any}(:clean_of => i))
+        hb.U[u] = IdealSource(; id = u, name = "ideal source at bus $i", node = i,
+                              status = _status_where(hb, hb.fund.node[i].status::Bool, _is_harm),
+                              ext = Dict{Symbol,Any}(:clean_of => i))
     end
 
     return nothing

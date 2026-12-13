@@ -116,8 +116,8 @@ same_ratio(a, tr, ti) = isapprox(cis(a), complex(tr, ti); atol = 1e-12)
         # an ideal source at the fundamental, held at its setpoint, and the sink of
         # the harmonic currents that reach it at the harmonics
         @test node(net, 0; nw = 1).v_magn_min == node(net, 0; nw = 1).v_magn_max == 1.0
-        sink = only(units_where(data, Generator, u -> get(u.ext, :clean_of, nothing) == 0))
-        @test !is_active(dim, sink, 1) && is_active(dim, sink, 2) && sink.p_max == sink.q_max == 0.0
+        sink = only(units_where(data, IdealSource, u -> get(u.ext, :clean_of, nothing) == 0))
+        @test !is_active(dim, sink, 1) && is_active(dim, sink, 2)
 
         # loads at the fundamental, their harmonic sources at the harmonics
         ld = only(units_where(data, FixedLoad, u -> u.node == 6))

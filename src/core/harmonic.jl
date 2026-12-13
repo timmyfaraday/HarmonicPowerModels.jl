@@ -55,7 +55,8 @@ abstract type AbstractHostingCapacityProblem <: AbstractDispatchProblem end
     HostingCapacityProblem <: AbstractHostingCapacityProblem
 
 Deterministic harmonic hosting capacity: the magnitude of the harmonic current
-of every source is decided, its angle lies in a given range.
+of every source is decided at the angle of its reference, around a fundamental
+that is data, see [`solve_hhc`](@ref).
 """
 abstract type HostingCapacityProblem <: AbstractHostingCapacityProblem end
 
@@ -172,8 +173,21 @@ one quantity sums over.
 """
 harmonic_ids(dim::Dimension, n::Int) = similar_ids(dim, n; harmonic = 1:dim_length(dim, :harmonic))
 
-"the network index of the fundamental that shares every other coordinate of `n`"
-fundamental_id(dim::Dimension, n::Int) = similar_id(dim, n; harmonic = 1)
+"""
+    fundamental_id(dim, n)
+
+The network index of the fundamental that shares every other coordinate of `n`.
+A window over the harmonics, as a hosting capacity problem poses, may hold no
+fundamental, which is an error here: such a problem takes its fundamental as
+data, see [`FundamentalPoint`](@ref).
+"""
+function fundamental_id(dim::Dimension, n::Int)
+    c = findfirst(k -> dim_prop(dim, :harmonic, k, :h) == 1, 1:dim_length(dim, :harmonic))
+    c === nothing &&
+        throw(ArgumentError("the harmonic dimension holds no fundamental, it is data here, see `FundamentalPoint`"))
+
+    return similar_id(dim, n; harmonic = c)
+end
 
 for f in (:harmonic_order, :harmonic_ids, :fundamental_id, :is_fundamental)
     @eval $f(net::Network, n::Int) = $f(net.dim, n)

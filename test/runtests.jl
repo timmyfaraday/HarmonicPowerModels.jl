@@ -15,6 +15,7 @@
 # v0.4.0 - linearized formulation cut                                          #
 # v0.4.0 - unused formulation tags and stepped taps cut                        #
 # v0.4.0 - harmonic data tests                                                 #
+# v0.4.0 - hosting capacity tests                                              #
 ################################################################################
 
 using Test
@@ -73,4 +74,5 @@ include("networks.jl")
     include("hpf.jl")
     include("hopf.jl")
     include("excitation.jl")
+    include("hhc.jl")
 end

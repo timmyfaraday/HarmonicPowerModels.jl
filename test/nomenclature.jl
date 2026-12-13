@@ -16,6 +16,7 @@
 # v0.4.0 - unused formulation tags and stepped taps cut                        #
 # v0.4.0 - the input layer keeps the names of its files                        #
 # v0.4.0 - the words of the harmonic limits, sources and objective             #
+# v0.4.0 - the words of the hosting capacity                                   #
 ################################################################################
 
 # The names of fields, variable keys and solution keys follow one grammar
@@ -47,7 +48,7 @@ const NOM_UNIT = Set(["kv", "mva", "km"])
 const NOM_WORDS = Set(["id", "name", "node", "terminals", "status", "ext", "type", "area", "zone",
                        "lock", "position", "reverse", "oltc", "pst", "net",
                        "terminal", "tap", "exact", "host", "limits", "objective",
-                       "excitations", "magnetising", "zero_sequence_of"])
+                       "excitations", "magnetising", "zero_sequence_of", "principle", "angle_reference"])
 
 "an old name that is also a word elsewhere, so only the grammar check looks for it"
 const NOM_SHARED = Set(["step"])
@@ -291,14 +292,15 @@ end
 # and the checks that read the package for them.
 
 "who writes a row: a family or a type of component, or the problem"
-const CST_OWNERS = Set(["node", "edge", "unit", "br", "tf", "dcl", "sw", "gen", "stor", "flex", "shnt", "rd", "lim"])
+const CST_OWNERS = Set(["node", "edge", "unit", "br", "tf", "dcl", "sw", "gen", "stor", "flex", "shnt", "rd", "lim", "hc"])
 
 "what a row states: a role is one or two of these"
 const CST_WORDS = Set(["balance", "reference", "setpoint", "anchor", "limit", "range", "rating", "overload",
                        "peak", "angle", "difference", "voltage", "current", "flow", "power", "injection",
                        "energy", "final", "cycle", "redispatch", "control", "equation", "open", "loop",
                        "winding", "ratio", "tap", "step", "setting", "star", "pi", "section", "point",
-                       "exclusion", "rms", "thd", "ihd", "spectrum", "excitation"])
+                       "exclusion", "rms", "thd", "ihd", "spectrum", "excitation",
+                       "equality", "maximin", "bargaining"])
 
 "a part of the id of a row, after the id of its component"
 const CST_IDS = Set(["real", "imag", "magn", "angl", "min", "max", "fr", "to", "ser", "set", "loss",
@@ -308,7 +310,7 @@ const CST_IDS = Set(["real", "imag", "magn", "angl", "min", "max", "fr", "to", "
 const CST_BUNDLES = Set(["cstr_br_equation", "cstr_edge_limit", "cstr_sw_equation"])
 
 "a function that walks the registry of a family and writes the rows of every type of it"
-const CST_ENTRIES = Set(["edge", "unit", "edge_limit", "edge_coupling", "unit_coupling", "limit", "excitation"])
+const CST_ENTRIES = Set(["edge", "unit", "edge_limit", "edge_coupling", "unit_coupling", "limit", "excitation", "principle"])
 
 "a key a row is registered under, old and new; two old keys may be one row in two formulations"
 const CST_KEYS = [
@@ -362,7 +364,8 @@ const CST_FUNCTIONS = [
     "constraint_node_voltage_anchor" => "fnct_node_voltage_anchor", "constraint_pi_section" => "fnct_br_pi_section",
     "constraint_unit" => "fnct_unit", "constraint_unit_coupling" => "fnct_unit_coupling",
     "constraint_unit_power" => "fnct_unit_power", "constraint_voltage_rms_limit" => "fnct_limit",
-    "constraint_xfmr_core_magnetization" => "fnct_excitation"]
+    "constraint_xfmr_core_magnetization" => "fnct_excitation",
+    "constraint_fairness_principle" => "fnct_principle"]
 
 "a dual of a node, old and new"
 const CST_DUALS = ["lambda" => "dual_node_balance_p", "lambda_q" => "dual_node_balance_q",

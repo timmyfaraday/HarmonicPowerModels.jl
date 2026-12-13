@@ -8,6 +8,7 @@
 # Changelog:                                                                   #
 # v0.4.0 - the magnetising current of a transformer core, fixed by default     #
 #          and voltage dependent as an option, replacing util/xfmr_magn.jl     #
+# v0.4.0 - refused as voltage dependent in a hosting capacity problem          #
 ################################################################################
 
 export BHCurve, TransformerExcitation
@@ -251,10 +252,18 @@ zero-sequence equivalent takes it: the star point of the twin transformer, or,
 for a twin shunt, the node of the earthed winding draws the share
 `κ_h i^{\\text{m}}` the delta windings do not keep. Where neither exists the
 current circulates in the delta windings and does not reach the network.
+
+A hosting capacity problem takes the fundamental as data, and refuses the
+voltage-dependent model.
 """
 fnct_excitation(nm::NetworkModel) = fnct_excitation(nm, magnetising(nm.data))
 
 fnct_excitation(::NetworkModel, ::FixedMagnetising) = nothing
+
+fnct_excitation(::NetworkModel{P,F}, ::VoltageDependentMagnetising
+               ) where {P<:AbstractHostingCapacityProblem,F<:IVRFormulation} =
+    throw(ArgumentError("a hosting capacity problem takes the fundamental as data and cannot hold " *
+                        "a voltage-dependent magnetising current, use `FixedMagnetising()`"))
 
 function fnct_excitation(nm::NetworkModel{P,F}, model::VoltageDependentMagnetising
                         ) where {P<:AbstractProblemType,F<:IVRFormulation}

@@ -8,9 +8,11 @@
 # Changelog:                                                                   #
 # v0.4.0 - the harmonic source unit, data                                      #
 # v0.4.0 - the fixed spectrum of the power flow and optimal power flow         #
+# v0.4.0 - the decided magnitude of the hosting capacity                       #
 ################################################################################
 
 export HarmonicSource
+export AbstractAngleReference, LocalAngle, GlobalAngle
 
 ################################################################################
 # Harmonic source — data                                                       #
@@ -117,6 +119,110 @@ function fnct_unit_coupling(nm::NetworkModel{P,F}, ::Type{HarmonicSource}
                 i_unit_imag[u] == ai * i_host_real[d] + ar * i_host_imag[d]); nw = n)
         end
     end
+
+    return nothing
+end
+
+################################################################################
+# Harmonic source — a decided magnitude                                        #
+################################################################################
+
+"""
+    AbstractAngleReference
+
+What the angle `i_angl_set` of a [`HarmonicSource`](@ref) is measured against
+in a hosting capacity problem, given to [`solve_hhc`](@ref) as
+`angle_reference` (D7).
+"""
+abstract type AbstractAngleReference end
+
+"""
+    LocalAngle()
+
+The angle of a harmonic is relative to the fundamental voltage of the node of
+its source, as a converter model gives it. A shift of the fundamental by
+`θᵢ` turns harmonic `h` by `h θᵢ`, so the angle in the frame of the network is
+
+```math
+\\theta_{u,n} = \\theta^{\\text{set}}_{u,n} + h_{n} \\, \\angle v_{i,1},
+```
+
+with `v_{i,1}` the voltage of the [`FundamentalPoint`](@ref). The default.
+"""
+struct LocalAngle <: AbstractAngleReference end
+
+"""
+    GlobalAngle()
+
+The angle of a harmonic is relative to the frame of the network, i.e., the
+reference node, whatever the position of its source:
+`θ_{u,n} = θ^{set}_{u,n}`. Kept to reproduce earlier results, it ignores the
+fundamental voltage at the terminal of the source.
+"""
+struct GlobalAngle <: AbstractAngleReference end
+
+"the angle reference a hosting capacity model was given, the local one by default"
+angle_reference(nm::NetworkModel)::AbstractAngleReference =
+    get(nm.ext, :angle_reference, LocalAngle())
+
+"the offset of the angle of a source at node `i` and index `n` into the frame of the network"
+_angle_offset(nm::NetworkModel, ::LocalAngle, i::Int, n::Int) =
+    harmonic_order(nm, n) * angle(fundamental_point(nm).v[i])
+_angle_offset(::NetworkModel, ::GlobalAngle, ::Int, ::Int) = 0.0
+
+"""
+    variable_unit(nm, HarmonicSource; nw)
+
+The magnitude `i_unit_magn ≥ 0` of the current of every harmonic source in
+service at `nw`, the decision of a [`HostingCapacityProblem`](@ref).
+"""
+function variable_unit(nm::NetworkModel{P,F}, ::Type{HarmonicSource}; nw::Int = nw_id_default(nm)
+                      ) where {P<:HostingCapacityProblem,F<:IVRFormulation}
+    variable_container!(nm, :i_unit_magn; nw)
+    for u in ids(nm, HarmonicSource; nw)
+        variable!(nm, :i_unit_magn, u; nw, lower = 0.0)
+    end
+
+    return nothing
+end
+
+"""
+    fnct_unit(nm, HarmonicSource; nw)
+
+A harmonic source `u` at node `i` in a hosting capacity problem draws a current
+of the magnitude `m_{u,n}` it decides at the angle of its reference, see
+[`AbstractAngleReference`](@ref),
+
+```math
+i_{u,n} = -m_{u,n} \\, e^{\\mathrm{j} \\theta_{u,n}},
+```
+
+negative since `i_{u,n}` is an injection. Its spectrum `i_magn_prop` plays no
+part: the magnitude is what the problem decides.
+"""
+function fnct_unit(nm::NetworkModel{P,F}, ::Type{HarmonicSource}; nw::Int = nw_id_default(nm)
+                  ) where {P<:HostingCapacityProblem,F<:IVRFormulation}
+    i_unit_real, i_unit_imag = var(nm, :i_unit_real; nw), var(nm, :i_unit_imag; nw)
+    i_unit_magn              = var(nm, :i_unit_magn; nw)
+    ref                      = angle_reference(nm)
+
+    for u in ids(nm, HarmonicSource; nw)
+        hs = unit(nm, u; nw)::HarmonicSource
+        θ  = hs.i_angl_set + _angle_offset(nm, ref, hs.node, nw)
+
+        constrain!(nm, :cstr_unit_spectrum, (u, :real), JuMP.@build_constraint(
+            i_unit_real[u] == -cos(θ) * i_unit_magn[u]); nw)
+        constrain!(nm, :cstr_unit_spectrum, (u, :imag), JuMP.@build_constraint(
+            i_unit_imag[u] == -sin(θ) * i_unit_magn[u]); nw)
+    end
+
+    return nothing
+end
+
+"the magnitude a harmonic source decided in a hosting capacity problem, `i_unit_magn`"
+function solution_unit!(sol::Dict{String,Any}, nm::NetworkModel{P,F}, ::Type{HarmonicSource},
+                        u::Int, nw::Int) where {P<:HostingCapacityProblem,F<:IVRFormulation}
+    sol["i_unit_magn"] = JuMP.value(var(nm, :i_unit_magn, u; nw))
 
     return nothing
 end

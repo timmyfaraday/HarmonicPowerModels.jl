@@ -8,6 +8,7 @@
 # Changelog:                                                                   #
 # v0.4.0 - the active filter unit, data                                        #
 # v0.4.0 - its equations                                                       #
+# v0.4.0 - refused in a hosting capacity problem                               #
 ################################################################################
 
 export ActiveFilter
@@ -105,6 +106,22 @@ function fnct_unit_coupling(nm::NetworkModel{P,F}, ::Type{ActiveFilter}
                 sum(p(u, n) for n in active) == 0.0); nw = n1)
         end
     end
+
+    return nothing
+end
+
+"""
+    fnct_unit_coupling(nm::NetworkModel{<:AbstractHostingCapacityProblem}, ActiveFilter)
+
+A hosting capacity problem takes the fundamental as data and is a convex
+program, so it cannot hold the balance of active power of an active filter,
+which is bilinear and spans the fundamental: a filter in its data is an error.
+"""
+function fnct_unit_coupling(nm::NetworkModel{P,F}, ::Type{ActiveFilter}
+                           ) where {P<:AbstractHostingCapacityProblem,F<:IVRFormulation}
+    any(c -> c isa ActiveFilter, values(units(network(nm)))) &&
+        throw(ArgumentError("a hosting capacity problem cannot hold an active filter, " *
+                            "take it out of the data or set its status to false"))
 
     return nothing
 end
