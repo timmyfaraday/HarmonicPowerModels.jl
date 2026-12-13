@@ -22,7 +22,7 @@
 # but it does not guarantee the maximum.                                       #
 ################################################################################
 
-export RobustSetup, point_moments, point_violations, hosting_decision
+export RobustSetup, point_moments, point_violations, hosting_decision, sample_limits
 export ParameterDictionary, build_dictionary, dictionary_violations, pessimize!
 
 ################################################################################
@@ -161,6 +161,24 @@ bound is not positive. In the order of `rs.keys`.
 """
 point_violations(rs::RobustSetup, ξ, g::Vector{Float64}) =
     [_violation(m, rs, j, g) for (j, m) in enumerate(point_moments(rs, ξ))]
+
+"""
+    sample_limits(rs, ξ, g; samples = 20_000, rng = Random.default_rng()) -> Vector{Vector{Float64}}
+
+`samples` draws of the random part of every limit of the [`RobustSetup`](@ref)
+`rs` at the latent point `ξ` for the hosting decision `g`, see
+[`hosting_decision`](@ref), i.e., `Σ_c g_c |y_c|²` with the angles drawn as in
+[`solve_shhc_calibrated`](@ref). Their mean is the mean of [`point_moments`](@ref)
+for `g`. In the order of `rs.keys`.
+"""
+function sample_limits(rs::RobustSetup, ξ, g::Vector{Float64};
+                       samples::Int = 20_000, rng = Random.default_rng())
+    update_system!(rs.system, data_at(rs.data, rs.uncertain, ξ))
+    draws = _sample_squares(limit_responses(rs.system), rs.setup, rs.angles, rs.order, samples, rng)
+    gc    = Dict(zip(rs.coords, g))
+
+    return [sum((get(gc, c, 0.0) .* d for (c, d) in dr); init = zeros(samples)) for dr in draws]
+end
 
 ################################################################################
 # The dictionary                                                               #

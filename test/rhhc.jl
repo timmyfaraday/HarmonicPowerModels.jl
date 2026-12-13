@@ -93,5 +93,14 @@ flat_responses(resp) = reduce(vcat, [vcat((r.response[c] for c in sort!(collect(
             @test all(j -> rs.rhs[j] <= 0 || _HPM._violation(ms[j], rs, j, g) <= 1e-3, eachindex(ms))
             @test point_violations(rs, ξ, g) ≈ [_HPM._violation(ms[j], rs, j, g) for j in eachindex(ms)]
         end
+
+        # the sample mean of every limit is its mean at the point
+        X  = sample_limits(rs, [1.0, 1.0], g; samples = 20_000, rng = _HPM.Random.MersenneTwister(1))
+        ms = point_moments(rs, [1.0, 1.0])
+        gc = Dict(zip(rs.coords, g))
+        for (x, m) in zip(X, ms)
+            E = sum(get(gc, c, 0.0) * μ for (c, μ) in m.mean; init = 0.0)
+            E > 0 && @test sum(x) / length(x) ≈ E rtol = 0.05
+        end
     end
 end
