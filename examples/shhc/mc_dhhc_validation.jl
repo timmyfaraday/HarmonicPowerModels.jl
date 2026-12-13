@@ -125,7 +125,8 @@ function report(io)
     println(io)
     println(io, "Reading: empirical-λ* sHHC ≈ q05 (≈5% viol) ⇒ correctly calibrated;")
     println(io, "Cantelli/Gaussian sit below q05 (0% viol) ⇒ over-conservative on bounded")
-    println(io, "angle support. dHHC@E[φ] is a single coherent point (~14% viol). CSV: $(basename(csvfile))")
+    @printf(io, "angle support. dHHC@E[φ] is a single coherent point (%.0f%% viol). CSV: %s\n",
+            vpct(H_Eφ), basename(csvfile))
     sep(io,'═')
 end
 report(stdout)
