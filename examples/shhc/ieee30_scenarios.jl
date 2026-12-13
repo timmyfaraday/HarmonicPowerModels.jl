@@ -32,7 +32,9 @@
 # 1.05 pu (optimal power flow only), so that the operating point keeps root    #
 # mean square voltage headroom for the harmonics. The inductive scenarios      #
 # keep the lower limit 0.94 pu and lift the reactive limits of every           #
-# generator, since the line charging no longer supports the voltage.          #
+# generator, since the line charging no longer supports the voltage. Every    #
+# branch current is held to rateA at 1 pu in the optimal power flow (v0.3.0   #
+# held the apparent power to rateA), below the hosting capacity's rateA/Vmin. #
 #                                                                              #
 # Changes to the input data: the scenario edits above. The case has no        #
 # zero-sequence data, which h = 5, 7, 11, 13 (25) do not need.                 #
@@ -41,7 +43,7 @@
 ################################################################################
 # Changelog:                                                                   #
 # v0.4.0 - the scenarios on a case read by read_case, the operating point a    #
-#          FundamentalPoint                                                    #
+#          FundamentalPoint, its branch currents held to rateA at 1 pu         #
 ################################################################################
 
 using HarmonicPowerModels
@@ -126,6 +128,13 @@ The fundamental operating point of `case`: an optimal power flow at the
 fundamental with the reference bus at 1.0 pu, the other buses in
 [`vmin`, min(Vmax, 1.05)] pu and the reactive limits of the slack (`:slack`)
 or of every generator (`:all`) lifted to ±10 pu.
+
+Every branch current is held to its rating at 1 pu, `rateA`, as v0.3.0's
+optimal power flow held the apparent power to `rateA` near 1 pu. The current
+limit of the hosting capacity is `rateA / Vmin`, so the fundamental leaves the
+harmonics some room. Without this the optimal power flow loads branch 1 to
+`rateA / vmin` at the lowered `vmin`, past the hosting capacity's limit, and
+every hosting capacity of the base scenario is infeasible.
 """
 function operating_point(case, optimizer; vmin = 0.90, lift_q = :slack)
     opf = deepcopy(case)
@@ -135,6 +144,10 @@ function operating_point(case, optimizer; vmin = 0.90, lift_q = :slack)
     end
     for g in opf["gen"]
         (lift_q == :all || Int(g["bus"]) in ref) && (g["Qmin"] = -1000.0; g["Qmax"] = 1000.0)
+    end
+    vlo = Dict(Int(b["bus_i"]) => b["Vmin"] for b in opf["bus"])
+    for br in opf["branch"]                     # harmonic_data limits the current to rateA / Vmin
+        br["rateA"] *= min(vlo[Int(br["fbus"])], vlo[Int(br["tbus"])])
     end
     return fundamental_point(harmonic_data(opf; harmonics = [1]), optimizer;
                              problem = HarmonicOptimalPowerFlowProblem)
