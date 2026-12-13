@@ -230,6 +230,34 @@ variable_node_voltage(nm::NetworkModel{P,F}; nw::Int = nw_id_default(nm)
     _variable_node_voltage_rectangular(nm, nw, false)
 
 """
+    fnct_node_voltage_reference(nm::NetworkModel{<:AbstractHostingCapacityProblem}; nw)
+
+Fix the complex voltage of every reference node at the harmonics, as a load
+flow does: a clean bus is an ideal source, zero at the harmonics, see
+[`harmonic_data`](@ref). A dispatch problem fixes the angle only and leaves the
+magnitude to the box of the node, which the voltages of a hosting capacity do
+not have.
+"""
+function fnct_node_voltage_reference(nm::NetworkModel{P,F}; nw::Int = nw_id_default(nm)
+                                    ) where {P<:AbstractHostingCapacityProblem,F<:IVRFormulation}
+    v_real, v_imag = var(nm, :v_real; nw), var(nm, :v_imag; nw)
+
+    reference = get!(() -> Dict{Int,Any}(), con(nm; nw), :cstr_node_voltage_reference)
+    for i in reference_nodes(nm; nw)
+        nd = node(nm, i; nw)
+        reference[i] = (
+            constrain!(nm, :cstr_node_voltage_reference, (i, :real),
+                       JuMP.@build_constraint(v_real[i] == nd.v_magn_set * cos(nd.v_angl_set)); nw),
+            constrain!(nm, :cstr_node_voltage_reference, (i, :imag),
+                       JuMP.@build_constraint(v_imag[i] == nd.v_magn_set * sin(nd.v_angl_set)); nw))
+    end
+
+    fnct_node_voltage_anchor(nm; nw)
+
+    return nothing
+end
+
+"""
     build_model!(nm::NetworkModel{<:HostingCapacityProblem,<:HarmonicIVRFormulation})
     build_model!(nm::NetworkModel{<:StochasticHostingCapacityProblem,<:HarmonicIVRFormulation})
 
