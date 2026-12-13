@@ -10,8 +10,8 @@
 #          every limit to each source, solved by the network equations (D10)   #
 # v0.4.0 - the network equations as one sparse linear system, no solver,      #
 #          updated in place at a new parameter point                           #
-# v0.4.0 - the driving-point impedances, from v0.3.0                          #
-#          calculate_pos_seq_harmonic_impedance, at the harmonic orders        #
+# v0.4.0 - the transfer impedances at the harmonic orders, from v0.3.0       #
+#          reduced_harmonic_impedance and calculate_pos_seq_harmonic_impedance #
 ################################################################################
 #                                                                              #
 # The network is linear at every harmonic once the fundamental is data, so a   #
@@ -26,7 +26,7 @@
 ################################################################################
 
 export LimitResponse, ResponseSystem, update_system!, limit_responses, harmonic_sources
-export driving_point_impedances
+export TransferImpedances, transfer_impedances
 
 """
     LimitResponse
@@ -257,36 +257,58 @@ limit_responses(data::NetworkData, fundamental::FundamentalPoint) =
     limit_responses(ResponseSystem(data, fundamental))
 
 """
-    driving_point_impedances(sys::ResponseSystem) -> Dict{Int,Dict{Int,ComplexF64}}
-    driving_point_impedances(data, fundamental) -> Dict{Int,Dict{Int,ComplexF64}}
+    TransferImpedances
 
-The driving-point impedance [pu] at the node of every harmonic source of the
-[`ResponseSystem`](@ref) `sys`, or of the system of `data` around
-`fundamental`, by source and harmonic order: the voltage there per unit current
-the source injects, with every other source at zero. A source out of service at
-an order has no impedance there.
+The transfer impedances of a network at its harmonic orders, see
+[`transfer_impedances`](@ref).
+
+# Fields
+- `nodes`: the nodes, in the order of the rows of every matrix.
+- `sources`: the harmonic sources, in the order of the columns.
+- `Z`: per harmonic order, the matrix of the voltage at each node per unit
+  current each source injects [pu]. A node or source out of service at an
+  order has a row or column of zeros there.
+"""
+struct TransferImpedances
+    nodes  ::Vector{Int}
+    sources::Vector{Int}
+    Z      ::Dict{Int,Matrix{ComplexF64}}
+end
+
+"""
+    transfer_impedances(sys::ResponseSystem) -> TransferImpedances
+    transfer_impedances(data, fundamental) -> TransferImpedances
+
+The transfer impedances of the [`ResponseSystem`](@ref) `sys`, or of the system
+of `data` around `fundamental`: per harmonic order, the voltage at every node
+per unit current every harmonic source injects, with the other sources at zero.
+The entry of a source at its own node is its driving-point impedance.
 
 This is the frequency scan of the network at its harmonic orders: pose `data`
 over every order of interest, e.g., `1:50`, for a fine scan.
 """
-function driving_point_impedances(sys::ResponseSystem)
-    X    = LinearAlgebra.lu(sys.A) \ Matrix(sys.B)
-    data = sys.nm.data
-    dim  = dimension(data)
-    net  = network(data)
-    Z    = Dict(u => Dict{Int,ComplexF64}() for u in sys.sources)
+function transfer_impedances(sys::ResponseSystem)
+    X     = LinearAlgebra.lu(sys.A) \ Matrix(sys.B)
+    data  = sys.nm.data
+    dim   = dimension(data)
+    nodes = sort!(collect(keys(network(data).node)))
+    Z     = Dict{Int,Matrix{ComplexF64}}()
     for n in nw_ids(data)
-        h = harmonic_order(dim, n)
-        for (k, u) in zip(sys.columns[coordinates(dim, n).harmonic], sys.sources)
-            iszero(SparseArrays.nnz(sys.B[:, k])) && continue          # out of service at `n`
-            v = _voltage(sys.nm, units(net)[u].node, n)
+        cols = sys.columns[coordinates(dim, n).harmonic]
+        Zn   = zeros(ComplexF64, length(nodes), length(sys.sources))
+        for (r, i) in enumerate(nodes)
+            v = _voltage(sys.nm, i, n)
             v === nothing && continue
-            vr, vi = (LinearAlgebra.dot(_coefficients(sys, x), view(X, :, k)) for x in v)
-            Z[u][h] = -complex(vr, vi)                                  # `B` draws the unit current
+            cr, ci = _coefficients(sys, v[1]), _coefficients(sys, v[2])
+            for (s, k) in enumerate(cols)
+                # `B` draws a unit current, the impedance is per unit injected
+                Zn[r, s] = -complex(LinearAlgebra.dot(cr, view(X, :, k)), LinearAlgebra.dot(ci, view(X, :, k)))
+            end
         end
+        Z[harmonic_order(dim, n)] = Zn
     end
-    return Z
+    return TransferImpedances(nodes, sys.sources, Z)
 end
 
-driving_point_impedances(data::NetworkData, fundamental::FundamentalPoint) =
-    driving_point_impedances(ResponseSystem(data, fundamental))
+transfer_impedances(data::NetworkData, fundamental::FundamentalPoint) =
+    transfer_impedances(ResponseSystem(data, fundamental))

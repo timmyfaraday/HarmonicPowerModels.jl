@@ -41,10 +41,13 @@ const TWO_BUS_V030 = (v1 = complex(0.9662874649827079, -0.023999999999999997),
         # the spectrum, 0.2 at h = 3, in phase with the fundamental current
         @test i(2, hs) ≈ 0.2 * i(1, ld) atol = 1e-8
 
-        # the harmonic voltage is the driving-point impedance times the injection
+        # the harmonic voltage is the transfer impedance times the injection
         fp = fundamental_point(data, OPTIMIZER)
-        Z  = driving_point_impedances(harmonics_only(data), fp)
-        @test v(2, 2) ≈ Z[hs][3] * i(2, hs) atol = 1e-7
-        @test real(Z[hs][3]) > 0
+        tz = transfer_impedances(harmonics_only(data), fp)
+        @test tz.sources == [hs]
+        z  = tz.Z[3][findfirst(==(2), tz.nodes), 1]
+        @test v(2, 2) ≈ z * i(2, hs) atol = 1e-7
+        @test real(z) > 0
+        @test tz.Z[3][findfirst(==(1), tz.nodes), 1] == 0          # the clean bus
     end
 end

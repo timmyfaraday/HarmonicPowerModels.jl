@@ -762,7 +762,9 @@ A load is in service at the fundamental only. At the harmonics a
 [`HarmonicSource`](@ref) at its node takes its place, with the spectrum of the
 columns `nh_<h>` of `bus_harmonics` (zero where a column is missing), the
 reference angle `ref_angle` [deg] of the bus with its sign set by the sequence,
-and the current rating `c_rating` where the bus gives one.
+and the current rating `c_rating` where the bus gives one. A bus with
+`source = 0` in `bus_harmonics` has no harmonic source: its load draws no
+harmonic current.
 """
 function _harmonic_loads!(hb::_HarmonicBuild)
     for (u, ld) in sort!(collect(hb.fund.unit); by = first)
@@ -774,6 +776,7 @@ function _harmonic_loads!(hb::_HarmonicBuild)
         hb.U[u] = FixedLoad(; id = ld.id, name = ld.name, node = i, p_set = ld.p_set,
                             q_set = ld.q_set, status = _status_where(hb, in_svc, _is_fund),
                             ext = ld.ext)
+        Int(get(row, "source", 1)) == 1 || continue
 
         ref = deg2rad(Float64(get(row, "ref_angle", 0.0)))
         us  = _next_unit(hb)

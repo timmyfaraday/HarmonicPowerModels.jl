@@ -125,6 +125,12 @@ same_ratio(a, tr, ti) = isapprox(cis(a), complex(tr, ti); atol = 1e-12)
         @test is_active(dim, ld, 1) && !is_active(dim, ld, 3)
         @test !is_active(dim, hs, 1) && is_active(dim, hs, 3)
         @test nw_value(dim, hs.i_magn_prop, 3) == 0.45 && hs.host == ld.id
+        # a bus with `source = 0` keeps its load, without a harmonic source
+        quiet_case = deepcopy(case)
+        quiet_case["bus_harmonics"][findfirst(r -> Int(r["bus_i"]) == 6, quiet_case["bus"])]["source"] = 0
+        quiet_data = quiet(() -> harmonic_data(quiet_case; harmonics = [1, 3, 5]))
+        @test isempty(units_where(quiet_data, HarmonicSource, u -> u.node == 6))
+        @test length(units_where(quiet_data, FixedLoad, u -> u.node == 6)) == 1
 
         # the active filter
         @test length(units_where(data, ActiveFilter, _ -> true)) == 1

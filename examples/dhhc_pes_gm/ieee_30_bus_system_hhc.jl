@@ -18,7 +18,7 @@
 # fundamental is solved first and enters the hosting capacity as data. The     #
 # script of the paper, with its 5 Hz impedance scan, is in examples/           #
 # dhhc_pes_gm at tag v0.3.0. Here the impedance scan is at the harmonic        #
-# orders 1 to 50, see `driving_point_impedances`.                              #
+# orders 1 to 50, see `transfer_impedances`.                              #
 #                                                                              #
 # Changes to the input data:                                                   #
 # - Every bus gets the IEEE 519-2022 voltage limits of its voltage level and a #
@@ -38,7 +38,7 @@
 # Changelog:                                                                   #
 # v0.3.0 - init                                                                #
 # v0.4.0 - the fixed-fundamental model of v0.4.0, the impedance scan by        #
-#          driving_point_impedances at the harmonic orders                     #
+#          transfer_impedances at the harmonic orders                     #
 ################################################################################
 
 using HarmonicPowerModels
@@ -127,9 +127,11 @@ end
 function solve_case(case)
     data = harmonic_data(case; harmonics = H)
     fp   = fundamental_point(data, solver_nlp)
-    Z    = driving_point_impedances(harmonics_only(data), fp)
+    tz   = transfer_impedances(harmonics_only(data), fp)
     unit = Dict(u.node => u.id for u in units_where(data, HarmonicSource, _ -> true))
-    zb   = Dict(b => [abs(Z[unit[b]][h]) for h in Hh] for b in loaded)
+    # the driving-point impedance: the voltage at the bus of a source per unit it injects
+    zb   = Dict(b => (r = findfirst(==(b), tz.nodes), s = findfirst(==(unit[b]), tz.sources);
+                      [abs(tz.Z[h][r, s]) for h in Hh]) for b in loaded)
 
     # IEEE 519, and IEC 61000: the voltage limit over the impedance, shared by fundamental current
     ieee  = Dict(b => Dict(h => ieee519_current_limit(case["bus"][b]["baseKV"], i_sc[b] / i_load[b], h)
