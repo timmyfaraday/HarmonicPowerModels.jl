@@ -22,7 +22,8 @@
 # but it does not guarantee the maximum.                                       #
 ################################################################################
 
-export RobustSetup, point_moments, ParameterDictionary, build_dictionary, dictionary_violations, pessimize!
+export RobustSetup, point_moments, point_violations, hosting_decision
+export ParameterDictionary, build_dictionary, dictionary_violations, pessimize!
 
 ################################################################################
 # The limits at a parameter point                                              #
@@ -139,6 +140,27 @@ end
 
 _violation(l::LimitMoments, rs::RobustSetup, j::Int, g::Vector{Float64}) =
     _violation(_CompactLimit(l, rs.coords), g, rs.factor, rs.rhs[j])
+
+"""
+    hosting_decision(rs, magnitudes) -> Vector{Float64}
+
+The hosting decision `g` of the [`RobustSetup`](@ref) `rs`, the squared magnitude
+per harmonic coordinate, from `magnitudes`, the magnitude per order, e.g., the
+`"i_unit_magn"` of a solution. An order `magnitudes` lacks draws nothing.
+"""
+hosting_decision(rs::RobustSetup, magnitudes::AbstractDict) =
+    [get(magnitudes, rs.order[c], 0.0)^2 for c in rs.coords]
+
+"""
+    point_violations(rs, ξ, g) -> Vector{Float64}
+
+The normalized violation of every limit of the [`RobustSetup`](@ref) `rs` at
+the latent point `ξ` for the hosting decision `g`, see [`hosting_decision`](@ref):
+`F / rhs − 1` with `F` the chance bound of the limit, or `F − rhs` where its
+bound is not positive. In the order of `rs.keys`.
+"""
+point_violations(rs::RobustSetup, ξ, g::Vector{Float64}) =
+    [_violation(m, rs, j, g) for (j, m) in enumerate(point_moments(rs, ξ))]
 
 ################################################################################
 # The dictionary                                                               #

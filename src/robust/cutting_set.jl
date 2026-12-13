@@ -160,14 +160,13 @@ points with a violation above `tol`, `violated_fraction`, and `n`.
 """
 function posterior_check(rs::RobustSetup, magnitudes::AbstractDict; n::Int = 1024, seed::Integer = 2,
                          tol::Real = 1e-4)
-    g       = [get(magnitudes, rs.order[c], 0.0)^2 for c in rs.coords]
+    g       = hosting_decision(rs, magnitudes)
     rng     = Random.MersenneTwister(seed)
     bounded = findall(>(0), rs.rhs)
     vmax, jmax, ξmax, nviol = -Inf, 0, Float64[], 0
     for _ in 1:n
         ξ  = 2 .* rand(rng, _dims(rs)) .- 1
-        ms = point_moments(rs, ξ)
-        vs = [_violation(ms[j], rs, j, g) for j in bounded]
+        vs = point_violations(rs, ξ, g)[bounded]
         k  = argmax(vs)
         vs[k] > tol && (nviol += 1)
         vs[k] > vmax && ((vmax, jmax, ξmax) = (vs[k], bounded[k], ξ))

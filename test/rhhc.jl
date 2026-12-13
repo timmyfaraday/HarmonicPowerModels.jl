@@ -86,10 +86,12 @@ flat_responses(resp) = reduce(vcat, [vcat((r.response[c] for c in sort!(collect(
 
         # every vertex holds the robust solution
         rs = rob["setup"]
-        g  = [rob["solution"]["i_unit_magn"][rs.order[c]]^2 for c in rs.coords]
+        g  = hosting_decision(rs, rob["solution"]["i_unit_magn"])
+        @test g == [rob["solution"]["i_unit_magn"][rs.order[c]]^2 for c in rs.coords]
         for ξ in ([-1.0, -1.0], [-1.0, 1.0], [1.0, -1.0], [1.0, 1.0])
             ms = point_moments(rs, ξ)
             @test all(j -> rs.rhs[j] <= 0 || _HPM._violation(ms[j], rs, j, g) <= 1e-3, eachindex(ms))
+            @test point_violations(rs, ξ, g) ≈ [_HPM._violation(ms[j], rs, j, g) for j in eachindex(ms)]
         end
     end
 end
