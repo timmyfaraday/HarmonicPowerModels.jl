@@ -9,7 +9,10 @@
 # summation exponent per harmonic.                                               #
 #                                                                               #
 # Output: output/paper/converters_results.csv                                   #
-# Author: Tom Van Acker                                                          #
+# Paper results: examples/shhc at tag v0.3.0.                                  #
+################################################################################
+# Changelog:                                                                   #
+# v0.4.0 - studies of ieee30_scenarios.jl, see paper_common.jl                 #
 ################################################################################
 
 include(joinpath(@__DIR__, "paper_common.jl"))
@@ -19,11 +22,10 @@ const NETWORKS = ["inductive", "inductive_cable33"]
 io = open(joinpath(PAPER_OUT, "converters_results.csv"), "w")
 csvline(io, "network", "population", "arith", "rob", "det", "q95", "iec", ["alpha$h" for h in harm]...)
 for s in NETWORKS
-    data  = ieee30_scenario(s, ipopt)
-    units = paper_units(data)
+    st = paper_study(s)
     for pop in POPULATIONS
-        ranges, shapes = population(units, pop)
-        r = recombination(s, NS, "local"; data = data, ranges = ranges, shapes = shapes)
+        ranges, shapes = population(st.units, pop)
+        r = recombination(st; ranges, shapes)
         csvline(io, s, pop, [@sprintf("%.6e", tot(r, k)) for k in (:arith, :rob, :det, :q95, :iec)]..., alphas(r)...)
     end
 end

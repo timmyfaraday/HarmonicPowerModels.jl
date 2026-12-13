@@ -11,7 +11,14 @@
 #      and its exact 95 % value equals sHHC_SOC with the empirical risk factor.  #
 #                                                                               #
 # Output: output/paper/equivalence.csv (check, method A, method B, A, B, Δ%)    #
-# Author: Tom Van Acker                                                          #
+# v0.4.0: the deterministic capacity at the mean angles is the reduced program #
+# at a point mass (test/shhc.jl checks it against solve_hhc), the full model   #
+# is solve_shhc. The empirical row of check 2 is left out: the quadratic       #
+# program takes no per-limit factors in v0.4.0.                                #
+# Paper results: examples/shhc at tag v0.3.0.                                  #
+################################################################################
+# Changelog:                                                                   #
+# v0.4.0 - studies of ieee30_scenarios.jl, see paper_common.jl                 #
 ################################################################################
 
 include(joinpath(@__DIR__, "paper_common.jl"))
@@ -21,43 +28,35 @@ csvline(io, "check", "N", "method_a", "method_b", "value_a", "value_b", "rel_dif
 row(check, N, a, b, va, vb) = csvline(io, check, N, a, b, @sprintf("%.8e", va), @sprintf("%.8e", vb),
                                       @sprintf("%.2e", 100 * (vb / va - 1)))
 
-data = ieee30_scenario("inductive", ipopt)
-Eφ(h) = rng[h][1] + (rng[h][2] - rng[h][1]) * Eω
-dhhc_total(sol, u1) = sum(sol["solution"]["nw"]["$h"]["load"]["$u1"]["cmd"] for h in harm)
+"Σ_h of the magnitude of the first unit at the mean of a full stochastic result"
+qcqp_total(res, u) = sum(s["i_unit_magn"] for sol in values(res["solution"]["nw"]) if sol["k"] == 1
+                         for (k, s) in sol["unit"] if k == "$u")
+reduced_total(res) = sum(values(res["solution"]["i_unit_magn"]))
 
-# ── 1. point mass, N = 4 ───────────────────────────────────────────────────────
-u4 = paper_units(data, 4)
-hd = restricted(data, u4)
-for h in harm, d in u4; hd["nw"]["$h"]["load"]["$d"]["ref_angle"] = rad2deg(Eφ(h)); end
-det = dhhc_total(HPM.solve_hhc(hd, dHHC_SOC, mosek, ipopt), u4[1])
-pm  = paper_pce(u4, nothing); pm["harmonics"] = Dict{Int,Any}(h => (Eφ(h), Eφ(h)) for h in harm)
-soc = sum(values(HPM.solve_shhc(restricted(data, u4), sHHC_SOC, mosek; pce_params = deepcopy(pm), hpf_optimizer = ipopt)["solution"]))
-qc  = dhhc_total(HPM.solve_shhc(restricted(data, u4), sHHC_QCQP, ipopt; pce_params = deepcopy(pm)), u4[1])
-row("point mass", 4, "dHHC_SOC", "sHHC_SOC", det, soc)
-row("point mass", 4, "dHHC_SOC", "sHHC_QCQP", det, qc)
+sc = ieee30_scenario("inductive", ipopt)
 
-# ── 2. stochastic, N = 4 ───────────────────────────────────────────────────────
+# ── 1. point mass, N = 4 ─────────────────────────────────────────────────────────
+st4   = paper_study(sc, 4)
+point = angle_uncertainty(st4; point = true)
+red   = reduced_total(solve_shhc_reduced(st4.data, conic, st4.fp, point))
+qc    = qcqp_total(solve_shhc(st4.data, ipopt, st4.fp, point; principle = AbsoluteEquality()), st4.units[1])
+row("point mass", 4, "reduced (SOC)", "full (QCQP)", red, qc)
+row("point mass", 4, "reduced (SOC)", "recombination det", red, tot(recombination(st4), :det))
+
+# ── 2. stochastic, N = 4 ─────────────────────────────────────────────────────────
 for b in ("cantelli", "gaussian")
-    p = paper_pce(u4, nothing; bound = b)
-    s = sum(values(HPM.solve_shhc(restricted(data, u4), sHHC_SOC, mosek; pce_params = deepcopy(p), hpf_optimizer = ipopt)["solution"]))
-    q = dhhc_total(HPM.solve_shhc(restricted(data, u4), sHHC_QCQP, ipopt; pce_params = deepcopy(p)), u4[1])
-    row("stochastic $b", 4, "sHHC_SOC", "sHHC_QCQP", s, q)
+    au = paper_angles(st4, nothing)
+    s  = reduced_total(solve_shhc_reduced(st4.data, conic, st4.fp, au; bound = chance_bound(b, 0.05)))
+    q  = qcqp_total(solve_shhc(st4.data, ipopt, st4.fp, au; principle = AbsoluteEquality(),
+                               bound = chance_bound(b, 0.05)), st4.units[1])
+    row("stochastic $b", 4, "reduced (SOC)", "full (QCQP)", s, q)
 end
-pe = paper_pce(u4, nothing)
-# the cone program calibrates λ* on the moments of the expansion; the quadratic
-# program is solved with the same factors, as applied by the cone program
-sce = HPM.solve_shhc_calibrated(restricted(data, u4), sHHC_SOC, mosek; pce_params = deepcopy(pe), hpf_optimizer = ipopt, nsamp = 20000)
-se  = sum(values(sce["solution"]))
-qe  = HPM.solve_shhc(restricted(data, u4), sHHC_QCQP, ipopt;
-                     pce_params = merge(deepcopy(pe), Dict("bound" => "empirical", "empirical_lambdas" => sce["lambdas_used"])))
-row("stochastic empirical", 4, "sHHC_SOC", "sHHC_QCQP", se, dhhc_total(qe, u4[1]))
 
-# ── 3. reduction, N = 21 ───────────────────────────────────────────────────────
-u21 = paper_units(data)
-r   = recombination("inductive", NS, "local"; data = data)
-hd  = restricted(data, u21)
-for h in harm, d in u21; hd["nw"]["$h"]["load"]["$d"]["ref_angle"] = rad2deg(Eφ(h)); end
-row("reduction", NS, "dHHC_SOC", "reduced deterministic", dhhc_total(HPM.solve_hhc(hd, dHHC_SOC, mosek, ipopt), u21[1]), tot(r, :det))
-row("reduction", NS, "sHHC_SOC empirical", "exact 95 % quantile", sum(values(soc_hosting(data, u21, nothing, "empirical"))), tot(r, :q95))
+# ── 3. reduction, N = 21 ─────────────────────────────────────────────────────────
+st = paper_study(sc)
+r  = recombination(st)
+row("reduction", NS, "reduced point mass", "recombination det",
+    reduced_total(solve_shhc_reduced(st.data, conic, st.fp, angle_uncertainty(st; point = true))), tot(r, :det))
+row("reduction", NS, "reduced empirical", "exact 95 % quantile", sum(values(soc_hosting(st, nothing, "empirical"))), tot(r, :q95))
 close(io)
-println("✓ output/paper/equivalence.csv")
+println("✓ ", joinpath(PAPER_OUT, "equivalence.csv"))

@@ -10,20 +10,22 @@
 # and IEC aggregation, and the equivalent summation exponent per harmonic.       #
 #                                                                               #
 # Output: output/paper/types_results.csv                                         #
-# Author: Tom Van Acker                                                          #
+# Paper results: examples/shhc at tag v0.3.0.                                  #
+################################################################################
+# Changelog:                                                                   #
+# v0.4.0 - studies of ieee30_scenarios.jl, see paper_common.jl                 #
 ################################################################################
 
 include(joinpath(@__DIR__, "paper_common.jl"))
 
 io = open(joinpath(PAPER_OUT, "types_results.csv"), "w")
-csvline(io, "scenario", "T", "arith", "rob", "det", "q95", "iec", "alpha5", "alpha7", "alpha11", "alpha13")
+csvline(io, "scenario", "T", "arith", "rob", "det", "q95", "iec", ["alpha$h" for h in harm]...)
 for s in ("inductive", "inductive_bank")
-    data  = ieee30_scenario(s, ipopt)
-    units = paper_units(data)
+    st = paper_study(s)
     for T in (1, 2, 4, 8, 21)
-        r = recombination(s, NS, "local"; data = data, types = types_spread(units, T))
+        r = recombination(st; types = types_spread(st.units, T))
         csvline(io, s, T, [@sprintf("%.6e", tot(r, k)) for k in (:arith, :rob, :det, :q95, :iec)]..., alphas(r)...)
     end
 end
 close(io)
-println("✓ output/paper/types_results.csv")
+println("✓ ", joinpath(PAPER_OUT, "types_results.csv"))

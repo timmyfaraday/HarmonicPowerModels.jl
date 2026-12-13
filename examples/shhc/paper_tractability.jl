@@ -14,52 +14,52 @@
 # cached basis (wall_cached_s). The cardinality |K| of the basis is reported.   #
 #                                                                               #
 # Output: output/paper/tractability.csv                                         #
-# Author: Tom Van Acker                                                          #
+# v0.4.0: the cone solver is Clarabel, not Mosek.                              #
+# Paper results: examples/shhc at tag v0.3.0.                                  #
+################################################################################
+# Changelog:                                                                   #
+# v0.4.0 - studies of ieee30_scenarios.jl, see paper_common.jl                 #
 ################################################################################
 
 include(joinpath(@__DIR__, "paper_common.jl"))
 
-function timed_soc(data, units, pop, hs)
-    hd() = begin
-        d = HPM.replicate(deepcopy(data), H = [1; hs]); d["angle_reference"] = "local"
-        for h in hs, k in collect(keys(d["nw"]["$h"]["load"]))
-            parse(Int, k) in units || delete!(d["nw"]["$h"]["load"], k)
-        end
-        d
-    end
-    p = paper_pce(units, nothing; bound = "gaussian", pop = pop)   # gaussian: first solve of the loop
-    p["harmonics"] = Dict{Int,Any}(h => p["harmonics"][h] for h in hs)
-    solve(d) = HPM.solve_shhc_calibrated(d, sHHC_SOC, mosek; pce_params = deepcopy(p), hpf_optimizer = ipopt,
-                                         nsamp = 20000)
-    local sol, t
+function timed_soc(sc, N, pop, hs)
+    study() = ieee30_study(sc, N; harmonics = [1; hs])
+    angles(st) = (a = paper_angles(st, nothing; pop);
+                  AngleUncertainty(; support = Dict(h => a.support[h] for h in hs),
+                                     unit_support = Dict(k => v for (k, v) in a.unit_support if k[2] in hs),
+                                     shape = a.shape, unit_shape = a.unit_shape))
+    solve(st) = solve_shhc_calibrated(st.data, conic, st.fp, angles(st); moments = paper_moments(), samples = 20_000)
+    local res, t
     for _ in 1:2                       # compile, then a cold run (basis built)
         empty!(HPM._PCEBASIS_CACHE)
-        t = @elapsed sol = solve(hd())
+        t = @elapsed res = solve(study())
     end
-    tc = @elapsed solve(hd())          # warm run: basis taken from the cache
+    tc = @elapsed solve(study())       # warm run: basis taken from the cache
+    st = study()
+    K  = pce_setup(harmonics_only(st.data), angles(st), st.fp, LocalAngle(), GaussianBound(0.05)).basis.dim
     # solver time of one cone program, times the number of solves in the loop
-    d1 = hd(); s1 = HPM.solve_shhc(d1, sHHC_SOC, mosek; pce_params = deepcopy(p), hpf_optimizer = ipopt)
-    nsolve = sol["iterations"] + 1
-    return t, nsolve * s1["solve_time"], d1["pce"]["basis"].dim, string(sol["termination_status"]), tc, nsolve
+    one = solve_shhc_reduced(st.data, conic, st.fp, angles(st); moments = paper_moments(), bound = GaussianBound(0.05))
+    nsolve = res["iterations"] + 1
+    return t, nsolve * one["solve_time"], K, string(res["termination_status"]), tc, nsolve
 end
 
 io = open(joinpath(PAPER_OUT, "tractability.csv"), "w")
 csvline(io, "study", "network", "buses", "N", "population", "H", "K", "wall_s", "solver_s", "status", "wall_cached_s", "solves")
-row(study, net, data, N, pop, hs, r) = (csvline(io, study, net, length(data["bus"]), N, pop, length(hs), r[3],
-                                               @sprintf("%.3f", r[1]), @sprintf("%.4f", r[2]), r[4], @sprintf("%.3f", r[5]), r[6]); flush(io))
+row(study, net, sc, N, pop, hs, r) = csvline(io, study, net, length(sc.case["bus"]), N, pop, length(hs), r[3],
+                                            @sprintf("%.3f", r[1]), @sprintf("%.4f", r[2]), r[4], @sprintf("%.3f", r[5]), r[6])
 base = ieee30_scenario("inductive", ipopt)
 for N in (4, 8, 13, 21)
-    u = paper_units(base, N); row("units", "base", base, N, "diode", harm, timed_soc(base, u, "diode", harm))
+    row("units", "base", base, N, "diode", harm, timed_soc(base, N, "diode", harm))
 end
-u21 = paper_units(base)
 for pop in POPULATIONS
-    row("populations", "base", base, NS, pop, harm, timed_soc(base, u21, pop, harm))
+    row("populations", "base", base, NS, pop, harm, timed_soc(base, NS, pop, harm))
 end
 for n in 1:4
-    hs = harm[1:n]; row("harmonics", "base", base, NS, "diode", hs, timed_soc(base, u21, "diode", hs))
+    hs = harm[1:n]; row("harmonics", "base", base, NS, "diode", hs, timed_soc(base, NS, "diode", hs))
 end
 for s in ("inductive", "inductive_cable33")
-    d = ieee30_scenario(s, ipopt); row("networks", s, d, NS, "diode", harm, timed_soc(d, paper_units(d), "diode", harm))
+    sc = ieee30_scenario(s, ipopt); row("networks", s, sc, NS, "diode", harm, timed_soc(sc, NS, "diode", harm))
 end
 close(io)
-println("✓ output/paper/tractability.csv")
+println("✓ ", joinpath(PAPER_OUT, "tractability.csv"))

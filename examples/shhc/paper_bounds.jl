@@ -8,25 +8,27 @@
 # evaluated by Monte Carlo (20 000 samples).                                     #
 #                                                                               #
 # Output: output/paper/bounds_results.csv                                        #
-# Author: Tom Van Acker                                                          #
+# Paper results: examples/shhc at tag v0.3.0.                                  #
+################################################################################
+# Changelog:                                                                   #
+# v0.4.0 - studies of ieee30_scenarios.jl, see paper_common.jl                 #
 ################################################################################
 
 include(joinpath(@__DIR__, "paper_common.jl"))
 
-data  = ieee30_scenario("inductive", ipopt)
-units = paper_units(data)
+st = paper_study("inductive")
 io = open(joinpath(PAPER_OUT, "bounds_results.csv"), "w")
 csvline(io, "population", "eps", "bound", "hosting", "exact", "viol")
 for pop in POPULATIONS, eps in (0.01, 0.02, 0.05, 0.10, 0.20)
-    ranges, shapes = population(units, pop)
-    exact = tot(recombination("inductive", NS, "local"; data = data, ranges = ranges, shapes = shapes, prob = 1 - eps), :q95)
+    ranges, shapes = population(st.units, pop)
+    exact = tot(recombination(st; ranges, shapes, prob = 1 - eps), :q95)
     for b in ("cantelli", "gaussian", "empirical")
-        I = try soc_hosting(data, units, nothing, b; eps = eps, pop = pop) catch; nothing end
+        I = try soc_hosting(st, nothing, b; eps, pop) catch; nothing end
         I === nothing && (csvline(io, pop, eps, b, "NaN", @sprintf("%.6e", exact), "NaN"); continue)
-        r = recombination("inductive", NS, "local"; data = data, ranges = ranges, shapes = shapes, eval_I = I)
+        r = recombination(st; ranges, shapes, eval_I = I)
         csvline(io, pop, eps, b, @sprintf("%.6e", sum(values(I))), @sprintf("%.6e", exact),
                 @sprintf("%.4f", maximum(r[h][:viol] for h in harm)))
     end
 end
 close(io)
-println("✓ output/paper/bounds_results.csv")
+println("✓ ", joinpath(PAPER_OUT, "bounds_results.csv"))

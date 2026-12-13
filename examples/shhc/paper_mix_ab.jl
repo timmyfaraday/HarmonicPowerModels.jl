@@ -8,7 +8,10 @@
 # paper_capacitive.jl.                                                           #
 #                                                                               #
 # Output: output/paper_thyristor/mix_ab.csv (per scenario and harmonic)         #
-# Author: Tom Van Acker                                                          #
+# Paper results: examples/shhc at tag v0.3.0.                                  #
+################################################################################
+# Changelog:                                                                   #
+# v0.4.0 - studies of ieee30_scenarios.jl, see paper_common.jl                 #
 ################################################################################
 
 include(joinpath(@__DIR__, "paper_common.jl"))
@@ -18,19 +21,18 @@ const SHAPE_B = (4.139, 3.659)
 const RNG_A = Dict(5 => (4.75, 40.05), 7 => (-22.77, 27.51), 11 => (79.69, 164.01), 13 => (49.38, 147.67))
 const RNG_B = Dict(5 => (-138.23, -10.87), 7 => (-265.07, -48.90), 11 => (-240.99, 44.65), 13 => (-337.52, 20.25))
 
-units  = paper_units(ieee30_scenario("inductive", ipopt))
-isB    = Dict(d => iseven(i) for (i, d) in enumerate(units))
-shapes = Dict(d => isB[d] ? SHAPE_B : SHAPE_A for d in units)
-ranges = Dict(h => Dict(d => deg2rad.(isB[d] ? RNG_B[h] : RNG_A[h]) for d in units) for h in harm)
-
 out = joinpath(@__DIR__, "output", "paper_thyristor"); mkpath(out)
 io = open(joinpath(out, "mix_ab.csv"), "w")
 csvline(io, "scenario", "h", "arith", "rob", "det", "q95", "iec", "alpha_q95")
 for s in PAPER_SCENARIOS
-    r = recombination(s, NS, "local"; ranges = ranges, shapes = shapes, data = ieee30_scenario(s, ipopt))
+    st     = paper_study(s)
+    isB    = Dict(u => iseven(i) for (i, u) in enumerate(st.units))
+    shapes = Dict(u => isB[u] ? SHAPE_B : SHAPE_A for u in st.units)
+    ranges = Dict(h => Dict(u => deg2rad.(isB[u] ? RNG_B[h] : RNG_A[h]) for u in st.units) for h in harm)
+    r = recombination(st; ranges, shapes)
     for h in harm
         csvline(io, s, h, [@sprintf("%.6e", r[h][k]) for k in (:arith, :rob, :det, :q95, :iec)]..., r[h][:q95_alpha])
     end
 end
 close(io)
-println("✓ output/paper_thyristor/mix_ab.csv")
+println("✓ ", joinpath(out, "mix_ab.csv"))

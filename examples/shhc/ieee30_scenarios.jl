@@ -93,6 +93,7 @@ function to_cable!(case, kvs; comp = 0.0)
         cab = CABLE[kv]
         br["r"], br["x"] = cab.r * len / zb, cab.x * len / zb
         br["b"] = ω * cab.c * len * zb             # pu, total charging
+        br["cable_km"] = len
         comp > 0 && foreach(i -> add_reactor!(case, Int(i), -comp * br["b"] / 2), (br["fbus"], br["tbus"]))
     end
     return case
@@ -182,4 +183,42 @@ function ieee30_study(sc, N::Int; harmonics)
     units = [at[i] for i in loaded[1:N]]
     bus   = Dict(u => i for (i, u) in at)
     return (; case, fp = sc.fp, data, units, bus)
+end
+
+"""
+    ybus(case, h::Real) -> (Y, idx)
+
+The positive-sequence bus admittance matrix of `case` at a, possibly
+non-integer, order `h`, for a fine frequency scan: lines `r √h + j x h` with
+their charging times `h`, transformers at their ratio, bus shunts as in
+`harmonic_data` (capacitive times `h`, inductive over `h`), shunt filters
+`1 / (r + j(h xl − xc / h))` and the generators' subtransient impedance
+`rsc √h + j xsc h`. `idx[i]` is the row of bus `i`. At the integer orders it is
+the network of `harmonic_data`, which `transfer_impedances` checks.
+"""
+function ybus(case, h::Real)
+    idx = Dict(Int(b["bus_i"]) => k for (k, b) in enumerate(case["bus"]))
+    Y   = zeros(ComplexF64, length(idx), length(idx))
+    for br in case["branch"]
+        br["status"] > 0 || continue
+        f, t = idx[Int(br["fbus"])], idx[Int(br["tbus"])]
+        tm = br["ratio"] == 0 ? 1.0 : br["ratio"]
+        tc = tm * cis(deg2rad(br["angle"]))
+        ys = 1 / complex(br["r"] * sqrt(h), br["x"] * h)
+        yc = im * br["b"] * h / 2
+        Y[f, f] += (ys + yc) / abs2(tc); Y[t, t] += ys + yc
+        Y[f, t] -= ys / conj(tc);        Y[t, f] -= ys / tc
+    end
+    for b in case["bus"]
+        gs, bs = b["Gs"] / case["baseMVA"], b["Bs"] / case["baseMVA"]
+        Y[idx[Int(b["bus_i"])], idx[Int(b["bus_i"])]] += gs + im * (bs >= 0 ? bs * h : bs / h)
+    end
+    for f in get(case, "shunt_filter", Dict{String,Any}[])
+        Y[idx[Int(f["bus"])], idx[Int(f["bus"])]] += 1 / complex(f["r"], h * f["xl"] - f["xc"] / h)
+    end
+    for (g, sc) in zip(case["gen"], get(case, "gen_sc", Dict{String,Any}[]))
+        g["status"] > 0 && (sc["rsc"] != 0 || sc["xsc"] != 0) || continue
+        Y[idx[Int(g["bus"])], idx[Int(g["bus"])]] += 1 / complex(sc["rsc"] * sqrt(h), sc["xsc"] * h)
+    end
+    return Y, idx
 end
