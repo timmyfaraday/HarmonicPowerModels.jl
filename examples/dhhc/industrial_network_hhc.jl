@@ -62,10 +62,12 @@ for (p, res) in results
     println("\n", nameof(typeof(p)), ": the current of every harmonic source")
     println("unit   h   |I| [pu]     ∠I [deg]")
     for sol in sort(collect(values(res["solution"]["nw"])); by = s -> s["h"])
-        for (u, s) in sort(collect(sol["unit"]); by = first)
+        for (u, s) in sort(collect(sol["unit"]); by = x -> parse(Int, first(x)))
             s["type"] == "HarmonicSource" || continue
             i = phasor(s, "i_unit")
-            @printf("%4s  %2d   %.7f   %8.2f\n", u, sol["h"], abs(i), rad2deg(angle(i)))
+            # a zero current has no angle
+            ang = abs(i) > 1e-9 ? @sprintf("%8.2f", rad2deg(angle(i))) : "       -"
+            @printf("%4s  %2d   %.7f   %s\n", u, sol["h"], abs(i), ang)
         end
     end
 end

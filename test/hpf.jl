@@ -40,5 +40,11 @@ const TWO_BUS_V030 = (v1 = complex(0.9662874649827079, -0.023999999999999997),
         @test -i(1, ld) ≈ TWO_BUS_V030.i1 atol = 1e-6
         # the spectrum, 0.2 at h = 3, in phase with the fundamental current
         @test i(2, hs) ≈ 0.2 * i(1, ld) atol = 1e-8
+
+        # the harmonic voltage is the driving-point impedance times the injection
+        fp = fundamental_point(data, OPTIMIZER)
+        Z  = driving_point_impedances(harmonics_only(data), fp)
+        @test v(2, 2) ≈ Z[hs][3] * i(2, hs) atol = 1e-7
+        @test real(Z[hs][3]) > 0
     end
 end
