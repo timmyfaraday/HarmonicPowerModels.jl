@@ -319,6 +319,7 @@ function _signature(net::Network, n::Int)
     return sig
 end
 
+"the topology of the components in service at network index `n`: the arcs, and the arcs and units of every node"
 function _topology_at(dim::Dimension, nodes, edges, units, n::Int)
     alive     = Set(i for (i, c) in nodes if is_active(dim, c, n))
     node_ids  = sort!(collect(alive))
@@ -537,7 +538,9 @@ resolve against its dimension; that is the form the component files use.
 function node end
 
 node(net::Network, i::Int; nw::Int = nw_id_default(net)) = nw_component(net.dim, net.node[i], nw)
+"the edge `e` of `net` at network index `nw`, see [`node`](@ref)"
 edge(net::Network, e::Int; nw::Int = nw_id_default(net)) = nw_component(net.dim, net.edge[e], nw)
+"the unit `u` of `net` at network index `nw`, see [`node`](@ref)"
 unit(net::Network, u::Int; nw::Int = nw_id_default(net)) = nw_component(net.dim, net.unit[u], nw)
 
 """

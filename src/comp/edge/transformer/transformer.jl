@@ -192,6 +192,7 @@ function _tap_modes(x, n::Int, id, field::Symbol)
                         "transformer only"))
 end
 
+"an error if the ratio, rating and angle bounds of transformer `id` are inconsistent"
 function _check_transformer(id, t_magn, t_magn_min, t_magn_max, t_angl_min, t_angl_max, s_max,
                             v_angl_min, v_angl_max)
     all_nw(w -> all(>(0), w), t_magn) ||

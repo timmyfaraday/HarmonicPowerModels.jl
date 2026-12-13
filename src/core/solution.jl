@@ -103,6 +103,7 @@ function _report(nm::NetworkModel, report::NamedTuple)
             unit = _family(nm, :unit, get(report, :unit, true)))
 end
 
+"the components of `family` a report asks for: all, none or a set, an error for an absent one"
 _family(::NetworkModel, ::Symbol, only::Bool) = only
 
 function _family(nm::NetworkModel, family::Symbol, only::AbstractVector{<:Integer})

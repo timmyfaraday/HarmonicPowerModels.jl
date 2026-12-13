@@ -94,6 +94,7 @@ Base.@kwdef struct Generator <: AbstractGenerator
     end
 end
 
+"an error if the set points and bounds of generator `id` are inconsistent"
 function _check_generator(id, p_set, q_set, p_min, p_max, q_min, q_max, v_magn_set, e_per_max,
                           e_per_init, c)
     e_per_max >= 0 ||
@@ -185,6 +186,7 @@ variable_unit(nm::NetworkModel{P,F}, ::Type{T}; nw::Int = nw_id_default(nm)
              ) where {P<:AbstractDispatchProblem,F<:IVRFormulation,T<:AbstractGenerator} =
     _variable_generator_power(nm, T, nw, true)
 
+"the power of the generators of type `T` at `nw`, within their bounds where `bounded`"
 function _variable_generator_power(nm::NetworkModel, ::Type{T}, nw::Int, bounded::Bool
                                   ) where {T<:AbstractGenerator}
     variable_container!(nm, :p_gen, :q_gen; nw)
@@ -238,6 +240,7 @@ fnct_unit(nm::NetworkModel{P,F}, ::Type{T}; nw::Int = nw_id_default(nm)
                ) where {P<:AbstractDispatchProblem,F<:IVRFormulation,T<:AbstractGenerator} =
     _constraint_generator_power(nm, T, nw)
 
+"the power of the generators of type `T` at `nw` from their voltage and current"
 function _constraint_generator_power(nm::NetworkModel, ::Type{T}, nw::Int) where {T<:AbstractGenerator}
     p_gen, q_gen = var(nm, :p_gen; nw), var(nm, :q_gen; nw)
     power        = get!(() -> Dict{Int,Any}(), con(nm; nw), :cstr_unit_power)

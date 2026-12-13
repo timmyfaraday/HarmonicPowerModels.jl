@@ -488,6 +488,7 @@ function _harmonic_transformers!(hb::_HarmonicBuild)
     return nothing
 end
 
+"the transformer of the branch row `row`, edge `e`, at every harmonic"
 function _harmonic_transformer!(hb::_HarmonicBuild, e::Int, row::Dict{String,Any}, ::Val{:branch})
     f, t   = Int(row["fbus"]), Int(row["tbus"])
     name   = "transformer $e"
@@ -511,6 +512,7 @@ function _harmonic_transformer!(hb::_HarmonicBuild, e::Int, row::Dict{String,Any
     return nothing
 end
 
+"the transformer of the xfmr row `row`, edge `e`, at every harmonic"
 function _harmonic_transformer!(hb::_HarmonicBuild, e::Int, row::Dict{String,Any}, ::Val{:xfmr})
     f, t = Int(row["f_bus"]), Int(row["t_bus"])
     name = "transformer $e"

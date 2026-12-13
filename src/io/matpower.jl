@@ -60,6 +60,7 @@ end
 # Reading the file                                                             #
 ################################################################################
 
+"the matrices and scalars of the Matpower file at `path`, a bundled test case where `path` is a bare name"
 function _read_matpower(path::AbstractString)
     if !isfile(path) && !isabspath(path)
         bundled = joinpath(BASE_DIR, "test", "data", "matpower", path)
@@ -96,6 +97,7 @@ function _read_matpower(path::AbstractString)
     return data
 end
 
+"the matrix `key` of a Matpower file from its `body` text"
 function _parse_matpower_matrix(key::AbstractString, body::AbstractString)
     rows = [strip(r) for r in split(body, ';')]
     filter!(!isempty, rows)
@@ -121,6 +123,7 @@ end
 # Building the extended graph                                                  #
 ################################################################################
 
+"the network data of a parsed Matpower file"
 function _matpower_network(mp::Dict{String,Any})
     baseMVA = mp["baseMVA"]
     bus     = mp["bus"]
@@ -144,6 +147,7 @@ function _matpower_network(mp::Dict{String,Any})
     return NetworkData(net; name = mp["name"], s_base_mva = baseMVA, ext)
 end
 
+"the nodes of the Matpower bus matrix, a node with an in-service generator a generator node"
 function _matpower_nodes(bus::Matrix{Float64}, gen::Matrix{Float64})
     gen_nodes = Set(Int(gen[k, 1]) for k in axes(gen, 1) if gen[k, 8] > 0)
 
@@ -202,6 +206,7 @@ function _correct_reference_node!(I::Dict{Int,AbstractNode}, name::AbstractStrin
     return nothing
 end
 
+"the branches and transformers of the Matpower branch matrix"
 function _matpower_edges(branch::Matrix{Float64}, baseMVA::Float64)
     E = Dict{Int,AbstractEdge}()
     for e in axes(branch, 1)
@@ -237,6 +242,7 @@ function _matpower_edges(branch::Matrix{Float64}, baseMVA::Float64)
     return E
 end
 
+"add the generators of the Matpower gen matrix to `U` from id `u` on, return the last id"
 function _matpower_generators!(U::Dict{Int,AbstractUnit}, u::Int, gen::Matrix{Float64},
                                gencost, baseMVA::Float64)
     for k in axes(gen, 1)
@@ -273,6 +279,7 @@ function _matpower_cost(gencost, k::Int, baseMVA::Float64)
     return [c * baseMVA^(j - 1) for (j, c) in enumerate(reverse(descending))]
 end
 
+"add a fixed load for every bus with a demand to `U` from id `u` on, return the last id"
 function _matpower_loads!(U::Dict{Int,AbstractUnit}, u::Int, bus::Matrix{Float64}, baseMVA::Float64)
     for k in axes(bus, 1)
         pd, qd = bus[k, 3] / baseMVA, bus[k, 4] / baseMVA
@@ -286,6 +293,7 @@ function _matpower_loads!(U::Dict{Int,AbstractUnit}, u::Int, bus::Matrix{Float64
     return u
 end
 
+"add a shunt for every bus with a shunt admittance to `U` from id `u` on, return the last id"
 function _matpower_shunts!(U::Dict{Int,AbstractUnit}, u::Int, bus::Matrix{Float64}, baseMVA::Float64)
     for k in axes(bus, 1)
         gs, bs = bus[k, 5] / baseMVA, bus[k, 6] / baseMVA

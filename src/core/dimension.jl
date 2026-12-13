@@ -200,9 +200,11 @@ dim_prop(dim::Dimension, n::Int, name::Symbol, key::Symbol) =
 dim_prop(dim::Dimension, n::Int, name::Symbol, key::Symbol, default) =
     dim_prop(dim, name, coordinates(dim, n)[name], key, default)
 
+"the properties of coordinate `id` of a dimension, none for a dimension declared by its length"
 _properties(::Int, ::Int) = Dict{Symbol,Any}()
 _properties(p::Vector{Dict{Symbol,Any}}, id::Int) = p[id]
 
+"the property `key` of coordinate `id` of a dimension, or `default`"
 _property(::Int, ::Int, key::Symbol) = throw(KeyError(key))
 _property(p::Vector{Dict{Symbol,Any}}, id::Int, key::Symbol) = p[id][key]
 _property(::Int, ::Int, ::Symbol, default) = default
@@ -572,14 +574,17 @@ end
 # Internals                                                                    #
 ################################################################################
 
+"the error of naming `name`, which is not a dimension of `dim`"
 _no_dim(dim::Dimension, name::Symbol) =
     throw(ArgumentError("`$name` is not a dimension of this network, available dimensions are $(dim.names)"))
 
+"the properties of dimension `name`, an error if `dim` has no such dimension"
 function _prop(dim::Dimension, name::Symbol)
     has_dim(dim, name) || _no_dim(dim, name)
     return dim.prop[name]
 end
 
+"an error if a keyword of `kwargs` is not a dimension of `dim`"
 _check_kwargs(dim::Dimension, kwargs) =
     for name in keys(kwargs)
         has_dim(dim, name) || _no_dim(dim, name)
@@ -627,9 +632,11 @@ end
 "the network index or indices at the coordinates `idx`, offset included"
 _at(dim::Dimension, idx::Tuple) = dim.li[idx...] .+ dim.offset
 
+"the network indices `ids` as a sorted vector"
 _collect_ids(ids::AbstractArray) = sort!(vec(collect(ids)))
 _collect_ids(id::Int) = [id]
 
+"the network index at `n` with the coordinates of the dimensions `names` taken by `which` of their axes, e.g., `first`"
 function _edge_id(dim::Dimension{N}, n::Int, names::NTuple{<:Any,Symbol}, which) where N
     for name in names
         has_dim(dim, name) || _no_dim(dim, name)
@@ -639,6 +646,7 @@ function _edge_id(dim::Dimension{N}, n::Int, names::NTuple{<:Any,Symbol}, which)
     return _at(dim, idx)
 end
 
+"the network index `step` steps from `n` along the dimension `name`, an error past its edge"
 function _step_id(dim::Dimension{N}, n::Int, name::Symbol, step::Int) where N
     pos = dim_position(dim, name)
     ci  = CartesianIndices(dim.li)[n - dim.offset]
@@ -648,6 +656,7 @@ function _step_id(dim::Dimension{N}, n::Int, name::Symbol, step::Int) where N
     return _at(dim, idx)
 end
 
+"the network indices before (`side = :before`) or after `n` along the dimension `name`, the other coordinates held"
 function _range_ids(dim::Dimension{N}, n::Int, name::Symbol, side::Symbol) where N
     pos = dim_position(dim, name)
     ci  = CartesianIndices(dim.li)[n - dim.offset]

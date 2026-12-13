@@ -28,6 +28,7 @@ function _is_reference(net::Network, i::Int, n::Int)
     return nd isa Node && nd.type == REF
 end
 
+"whether `island` holds a reference node at network index `n`"
 _has_reference(net::Network, island, n::Int) = any(i -> _is_reference(net, i, n), island)
 
 """
@@ -40,6 +41,7 @@ whose own file says otherwise, e.g., a source of harmonic current.
 _draws(::AbstractUnit) = true
 _draws(::AbstractShunt) = false
 
+"whether a unit of `island` draws from it at network index `n`, see [`_draws`](@ref)"
 _has_demand(net::Network, island, n::Int) =
     any(i -> any(u -> _draws(unit(net, u; nw = n)), node_units(net, i; nw = n)), island)
 
@@ -116,6 +118,7 @@ function check_islands(data::NetworkData; decide::Bool = true)
     return nothing
 end
 
+"an error if `island` has units that draw from it, but no reference node and no source, at network index `n`"
 function _check_supply(net::Network, island, n::Int)
     (_has_reference(net, island, n) || _has_source(net, island, n) ||
      !_has_demand(net, island, n)) && return nothing

@@ -193,6 +193,7 @@ a bound of terminal 1 of edge 4 and `1_<key>[1,2,3,max]` for one of a loop of ed
 """
 _constraint_name(nw::Int, key::Symbol, id) = string(nw, "_", key, "[", join(_id_parts(id), ","), "]")
 
+"the parts of a component id in a constraint name"
 _id_parts(id) = (id,)
 _id_parts(a::Arc) = (a.edge, a.terminal)
 _id_parts(t::Tuple) = Iterators.flatten(_id_parts(x) for x in t)
@@ -281,6 +282,7 @@ end
 # a key names one set of variables. `var` is keyed by `Symbol`, shared by the
 # package and every extension, and a key asked for again with another index set
 # used to hand back the container already there, or fail far from the cause
+"the error of asking for the variable `key` at `nw` as `asked` while it names `held`"
 function _key_taken(key, nw, held, asked)
     return ArgumentError("the variable key $(repr(key)) already names $(_describe(held)) " *
                          "at network index $nw, and is asked for as $asked. A key names " *
@@ -288,13 +290,13 @@ function _key_taken(key, nw, held, asked)
                          "own name.")
 end
 
+"a description of the container `held`, for an error"
 _describe(held::AbstractDict) = "variables keyed by $(keytype(held))"
 _describe(held::AbstractArray) =
     "one variable per entry of an index set of $(length(held)) entries"
 _describe(held) = "a $(typeof(held))"
 
-# whether the container held under a key is the one `indices` would give. A
-# sparse container is not compared: nothing in the package builds one
+"whether the container `existing` held under a key is the one `indices` would give; a sparse container is not compared, nothing in the package builds one"
 function _holds(existing, indices)
     existing isa AbstractDict && return false
     existing isa AbstractArray || return true
@@ -302,6 +304,7 @@ function _holds(existing, indices)
     return ndims(existing) == 1 && only(axes(existing)) == indices
 end
 
+"set the bound of `v` to `value` by `set`, or remove it by `delete` where `value` is `nothing` or not finite"
 function _bound!(v, value, has, set, delete)
     if value === nothing || !isfinite(value)
         has(v) && delete(v)

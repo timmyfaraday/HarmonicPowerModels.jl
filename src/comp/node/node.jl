@@ -78,6 +78,7 @@ Base.@kwdef struct Node <: AbstractNode
     end
 end
 
+"an error if the set points and bounds of node `id` are inconsistent"
 function _check_node(id, v_magn_set, v_angl_set, v_magn_min, v_magn_max, v_base_kv)
     all_nw(isfinite, v_magn_set) && all_nw(isfinite, v_angl_set) ||
         throw(ArgumentError("node $id has a voltage setpoint that is not finite"))
@@ -122,6 +123,7 @@ variable_node_voltage(nm::NetworkModel{P,F}; nw::Int = nw_id_default(nm)
                      ) where {P<:AbstractDispatchProblem,F<:IVRFormulation} =
     _variable_node_voltage_rectangular(nm, nw, true)
 
+"the rectangular voltage of every node at `nw`, its parts within the magnitude bound where `bounded`"
 function _variable_node_voltage_rectangular(nm::NetworkModel, nw::Int, bounded::Bool)
     I = ids(nm, Node; nw)
 
