@@ -18,10 +18,10 @@ end
 function test_solved(s)
     r = solved(s)
     @test r.nominal["signed_off"]
-    @test r.check.max_violation <= 0
+    @test r.check.max_violation <= 1e-12 # zero to roundoff where a limit binds
     @test r.physical["signed_off"]
     @test r.physical["posterior"].violated_fraction == 0
-    @test r.physical["posterior"].max_violation <= 0
+    @test r.physical["posterior"].max_violation <= 1e-12
     return r
 end
 
