@@ -20,6 +20,21 @@ function hhc_voltage(res, h, i)
     return complex(sol["v_real"], sol["v_imag"])
 end
 
+# v0.3.0 `solve_hhc(hdata, dHHC_SOC, Ipopt, Ipopt)` on the same case with
+# `zero_sequence_fallback = true`, exact Kalai-Smorodinsky maxima, H as below.
+# v0.4.0 scales the subtransient admittance of a generator from `gen_imp` with
+# the order, which v0.3.0 did not: maximum efficiency moves by 2.4e-4, the other
+# principles by 1e-5 or less, hence the relative tolerance of 1e-3.
+const INDUSTRIAL_HHC_V030 = Dict(
+    (LocalAngle(),  MaximumEfficiency()) => 0.12927670711514536,
+    (LocalAngle(),  AbsoluteEquality())  => 0.004617030447379444,
+    (LocalAngle(),  Maximin())           => 0.001965453555900845,
+    (LocalAngle(),  KalaiSmorodinsky())  => 3.615358316318544,
+    (GlobalAngle(), MaximumEfficiency()) => 0.1022577571870261,
+    (GlobalAngle(), AbsoluteEquality())  => 0.004267957534453677,
+    (GlobalAngle(), Maximin())           => 0.0010670376506360824,
+    (GlobalAngle(), KalaiSmorodinsky())  => 2.7602028495089566)
+
 @testset "hosting capacity" begin
     H    = [1, 3, 5, 7, 9, 13]
     data = quiet(() -> harmonic_data(zero_sequence_standins!(read_case(hpm_case("industrial_network_hhc")));
@@ -71,6 +86,13 @@ end
             h = harmonic_order(hd, n)
             k = [m(KalaiSmorodinsky())[(h, u)] / m_max[(u, n)] for u in us if m_max[(u, n)] > 1e-6]
             @test all(≈(first(k); atol = 1e-3), k)
+        end
+    end
+
+    @testset "the industrial case against v0.3.0" begin
+        for ((ar, p), objective) in INDUSTRIAL_HHC_V030
+            res = ar isa LocalAngle ? results[p] : solve_hhc(data, OPTIMIZER, fp; principle = p, angle_reference = ar)
+            @test res["objective"] ≈ objective rtol = 1e-3
         end
     end
 
