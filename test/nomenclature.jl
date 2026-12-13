@@ -237,7 +237,9 @@ const NOM_EXEMPT = Set([("docs/src/manual/nomenclature.md", "loss"),         # a
                         # of the harmonic tables, and the v0.3.0 reference keeps its own keys
                         [("src/io/case.jl", n) for n in ("baseMVA", "angmin", "angmax", "cost")]...,
                         [("src/io/harmonic_data.jl", n) for n in ("baseMVA", "angmin", "angmax", "vg")]...,
-                        [("test/harmonic_data.jl", n) for n in ("baseMVA", "cost", "vg", "gs", "bs", "tr", "ti")]...])
+                        [("test/harmonic_data.jl", n) for n in ("baseMVA", "cost", "vg", "gs", "bs", "tr", "ti")]...,
+                        # the data page documents the case and its column names
+                        [("docs/src/data.md", n) for n in ("baseMVA", "vg")]...])
 
 "where the old names of the map are still written: `(file, line, name)`"
 function nom_stragglers()
