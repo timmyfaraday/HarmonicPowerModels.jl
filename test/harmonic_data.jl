@@ -132,6 +132,12 @@ same_ratio(a, tr, ti) = isapprox(cis(a), complex(tr, ti); atol = 1e-12)
         @test isempty(units_where(quiet_data, HarmonicSource, u -> u.node == 6))
         @test length(units_where(quiet_data, FixedLoad, u -> u.node == 6)) == 1
 
+        # a shunt reactor is a shunt filter without capacitance
+        quiet_case["shunt_filter"] = [Dict{String,Any}("bus" => 6, "r" => 0.0, "xl" => 2.0, "xc" => 0.0)]
+        reactor = only(units_where(quiet(() -> harmonic_data(quiet_case; harmonics = [1, 3, 5])), Shunt,
+                                   u -> get(u.ext, :source_id, nothing) == ("shunt_filter", 1)))
+        @test nw_value(dim, reactor.b, 3) ≈ -1 / (5 * 2.0)
+
         # the active filter
         @test length(units_where(data, ActiveFilter, _ -> true)) == 1
 

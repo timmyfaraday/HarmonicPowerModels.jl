@@ -829,15 +829,16 @@ end
 A row of `shunt_filter` (`bus`, `r`, `xl`, `xc` [pu at the fundamental],
 optionally `status` and `earthed`) is a [`Shunt`](@ref) of admittance
 `1 / (r + j(h xl - xc / h))`, out of service at the triplen harmonics unless it is
-earthed. A row of `filter` of kind `'a'` is an [`ActiveFilter`](@ref), limited
+earthed. A shunt reactor has `xc = 0` and a shunt capacitor `xl = 0`. A row of `filter` of kind `'a'` is an [`ActiveFilter`](@ref), limited
 by its current rating `c_rating` where the row gives one.
 """
 function _harmonic_filters!(hb::_HarmonicBuild)
     for (k, row) in enumerate(get(hb.case, "shunt_filter", Dict{String,Any}[]))
         i = Int(row["bus"])
         r, xl, xc = Float64(row["r"]), Float64(row["xl"]), Float64(row["xc"])
-        xl > 0 && xc > 0 ||
-            throw(ArgumentError("shunt filter $k has xl = $xl and xc = $xc, both must be positive"))
+        xl >= 0 && xc >= 0 && xl + xc > 0 ||
+            throw(ArgumentError("shunt filter $k has xl = $xl and xc = $xc, which must not be negative " *
+                                "nor both zero"))
         earthed = Int(get(row, "earthed", 0)) == 1
         y(h) = 1 / complex(r, h * xl - xc / h)
         u = _next_unit(hb)

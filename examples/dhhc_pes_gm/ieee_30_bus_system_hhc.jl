@@ -130,8 +130,9 @@ function solve_case(case)
     tz   = transfer_impedances(harmonics_only(data), fp)
     unit = sources_by_node(data)
     # the driving-point impedance: the voltage at the bus of a source per unit it injects
-    zb   = Dict(b => (r = findfirst(==(b), tz.nodes), s = findfirst(==(unit[b]), tz.sources);
-                      [abs(tz.Z[h][r, s]) for h in Hh]) for b in loaded)
+    zb   = Dict(b => let r = findfirst(==(b), tz.nodes), s = findfirst(==(unit[b]), tz.sources)
+                          [abs(tz.Z[h][r, s]) for h in Hh]
+                      end for b in loaded)
 
     # IEEE 519, and IEC 61000: the voltage limit over the impedance, shared by fundamental current
     ieee  = Dict(b => Dict(h => ieee519_current_limit(case["bus"][b]["baseKV"], i_sc[b] / i_load[b], h)
