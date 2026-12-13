@@ -42,7 +42,9 @@ register_model!(HarmonicPowerFlowProblem, HarmonicIVRFormulation)
 Solve a [`HarmonicPowerFlowProblem`](@ref) in the
 [`HarmonicIVRFormulation`](@ref). `data` is a [`NetworkData`](@ref) over the
 `:harmonic` dimension, e.g., from [`harmonic_data`](@ref). Keyword arguments go
-to [`solve_model`](@ref).
+to [`solve_model`](@ref). Every network index of the result holds its order
+under `"h"`.
 """
 solve_hpf(data::NetworkData, optimizer; kwargs...) =
-    solve_model(data, HarmonicPowerFlowProblem, HarmonicIVRFormulation, optimizer; kwargs...)
+    solve_model(data, HarmonicPowerFlowProblem, HarmonicIVRFormulation, optimizer;
+                solution_processors = [_harmonic_orders!], kwargs...)

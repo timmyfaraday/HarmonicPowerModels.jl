@@ -45,3 +45,6 @@ phasor(entry::Dict{String,Any}, key::String) = complex(entry["$(key)_real"], ent
 
 "the harmonic order of every network index of `data`"
 orders(data) = Dict(n => harmonic_order(data, n) for n in nw_ids(data))
+
+"the harmonic source of every node that has one, `node => unit id`"
+sources_by_node(data) = Dict(u.node => u.id for u in values(units(network(data))) if u isa HarmonicSource)

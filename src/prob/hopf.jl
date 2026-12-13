@@ -101,9 +101,11 @@ register_model!(HarmonicOptimalPowerFlowProblem, HarmonicIVRFormulation)
 Solve a [`HarmonicOptimalPowerFlowProblem`](@ref) in the
 [`HarmonicIVRFormulation`](@ref), minimizing `objective`, an
 [`AbstractHarmonicObjective`](@ref). Other keyword arguments go to
-[`solve_model`](@ref).
+[`solve_model`](@ref). Every network index of the result holds its order under
+`"h"`.
 """
 solve_hopf(data::NetworkData, optimizer;
            objective::AbstractHarmonicObjective = GenerationCost(), kwargs...) =
     solve_model(data, HarmonicOptimalPowerFlowProblem, HarmonicIVRFormulation, optimizer;
-                ext = Dict{Symbol,Any}(:objective => objective), kwargs...)
+                ext = Dict{Symbol,Any}(:objective => objective),
+                solution_processors = [_harmonic_orders!], kwargs...)

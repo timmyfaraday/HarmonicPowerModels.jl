@@ -128,7 +128,7 @@ function solve_case(case)
     data = harmonic_data(case; harmonics = H)
     fp   = fundamental_point(data, solver_nlp)
     tz   = transfer_impedances(harmonics_only(data), fp)
-    unit = Dict(u.node => u.id for u in units_where(data, HarmonicSource, _ -> true))
+    unit = sources_by_node(data)
     # the driving-point impedance: the voltage at the bus of a source per unit it injects
     zb   = Dict(b => (r = findfirst(==(b), tz.nodes), s = findfirst(==(unit[b]), tz.sources);
                       [abs(tz.Z[h][r, s]) for h in Hh]) for b in loaded)
