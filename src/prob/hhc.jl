@@ -219,6 +219,17 @@ end
 ################################################################################
 
 """
+    variable_node_voltage(nm::NetworkModel{<:AbstractHostingCapacityProblem}; nw)
+
+The voltages at the harmonics, unbounded: the magnitude limits of a node are
+those of the fundamental, which is data here, and a response to a unit
+current, see [`HarmonicResponseProblem`](@ref), may lie far beyond them.
+"""
+variable_node_voltage(nm::NetworkModel{P,F}; nw::Int = nw_id_default(nm)
+                     ) where {P<:AbstractHostingCapacityProblem,F<:IVRFormulation} =
+    _variable_node_voltage_rectangular(nm, nw, false)
+
+"""
     build_model!(nm::NetworkModel{<:HostingCapacityProblem,<:HarmonicIVRFormulation})
     build_model!(nm::NetworkModel{<:StochasticHostingCapacityProblem,<:HarmonicIVRFormulation})
 
