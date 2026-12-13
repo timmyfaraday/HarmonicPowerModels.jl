@@ -26,7 +26,8 @@ end
 
     @testset "the basis and its Galerkin tensor" begin
         pb = PCEBasis(PCE_SHAPES, 2)
-        @test pb.dim == binomial(2 + 2, 2) && pb.sp2[1] == 1.0
+        @test pb.dim == binomial(2 + 2, 2)
+        @test pb.sp2[1] ≈ 1.0 atol = 1e-12          # a quadrature sum, one up to rounding
         @test cached_pce_basis(PCE_SHAPES, 2) === cached_pce_basis(PCE_SHAPES, 2)
 
         # multiplying by the constant leaves a vector unchanged
