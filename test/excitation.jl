@@ -76,8 +76,8 @@ industrial_cores(nbr::Int) = [
                                          magnetising = VoltageDependentMagnetising([1, 5])))
         @test nw_value(dimension(data), edges(network(data))[nbr + 1].b_mgnt, 1) == 0.0
 
-        # Ipopt stops at its acceptable tolerance here, the magnetising current
-        # being some 1e-4 pu against currents of order one
+        # Ipopt may stop at its acceptable tolerance here: the core of the fourth
+        # transformer runs far past the end of its curve, see examples/hopf
         nm     = instantiate_model(data, HarmonicPowerFlowProblem, HarmonicIVRFormulation)
         result = optimize_model!(nm, OPTIMIZER)
         @test result["termination_status"] in (JuMP.LOCALLY_SOLVED, JuMP.ALMOST_LOCALLY_SOLVED)
@@ -95,6 +95,6 @@ industrial_cores(nbr::Int) = [
         @test 0.5e-4 < abs(im1) < 1e-2
 
         result = solve_hopf(data, OPTIMIZER; objective = VoltageDistortion([6]))
-        @test result["termination_status"] == JuMP.LOCALLY_SOLVED
+        @test result["termination_status"] in (JuMP.LOCALLY_SOLVED, JuMP.ALMOST_LOCALLY_SOLVED)
     end
 end
