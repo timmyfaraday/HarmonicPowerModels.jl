@@ -60,7 +60,7 @@ end
             @test s.case == source.case
             @test all(s.fp.v[n] ≈ source.fp.v[n] for n in keys(source.fp.v))
             values_of(v) = v isa HarmonicPowerModels.NetworkVector ? v.data : v
-            for b in uncertain_branches(source), field in (:r, :x, :g, :b)
+            for b in uncertain_branches(source), field in (:r, :x, :g_shnt, :b_shnt)
                 @test values_of(getfield(network(s.data).edge[b], field)) ==
                       values_of(getfield(network(source.data).edge[b], field))
             end

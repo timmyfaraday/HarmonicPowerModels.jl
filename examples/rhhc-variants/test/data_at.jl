@@ -3,7 +3,7 @@
     # the network at the nominal point is the study's own data
     at = data_at(s.data, s.lines, nominal_latent(s.box))
     values_of(v) = v isa HarmonicPowerModels.NetworkVector ? v.data : v
-    for b in uncertain_branches(s), field in (:r, :x, :g, :b)
+    for b in uncertain_branches(s), field in (:r, :x, :g_shnt, :b_shnt)
         @test values_of(getfield(network(at).edge[b], field)) ≈
               values_of(getfield(network(s.data).edge[b], field)) rtol = 1e-12
     end

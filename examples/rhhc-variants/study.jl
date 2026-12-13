@@ -205,7 +205,8 @@ end
 
 Write the generator setpoints of `fp`, the operating point of the case `source`
 at the fundamental, into the `gen` rows of `case`, an edit of `source` with the
-same generators: `Pg`, `Qg` [MW, MVAr] and `Vg` [pu]. A power flow of the edited
+same generators: `Pg`, `Qg` [MW, MVAr] and `Vg` [pu], and the voltage of their
+buses, `Vm` [pu] and `Va` [deg]. A power flow of the edited
 network then keeps the dispatch, as v0.3.0's power flow kept the dispatch of the
 scenario.
 """
@@ -217,6 +218,9 @@ function dispatch!(case, fp, source)
         v   = fp.v[g.node]
         S   = v * conj(fp.i_unit[u]) * case["baseMVA"]
         row["Pg"], row["Qg"], row["Vg"] = real(S), imag(S), abs(v)
+        # the power flow holds a PV or reference node at the bus `Vm`, not the gen `Vg`
+        bus = case["bus"][bus_index(case, Int(row["bus"]))]
+        bus["Vm"], bus["Va"] = abs(v), rad2deg(angle(v))
     end
     return case
 end
