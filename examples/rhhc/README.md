@@ -1,6 +1,6 @@
 # Robust harmonic hosting capacity: plugging in LineCableModels
 
-This guide is for plugging LineCableModels.jl into the IEEE 30-bus test case of the robust harmonic hosting capacity paper. It assumes no background in robust optimization. Everything lives on the branch `feature/rhhc-cutting-plane` of HarmonicPowerModels.jl.
+This guide is for plugging LineCableModels.jl into the IEEE 30-bus test case of the robust harmonic hosting capacity paper. It assumes no background in robust optimization. It describes v0.4.0 of HarmonicPowerModels.jl. The paper results are at tag v0.3.0.
 
 ## The problem in five lines
 
@@ -12,31 +12,35 @@ This guide is for plugging LineCableModels.jl into the IEEE 30-bus test case of 
 
 ## Where LineCableModels fits
 
-Step 5 needs, again and again, the network at a point `p` of the box and at a harmonic frequency `f`. For every cable branch, HarmonicPowerModels asks your code for
+Step 5 needs, again and again, the network at a point `p` of the box and at a harmonic frequency `f`. For every cable branch, the package extension of HarmonicPowerModels asks your code for a LineCableModels problem,
 
 ```julia
-z1, y1 = zy(p, f, sequence)    # positive-sequence series impedance [Ω/m] and shunt admittance [S/m]
+problem = cable_problem(p, f)    # a LineParametersProblem at the point p and the frequency f [Hz]
 ```
 
-It then builds the exact π-model of the cable at its length, Z = Z_c·sinh(γℓ) and Y/2 = tanh(γℓ/2)/Z_c, and puts it into the harmonic network.
+computes it with the formulation you give, takes the sequence impedance [Ω/m] and admittance [S/m] of the result, and builds the exact π-section of the cable at its length, Z = Z_c·sinh(γℓ) and Y/2 = tanh(γℓ/2)/Z_c, as a `PerLengthLine`:
 
-That callback is the whole interface. You never see the optimization; HarmonicPowerModels never sees the cable.
+```julia
+lines = UncertainLines(Dict(e => (problem = cable_problem, len = 1e3 * km[e], zbase = zbase) for e in cables),
+                       CoaxialFormulation(transposition = true), box)
+```
+
+That is the whole interface. You never see the optimization, HarmonicPowerModels never sees the cable.
 
 ## Quick start
 
 ```
 git clone https://github.com/timmyfaraday/HarmonicPowerModels.jl
-julia -t 10 --project=HarmonicPowerModels.jl/examples/rhhc -e 'using Pkg; Pkg.instantiate()'
-julia -t 10 --project=HarmonicPowerModels.jl/examples/rhhc HarmonicPowerModels.jl/examples/rhhc/ieee30_lcm.jl
+julia --project=HarmonicPowerModels.jl/examples/rhhc -e 'using Pkg; Pkg.instantiate()'
+julia --project=HarmonicPowerModels.jl/examples/rhhc HarmonicPowerModels.jl/examples/rhhc/ieee30_lcm.jl
 ```
 
 The folder's Project.toml develops this HarmonicPowerModels and takes LineCableModels 0.1
-from the General registry. `ieee30_robust.jl` needs a Mosek
-licence; `ieee30_lcm.jl` falls back to Clarabel without one.
+from the General registry. Both scripts solve the cone programs with Clarabel.
 
-`ieee30_lcm.jl` runs as is. It uses an 18/30 kV XLPE 1x630 Al cable in trefoil (my placeholder design) for all 22 cables, and a box over the XLPE permittivity, the insulation thickness, the core radius and the earth resistivity. It prints the nominal and robust capacities and writes them to `output/ieee30_lcm.txt`. Use `-t` with your number of cores: the search over the box is multithreaded.
+`ieee30_lcm.jl` runs as is. It uses an 18/30 kV XLPE 1x630 Al cable in trefoil (my placeholder design) for all 22 cables, and a box over the XLPE permittivity, the insulation thickness, the core radius and the earth resistivity. It prints the nominal and robust capacities and writes them to `output/ieee30_lcm.txt`.
 
-With the placeholder design (10 threads, about 13,000 LineCableModels solves, under a minute including compilation):
+With the placeholder design, at v0.3.0 (10 threads, about 13,000 LineCableModels solves, under a minute including compilation). v0.4.0 runs the search on one thread and prints no resonances:
 
 | result | value |
 |---|---|
@@ -50,13 +54,13 @@ With the placeholder design (10 threads, about 13,000 LineCableModels solves, un
 
 Only two blocks in `ieee30_lcm.jl`, both marked:
 
-1. **`cable_zy(p, f)`.** Your cable design, formation, bonding and earth. It must return `(z1, y1)` per meter at frequency `f` for the parameter values in the named tuple `p`. The starter takes z1 = zs − zm and y1 = ys − ym from the 3×3 matrices, with the sheaths grounded at both ends and ideal transposition.
-2. **`box`.** One entry per uncertain input: `name => (nominal, lower, upper)`, with `:log` as a fourth element for inputs that span orders of magnitude, like earth resistivity. Every name in the box must be a field that `cable_zy` reads from `p`. Inputs not in the box keep the nominal values in `CABLE_NOMINAL`.
+1. **`cable_problem(p, f)`.** Your cable design, formation, bonding and earth. It must return a LineCableModels `LineParametersProblem` at frequency `f` for the parameter values in the named tuple `p`. The extension takes the sequence data of the result, here with the sheaths grounded at both ends and ideal transposition.
+2. **`box`.** One entry per uncertain input: `name => (nominal, lower, upper)`, with `:log` as a fourth element for inputs that span orders of magnitude, like earth resistivity. Every name in the box must be a field that `cable_problem` reads from `p`. Inputs not in the box keep the nominal values in `CABLE_NOMINAL`.
 
 Two common extensions:
 
-- **Different cable types per feeder.** Give each type its own builder and its own box names (e.g., `eps_xlpe_A`, `eps_xlpe_B`), and point each branch at its builder in the `ExactPiModel` dictionary.
-- **Uncertain installed length** (your suggestion). Replace `len = 1e3 * km` by a function of `p`, e.g., `len = p -> 1e3 * km * p.len_17`, and add `:len_17 => (1.0, 0.95, 1.05)` to the box for branch 17. The length enters the π-model, not your per-meter data.
+- **Different cable types per feeder.** Give each type its own problem function and its own box names (e.g., `eps_xlpe_A`, `eps_xlpe_B`), point each branch at its function, and give each branch the `coordinates` its function reads. Branches with the same function share one cache of LineCableModels results.
+- **Uncertain installed length** (your suggestion). Replace `len = 1e3 * km` by a function of `p`, e.g., `len = p -> 1e3 * km * p.len_17`, and add `:len_17 => (1.0, 0.95, 1.05)` to the box for branch 17. The length enters the π-section, not your per-metre data.
 
 ## The test case
 
@@ -86,26 +90,24 @@ The other network elements:
 - **Transformers:** branches 11–16 and 36. They are not touched.
 - **Harmonic units at buses:** 2, 3, 4, 5, 7, 8, 10, 12, 14, 15, 16, 17, 18, 19, 20, 21, 23, 24, 26, 29, 30.
 
-With the placeholder data of the case (r = 0.10, x = 0.11 Ω/km, c = 0.30 µF/km), the network has parallel resonances near h = 6.6 and h = 13.7. The script prints the resonances of your cables, which will differ.
+With the placeholder data of the case (r = 0.10, x = 0.11 Ω/km, c = 0.30 µF/km), the network has parallel resonances near h = 6.6 and h = 13.7. Your cables will move them; `examples/shhc/freq_scan_ieee30.jl` shows how to scan a network.
 
 ## Performance
 
 - **One evaluation of the network at a point `p`** needs your cables at the 4 harmonics (250, 350, 550 and 650 Hz). A robust solve evaluates a few thousand points.
-- **The resonance scan** at the start evaluates the nominal cable at about 800 frequencies between 50 Hz and 812.5 Hz.
-- **The cache in the script** keys on `(p, f)`. All 22 cables share one design, so one LineCableModels solve serves all of them. This matters: without it, each evaluation costs 22 × 4 solves.
-- **The calls come from several threads.** The cache is locked. If `compute` is not thread-safe, run with `-t 1` (slower) and tell me; I can serialize the calls.
-- **Batching would be faster.** If a frequency vector costs about the same as one frequency in LineCableModels, computing all harmonic frequencies of a point `p` in one call would help. The callback is per frequency today, but it can change.
+- **The extension caches** the LineCableModels results per problem function, point and frequency. All 22 cables share one design, so one LineCableModels solve serves all of them. Without it, each evaluation costs 22 × 4 solves.
+- **Batching would be faster.** If a frequency vector costs about the same as one frequency in LineCableModels, computing all harmonic frequencies of a point `p` in one call would help. The interface is per frequency today, but it can change.
 
 ## Checks before trusting a run
 
-1. **Per-unit sanity.** At 50 Hz, `branch_data(model, b, nominal_point(box), 1.0, :positive)` returns `br_r`, `br_x` and `b_fr` in per unit on Z_base = 33²/100 = 10.89 Ω. Compare them with the case's assumed values times the length.
-2. **Zero-width box.** Set lower = nominal = upper for every input. The robust capacity must equal the nominal stochastic capacity, in one iteration. This is also how the script computes the nominal capacity. Calling `solve_shhc` on the replicated data instead would scale the cables' 50 Hz data by r·√h, x·h and b·h rather than use your values at each harmonic. On this case that changes the 13th-harmonic capacity by a factor of two, so the frequency dependence of your data matters.
-3. **Resonances.** Physical cable data should still place the first resonance between the 5th and the 13th harmonic. If it does not, check the units of `y1` (S/m, imaginary part ωC).
+1. **Per-unit sanity.** At 50 Hz, `line_parameters(lines.lines(nominal_point(box))[e], case["branch"][e], 1, PositiveSequence())` returns `(r, x, g, b)` in per unit on Z_base = 33²/100 = 10.89 Ω. Compare them with the case's assumed values times the length.
+2. **Zero-width box.** Set lower = nominal = upper for every input. The robust capacity must equal the nominal stochastic capacity, in one iteration. This is also how the script computes the nominal capacity. Calling `solve_shhc_reduced` on the study's data instead would scale the cables' 50 Hz data by r·√h, x·h and b·h rather than use your values at each harmonic. On this case that changes the 13th-harmonic capacity by a factor of two, so the frequency dependence of your data matters.
+3. **Resonances.** Physical cable data should still place the first resonance between the 5th and the 13th harmonic. If it does not, check the units of the admittance (S/m, imaginary part ωC).
 4. **Signed off.** The output line says `signed off`, and the a-posteriori check reports no violated points.
 
 ## What is not covered yet
 
-- **Zero sequence (triplen harmonics).** It is not used yet. When you have z0 = zs + 2zm and y0 = ys + 2ym, return them for `sequence == :zero`; the transformer vector groups and the earthing still need agreeing.
+- **Zero sequence (triplen harmonics).** The extension serves the zero sequence of your problem too, but this case has no triplen harmonics. The transformer vector groups and the earthing still need agreeing before it does.
 - **The fundamental power flow** uses the nominal cables only. The cable uncertainty acts on the harmonics.
 - **Derivatives.** LineCableModels does not need to be generic for dual numbers or intervals: the search uses finite differences.
 
@@ -114,8 +116,9 @@ With the placeholder data of the case (r = 0.10, x = 0.11 Ω/km, c = 0.30 µF/km
 | file | what |
 |---|---|
 | `ieee30_lcm.jl` | starter: LineCableModels cables in the IEEE30 robust case |
-| `ieee30_robust.jl` | the paper study with an analytic cable model (scale factors on R, L, C and lengths) |
+| `ieee30_robust.jl` | the paper study with an analytic cable model (`ScaledLine` factors on R, L, C and lengths) |
 | `lcm_network_model.jl`, `data/hello_world.m` | the small 33 kV hello-world network with LineCableModels |
-| `data/lc_minimal.m` | the minimal L–C example (tests) |
+| `data/lc_minimal.m` | the minimal L–C example of v0.3.0 |
 | `output/` | results of the study runs |
-| `src/robust/` (package) | the method: `network_model.jl` (`ParameterBox`, `ExactPiModel`), `sampling.jl`, `oracle.jl`, `cutting_set.jl` (`solve_rhhc`, `posterior_check`) |
+| `src/robust/` (package) | the method: `box.jl` (`ParameterBox`, `UncertainLines`), `dictionary.jl` (the oracle), `cutting_set.jl` (`solve_rhhc`, `posterior_check`) |
+| `ext/HarmonicPowerModelsLineCableModelsExt/` (package) | `UncertainLines` from LineCableModels problems |
