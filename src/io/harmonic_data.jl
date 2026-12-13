@@ -426,6 +426,23 @@ struct _Winding
     xe    ::Float64
 end
 
+"""
+    _winding(hb, node, letter, gnd, r, x, re, xe, name, k)
+
+Winding `k` of transformer `name` at `node`: its connection from its vector group
+`letter` and earthing flag `gnd`, its leakage `r + j x` and its neutral earthing
+`re + j xe`. A winding at a star point, a bus with `star_point = 1` in
+`bus_harmonics`, i.e., the common node of the windings of a three-winding unit
+modelled as two-winding transformers, passes zero-sequence current to that node
+whatever its letter: it is an earthed star without neutral impedance there.
+"""
+function _winding(hb::_HarmonicBuild, node::Int, letter::Char, gnd, r::Float64, x::Float64,
+                  re::Float64, xe::Float64, name::String, k::Int)
+    row = _side_row(hb, "bus_harmonics", _bus_row_index(hb, node))
+    Int(get(row, "star_point", 0)) == 1 && return _Winding(:earthed, r, x, 0.0, 0.0)
+    return _Winding(_winding_config(letter, gnd, name, k), r, x, re, xe)
+end
+
 "the connection of a winding from its vector group letter and its earthing flag"
 function _winding_config(letter::Char, gnd, name::String, k::Int)
     letter = uppercase(letter)
@@ -501,10 +518,10 @@ function _harmonic_transformer!(hb::_HarmonicBuild, e::Int, row::Dict{String,Any
         nothing
     else
         r0, x0 = Float64(get(row, "r0", r)), Float64(get(row, "x0", x))
-        [_Winding(_winding_config(vg[1], get(row, "gnd1", nothing), name, 1), r0, x0,
-                  Float64(get(row, "re1", 0.0)), Float64(get(row, "xe1", 0.0))),
-         _Winding(_winding_config(vg[2], get(row, "gnd2", nothing), name, 2), 0.0, 0.0,
-                  Float64(get(row, "re2", 0.0)), Float64(get(row, "xe2", 0.0)))]
+        [_winding(hb, f, vg[1], get(row, "gnd1", nothing), r0, x0,
+                  Float64(get(row, "re1", 0.0)), Float64(get(row, "xe1", 0.0)), name, 1),
+         _winding(hb, t, vg[2], get(row, "gnd2", nothing), 0.0, 0.0,
+                  Float64(get(row, "re2", 0.0)), Float64(get(row, "xe2", 0.0)), name, 2)]
     end
 
     _add_transformer!(hb, e, name, [f, t], row["status"] > 0, Float64(row["rateA"]),
@@ -519,10 +536,10 @@ function _harmonic_transformer!(hb::_HarmonicBuild, e::Int, row::Dict{String,Any
     vg   = String(get(row, "vg", "Yy0"))
     r1, r2, xsc = Float64(row["r1"]), Float64(row["r2"]), Float64(row["xsc"])
 
-    windings = [_Winding(_winding_config(vg[1], get(row, "gnd1", nothing), name, 1), r1, xsc,
-                         Float64(get(row, "re1", 0.0)), Float64(get(row, "xe1", 0.0))),
-                _Winding(_winding_config(vg[2], get(row, "gnd2", nothing), name, 2), r2, 0.0,
-                         Float64(get(row, "re2", 0.0)), Float64(get(row, "xe2", 0.0)))]
+    windings = [_winding(hb, f, vg[1], get(row, "gnd1", nothing), r1, xsc,
+                         Float64(get(row, "re1", 0.0)), Float64(get(row, "xe1", 0.0)), name, 1),
+                _winding(hb, t, vg[2], get(row, "gnd2", nothing), r2, 0.0,
+                         Float64(get(row, "re2", 0.0)), Float64(get(row, "xe2", 0.0)), name, 2)]
 
     _add_transformer!(hb, e, name, [f, t], Int(get(row, "status", 1)) > 0, Float64(row["rateA"]),
                       [r1, r2], [xsc, 0.0], 0.0, Float64(get(row, "gsh", 0.0)), 1.0, 0.0, vg,

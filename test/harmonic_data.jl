@@ -102,6 +102,19 @@ same_ratio(a, tr, ti) = isapprox(cis(a), complex(tr, ti); atol = 1e-12)
         @test_throws ArgumentError quiet(() -> harmonic_data(case; harmonics = [1, 3]))
     end
 
+    @testset "a star point of a three-winding unit" begin
+        # the Dy11 transformer 5-6 with bus 5 a star point: its delta winding
+        # passes zero-sequence current to bus 5, so its equivalent is a
+        # transformer between both nodes instead of a shunt at bus 6
+        case = zero_sequence_standins!(read_case(hpm_case("industrial_network_hopf")))
+        case["bus_harmonics"][findfirst(b -> Int(b["bus_i"]) == 5, case["bus"])]["star_point"] = 1
+        data = quiet(() -> harmonic_data(case; harmonics = [1, 3, 5]))
+        e    = length(case["branch"]) + 3
+        @test isempty(units_where(data, Shunt, u -> get(u.ext, :zero_sequence_of, 0) == e))
+        tw = only(edges_where(data, ed -> get(ed.ext, :zero_sequence_of, 0) == e))
+        @test tw.terminals == [5, 6]
+    end
+
     @testset "components over the harmonics" begin
         case = zero_sequence_standins!(read_case(hpm_case("industrial_network_hopf")))
         data = quiet(() -> harmonic_data(case; harmonics = [1, 3, 5]))

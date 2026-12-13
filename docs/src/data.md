@@ -25,7 +25,7 @@ it, as PowerModels reads them.
 
 | Table | One row per | Columns |
 |:------|:------------|:--------|
-| `bus_harmonics` | bus, in the order of `bus` | `standard` (the distortion limits, see [`ihd_limits`](@ref)), `ref_angle` [deg], `nh_<h>` (the spectrum, current at order `h` per unit of the fundamental), optionally `c_rating` [pu], `shunt_earthed` (1 where the bus shunt is earthed) and `source` (0 for a load that draws no harmonic current) |
+| `bus_harmonics` | bus, in the order of `bus` | `standard` (the distortion limits, see [`ihd_limits`](@ref)), `ref_angle` [deg], `nh_<h>` (the spectrum, current at order `h` per unit of the fundamental), optionally `c_rating` [pu], `shunt_earthed` (1 where the bus shunt is earthed), `star_point` (1 for the common node of a three-winding unit modelled as two-winding transformers) and `source` (0 for a load that draws no harmonic current) |
 | `gen_sc` | generator | `rsc`, `xsc` (subtransient impedance [pu]), optionally `rsc0`, `xsc0` (zero sequence) and `c_rating` |
 | `gen_imp` | generator | `inf` (1 for an ideal source), `gsc`, `bsc` (subtransient admittance [pu]) |
 | `xfmr` | transformer | `f_bus`, `t_bus`, `r1`, `r2`, `xsc`, `gsh`, optionally `bsh`, `vg` (vector group, e.g., `'YNd11'`), `gnd1`, `gnd2`, `re1`, `xe1`, `re2`, `xe2` (earthing), `rateA` [MVA], `status` |
