@@ -1,59 +1,53 @@
 ################################################################################
-# Investigation: MC-vs-sHHC placement for the SOC model on IEEE-30, sweeping the  #
-# number of harmonic units N. For each N produce the MC dHHC objective            #
-# distribution, the SOC hosting under empirical/Gaussian/Cantelli bounds, and the #
-# deterministic dHHC@E[φ] — written as ieee30_N{n}_stoch_* and plotted as          #
-# ieee30_N{n}_mc_overlay via plot_mc_overlay.jl.                                   #
-#                                                                               #
-# Question under test: where does the maximised stochastic hosting fall in the    #
-# distribution of per-realisation achievable hosting H(ω)?                         #
+# HarmonicPowerModels.jl — Monte Carlo against the reduced program, IEEE 30    #
+#                                                                              #
+# Where does the stochastic hosting capacity fall in the distribution of the   #
+# deterministic capacity H(ω) per realisation? For each number of harmonic     #
+# units N: the Monte Carlo distribution of H(ω), the reduced program (SOC)     #
+# under the empirical, Gaussian and Cantelli bounds and the deterministic      #
+# capacity at E[φ], written as ieee30_N<N>_stoch_* (plot with                  #
+# plot_mc_overlay.jl, SHHC_NET = ieee30_N<N>).                                 #
+#                                                                              #
+# Environment: SHHC_NLIST, the comma-separated N, default 2,4,8,13,21.         #
+# Solvers: Ipopt (fundamental), Clarabel (SOC).                                #
+#                                                                              #
+# Changes to the input data: the loaded buses past the first N carry no        #
+# harmonic source (bus_harmonics column source = 0), their load is kept.       #
+# Paper results: examples/shhc at tag v0.3.0.                                  #
 ################################################################################
-using HarmonicPowerModels, PowerModels
-using Ipopt, MosekTools, HSL_jll
-using JuMP, Printf, Statistics
+# Author: Tom Van Acker                                                        #
+################################################################################
+# Changelog:                                                                   #
+# v0.4.0 - the study of source_study, Clarabel instead of Mosek and Ipopt      #
+#          with MUMPS instead of MA27                                          #
+################################################################################
 
 include(joinpath(@__DIR__, "pce_params.jl"))
 include(joinpath(@__DIR__, "shhc_equivalence.jl"))
 
-const TLIM = 360.0
-ipopt_ma27 = optimizer_with_attributes(Ipopt.Optimizer,
-                "linear_solver"=>"ma27","hsllib"=>HSL_jll.libhsl_path,"print_level"=>0,
-                "max_wall_time"=>TLIM,"tol"=>1e-10,"constr_viol_tol"=>1e-10,
-                "acceptable_tol"=>1e-10,"acceptable_constr_viol_tol"=>1e-10)
-mosek_soc  = optimizer_with_attributes(Mosek.Optimizer,"QUIET"=>true,
-                "MSK_DPAR_OPTIMIZER_MAX_TIME"=>TLIM)
+const N_LIST = [parse(Int, x) for x in split(get(ENV, "SHHC_NLIST", "2,4,8,13,21"), ",")]
 
-data = PowerModels.parse_file(joinpath(@__DIR__,"data","30bus_network_shhc.m"))
-H=[1,5,7,11,13]; harm=[5,7,11,13]
-outdir = joinpath(@__DIR__,"output"); mkpath(outdir)
-all_units = sort(parse.(Int, collect(keys(data["load"]))))
+case = read_case(joinpath(@__DIR__, "data", "30bus_network_shhc.m"))
+fp   = fundamental_point(harmonic_data(case; harmonics = [1, 5, 7, 11, 13]), IPOPT)
 
-N_LIST = [parse(Int,x) for x in split(get(ENV,"SHHC_NLIST","2,4,8,13,21"), ",")]
-
-summary = NamedTuple[]
-for N in N_LIST
-    cfg = (; data,H,harm, units=all_units[1:N],
-        base_ranges=Dict(h=>(PCE_PARAMS["harmonics"][h].v_min,PCE_PARAMS["harmonics"][h].v_max) for h in harm),
-        α̂=PCE_PARAMS["alpha_hat"],β̂=PCE_PARAMS["beta_hat"],ε=PCE_PARAMS["epsilon"],pce_params=PCE_PARAMS,
-        ipopt=ipopt_ma27, mosek=mosek_soc, name="ieee30_N$N", outdir=outdir,
-        restrict_units=true, qcqp_ok=false, nmc=2000, nsamp_lambda=20000)
-    r = stochastic_equivalence(cfg; bounds=["empirical","gaussian","cantelli"])
-    o = r.objmc; q(p)=quantile(o,p); vp(h)=100*count(<(h),o)/length(o)
-    HE = sum(get_I(solve_dhhc_pm(cfg)[1],h) for h in harm)
-    push!(summary, (N=N, q05=q(.05), median=q(.5), q95=q(.95),
-                    emp=r.res["empirical"].soc, gau=r.res["gaussian"].soc, can=r.res["cantelli"].soc,
-                    dHHC=HE, viol_emp=vp(r.res["empirical"].soc), viol_det=vp(HE)))
+summary = map(N_LIST) do N
+    st  = source_study(case, N; harmonics = [1, 5, 7, 11, 13])
+    cfg = equivalence_config((; st..., fp); name = "ieee30_N$N", qcqp_ok = false)
+    r   = stochastic_equivalence(cfg)
+    o   = r.objmc; q(p) = quantile(o, p); vp(h) = 100 * count(<(h), o) / length(o)
+    (; N, q05 = q(.05), median = q(.5), q95 = q(.95), emp = r.res["empirical"].soc,
+       can = r.res["cantelli"].soc, det = r.H_Eφ, viol_emp = vp(r.res["empirical"].soc), viol_det = vp(r.H_Eφ))
 end
 
-println("\n", repeat("=",100))
-println("SOC sHHC vs MC dHHC distribution — IEEE-30, varying N   (viol = P[H(ω) < hosting] = MC percentile)")
-println(repeat("=",100))
+println("\n", repeat("=", 100))
+println("reduced program against the Monte Carlo deterministic capacity, IEEE 30, varying N   (viol = P[H(ω) < hosting])")
+println(repeat("=", 100))
 @printf("%-4s %-12s %-12s %-12s | %-12s %-9s | %-12s %-9s | %-12s\n",
-        "N","MC q05","MC median","MC q95","SOC emp","viol%","dHHC@E[φ]","viol%","SOC cant")
+        "N", "MC q05", "MC median", "MC q95", "SOC emp", "viol%", "det @E[φ]", "viol%", "SOC cant")
 for s in summary
     @printf("%-4d %-12.5e %-12.5e %-12.5e | %-12.5e %-9.1f | %-12.5e %-9.1f | %-12.5e\n",
-            s.N,s.q05,s.median,s.q95,s.emp,s.viol_emp,s.dHHC,s.viol_det,s.can)
+            s.N, s.q05, s.median, s.q95, s.emp, s.viol_emp, s.det, s.viol_det, s.can)
 end
-println(repeat("=",100))
-println("Reading: viol% = fraction of MC realisations whose max hosting H(ω) is BELOW the committed")
-println("hosting (= EN50160 violation probability). Target for the chance constraint is ε=5%.")
+println(repeat("=", 100))
+println("Reading: viol% = fraction of the realisations whose capacity H(ω) is BELOW the committed")
+println("hosting (the EN 50160 violation probability). The chance constraint targets ε = 5%.")

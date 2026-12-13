@@ -1,132 +1,117 @@
 ################################################################################
-# HarmonicPowerModels.jl — shared SHHC equivalence test-case machinery           #
-#                                                                               #
-# Provides the two equivalence demonstrations used by shhc_industrial.jl and     #
-# shhc_ieee30.jl:                                                                #
-#   deterministic_equivalence(cfg) — at E[φ], dHHC ≡ sHHC_SOC ≡ sHHC_QCQP in     #
-#       objective, injected current phasors and bus voltage phasors (full data    #
-#       + phasor CSV for plotting).                                              #
-#   stochastic_equivalence(cfg)    — sHHC_SOC ≡ sHHC_QCQP for the empirical,      #
-#       Gaussian and Cantelli chance bounds, cross-checked against a Monte-Carlo  #
-#       dHHC objective distribution (CSV + overlay refs for plotting).           #
-#                                                                               #
-# `cfg` is a NamedTuple built by each network script (see those files).          #
+# HarmonicPowerModels.jl — shared SHHC equivalence machinery                   #
+#                                                                              #
+# Provides the two equivalence demonstrations used by shhc_industrial.jl,     #
+# shhc_ieee30.jl, shhc_ieee30_pv.jl, shhc_ieee33.jl and the Monte Carlo sweeps:#
+#   deterministic_equivalence(cfg) — at E[φ], the reduced program (SOC) and   #
+#       the full stochastic model (QCQP) at a point mass agree in objective,   #
+#       injected current phasors and bus voltage phasors (text + phasor CSV    #
+#       for plotting);                                                         #
+#   stochastic_equivalence(cfg)    — the reduced program and the full model    #
+#       agree for the Gaussian and Cantelli bounds, the empirical bound is     #
+#       the calibrated reduced program, all cross-checked against a Monte      #
+#       Carlo distribution of the deterministic capacity (CSV + overlay refs). #
+#                                                                              #
+# `cfg` is a NamedTuple built by `equivalence_config`.                         #
+#                                                                              #
+# Paper results: examples/shhc at tag v0.3.0. In v0.4.0 the deterministic     #
+# capacity at given angles is the reduced program at a point mass (test/       #
+# shhc.jl checks it against solve_hhc), and the full model takes no per-limit  #
+# empirical factors, so the empirical bound has no QCQP column.                #
+################################################################################
+# Author: Tom Van Acker                                                        #
+################################################################################
+# Changelog:                                                                   #
+# v0.4.0 - solve_shhc_reduced, solve_shhc_calibrated and solve_shhc on a      #
+#          study, the phasors of the reduced program from transfer_impedances  #
 ################################################################################
 
-using HarmonicPowerModels, PowerModels
-using JuMP, Printf, Distributions, Random, Statistics
+using HarmonicPowerModels, Clarabel, Ipopt
+using Printf, Distributions, Random, Statistics
 
-const HPM = HarmonicPowerModels
-const PMs = PowerModels
+include(joinpath(@__DIR__, "..", "common.jl"))
 
-# ── small helpers ───────────────────────────────────────────────────────────────
+const HPM  = HarmonicPowerModels
+const JuMP = HPM.JuMP
+
+"Ipopt for the fundamental operating point and the full model, at tight tolerances"
+const IPOPT = JuMP.optimizer_with_attributes(Ipopt.Optimizer, "print_level" => 0, "tol" => 1e-10,
+                                             "constr_viol_tol" => 1e-10, "acceptable_tol" => 1e-10)
+"Clarabel for the reduced program"
+const CLARABEL = JuMP.optimizer_with_attributes(Clarabel.Optimizer, "verbose" => false)
+
+"""
+    equivalence_config(st; name, ipopt = IPOPT, conic = CLARABEL, qcqp_ok = true, nmc = 2000,
+                       nsamp_lambda = 20_000, angle_reference = LocalAngle(), outdir)
+
+The configuration of the equivalence runs on the study `st`, i.e., a
+`source_study` with its fundamental operating point `fp`, over the harmonics of
+its data. The angles are those of §II of the paper, `PCE_PARAMS`. The number
+of Monte Carlo samples `nmc` defaults to the environment variable SHHC_NMC, or
+2000.
+"""
+function equivalence_config(st; name, ipopt = IPOPT, conic = CLARABEL, qcqp_ok = true, nmc = parse(Int, get(ENV, "SHHC_NMC", "2000")),
+                            nsamp_lambda = 20_000, angle_reference = LocalAngle(), outdir = joinpath(@__DIR__, "output"))
+    harm = sort([h for h in values(orders(st.data)) if h != 1])
+    mkpath(outdir)
+    return (; st.data, st.fp, st.units, st.bus, harm,
+              base_ranges = Dict(h => (PCE_PARAMS["harmonics"][h].v_min, PCE_PARAMS["harmonics"][h].v_max) for h in harm),
+              α̂ = PCE_PARAMS["alpha_hat"], β̂ = PCE_PARAMS["beta_hat"], ε = PCE_PARAMS["epsilon"],
+              ipopt, conic, name, outdir, qcqp_ok, nmc, nsamp_lambda, angle_reference)
+end
+
+# ── small helpers ─────────────────────────────────────────────────────────────
 _polar(z) = (abs(z), rad2deg(angle(z)))
-get_I(sol, h) = (s = sol["solution"]; haskey(s, "nw") ? s["nw"]["$h"]["load"]["1"]["cmd"] : s[h])
-_obj(sol) = get(sol, "objective_value", get(sol, "objective", NaN))
-status(sol) = string(get(sol, "termination_status", "N/A"))
-
-# E[ω] and per-harmonic expected angle [rad]
 Eω(cfg) = cfg.α̂ / (cfg.α̂ + cfg.β̂)
-function Eφ_rad(cfg, h)
-    lo, hi = cfg.base_ranges[h]
-    return lo + (hi - lo) * Eω(cfg)
-end
+Eφ_rad(cfg, h) = (lo = cfg.base_ranges[h][1]; hi = cfg.base_ranges[h][2]; lo + (hi - lo) * Eω(cfg))
+status(res) = string(get(res, "termination_status", "N/A"))
+"the angles of every unit at the angles `φ[h][u]` [rad], a point mass"
+point_angles(cfg, φ) = AngleUncertainty(; support = Dict(h => (Eφ_rad(cfg, h), Eφ_rad(cfg, h)) for h in cfg.harm),
+                                          unit_support = Dict((u, h) => (φ[h][u], φ[h][u]) for h in cfg.harm for u in cfg.units),
+                                          shape = (cfg.α̂, cfg.β̂))
+"the angles of every unit at its expected value"
+mean_angles(cfg) = point_angles(cfg, Dict(h => Dict(u => Eφ_rad(cfg, h) for u in cfg.units) for h in cfg.harm))
+"the §II angles of every unit"
+spread_angles(cfg) = AngleUncertainty(; support = cfg.base_ranges, shape = (cfg.α̂, cfg.β̂))
 
-# pce_params with explicit ranges + bound + (optional) empirical λ*
-function _pce(cfg, ranges; bound = "cantelli", emp = nothing)
-    p = deepcopy(cfg.pce_params)
-    p["harmonics"]      = ranges
-    p["harmonic_units"] = cfg.units
-    p["bound"]          = bound
-    emp === nothing || (p["empirical_lambdas"] = emp)
-    return p
-end
-det_ranges(cfg) = Dict{Int,Any}(h => (Eφ_rad(cfg, h), Eφ_rad(cfg, h)) for h in cfg.harm)
-phys_ranges(cfg) = Dict{Int,Any}(h => cfg.base_ranges[h] for h in cfg.harm)
+"Σ_h I_h of a reduced result, and I_h"
+reduced_I(res) = res["solution"]["i_unit_magn"]
+"I_h of the first unit at the mean of a full stochastic result"
+qcqp_I(cfg, res) = Dict(sol["h"] => s["i_unit_magn"] for sol in values(res["solution"]["nw"]) if sol["k"] == 1
+                        for (k, s) in sol["unit"] if k == "$(cfg.units[1])")
 
-# ── solve wrappers (fresh replicate each call) ──────────────────────────────────
-function _rep(cfg)
-    hd = HPM.replicate(deepcopy(cfg.data), H = cfg.H)
-    # optional angle reference: "global" (network frame) or "local" (relative to
-    # each unit's fundamental bus voltage, see update_hdata_with_angle_offsets!)
-    hasproperty(cfg, :angle_reference) && (hd["angle_reference"] = cfg.angle_reference)
-    # optional post-replicate hook (e.g. to_single_ground!) applied before unit restriction
-    hasproperty(cfg, :postrep) && cfg.postrep !== nothing && cfg.postrep(hd)
-    if cfg.restrict_units                       # IEEE-30: keep only the first-N units
-        uset = Set(cfg.units)
-        for h in cfg.harm, k in collect(keys(hd["nw"]["$h"]["load"]))
-            parse(Int, k) in uset || delete!(hd["nw"]["$h"]["load"], k)
-        end
-    end
-    return hd
-end
+solve_reduced(cfg, au; bound = CantelliBound(cfg.ε)) =
+    solve_shhc_reduced(cfg.data, cfg.conic, cfg.fp, au; bound, angle_reference = cfg.angle_reference)
+solve_qcqp(cfg, au; bound = CantelliBound(cfg.ε)) =
+    solve_shhc(cfg.data, cfg.ipopt, cfg.fp, au; principle = AbsoluteEquality(), bound,
+               angle_reference = cfg.angle_reference)
+"the deterministic capacity I_h at the angles `φ[h][u]` [rad], `h => I_h`"
+dhhc_at(cfg, φ) = reduced_I(solve_reduced(cfg, point_angles(cfg, φ)))
 
-function solve_dhhc(cfg, ranges)               # deterministic point-mass angles
-    hd = _rep(cfg)
-    for h in cfg.harm, (k, l) in hd["nw"]["$h"]["load"]
-        d = parse(Int, k)
-        haskey(ranges, h) && haskey(ranges[h], d) ?
-            (l["ref_angle"] = rad2deg(ranges[h][d][1])) :
-            (l["ref_angle"] = rad2deg(Eφ_rad(cfg, h)))
-    end
-    sol = HPM.solve_hhc(hd, dHHC_SOC, cfg.mosek, cfg.ipopt)
-    return sol, hd
-end
-solve_dhhc_pm(cfg) = solve_dhhc(cfg, Dict(h => Dict(d => (Eφ_rad(cfg,h),) for d in cfg.units) for h in cfg.harm))
-
-function solve_soc(cfg, p)
-    hd = _rep(cfg)
-    sol = HPM.solve_shhc(hd, sHHC_SOC, cfg.mosek; pce_params = p, hpf_optimizer = cfg.ipopt)
-    return sol, hd
-end
-function solve_qcqp(cfg, p)
-    hd = _rep(cfg)
-    sol = HPM.solve_shhc(hd, sHHC_QCQP, cfg.ipopt; pce_params = p)
-    return sol, hd
-end
-
-# ── phasor extraction (native where available) ──────────────────────────────────
-# returns (cur::Dict{(unit,h)=>Complex}, vol::Dict{(bus,h)=>Complex})
-function phasors_dhhc(cfg, sol)
+# ── phasors, (unit, h) => current and (bus, h) => voltage ─────────────────────
+function phasors_qcqp(cfg, res)
     cur = Dict{Tuple{Int,Int},ComplexF64}(); vol = Dict{Tuple{Int,Int},ComplexF64}()
-    for h in cfg.harm
-        nw = sol["solution"]["nw"]["$h"]
-        for d in cfg.units
-            ld = nw["load"]["$d"]; cur[(d,h)] = complex(ld["crd"], ld["cid"])
+    for sol in values(res["solution"]["nw"])
+        sol["k"] == 1 || continue
+        for u in cfg.units
+            cur[(u, sol["h"])] = phasor(sol["unit"]["$u"], "i_unit")
         end
-        for (bi, b) in nw["bus"]; vol[(parse(Int,bi),h)] = complex(b["vr"], b["vi"]); end
+        for (i, nd) in sol["node"]
+            vol[(parse(Int, i), sol["h"])] = phasor(nd, "v")
+        end
     end
     return cur, vol
 end
-function phasors_qcqp(cfg, sol)
-    cur = Dict{Tuple{Int,Int},ComplexF64}(); vol = Dict{Tuple{Int,Int},ComplexF64}()
-    g0(d) = d["0"]
-    for h in cfg.harm
-        nw = sol["solution"]["nw"]["$h"]
-        for d in cfg.units
-            ld = nw["load"]["$d"]; cur[(d,h)] = complex(g0(ld["crd_pce"]), g0(ld["cid_pce"]))
-        end
-        for (bi, b) in nw["bus"]; vol[(parse(Int,bi),h)] = complex(g0(b["vr_pce"]), g0(b["vi_pce"])); end
-    end
-    return cur, vol
-end
-# SOC: reconstruct from I_h and the cached voltage-response PCE (k=0 = deterministic)
-function phasors_soc(cfg, sol, hd)
-    pce = hd["pce"]; ar = pce["alpha_re"]; ai = pce["alpha_im"]
-    cph = pce["cos_phi"]; sph = pce["sin_phi"]
-    bus_ids = sort([b["bus_i"] for (_,b) in hd["nw"]["1"]["bus"]])
-    bidx = Dict(id => i for (i,id) in enumerate(bus_ids))
-    cur = Dict{Tuple{Int,Int},ComplexF64}(); vol = Dict{Tuple{Int,Int},ComplexF64}()
-    for h in cfg.harm
-        Ih = get_I(sol, h)
-        for d in cfg.units
-            cur[(d,h)] = Ih * complex(cph[h][d][1], sph[h][d][1])
-        end
-        haskey(ar, h) || continue
-        for id in bus_ids
-            vol[(id,h)] = Ih * complex(ar[h][bidx[id],1], ai[h][bidx[id],1])
-        end
-    end
+"the phasors of the reduced program at a point mass: the currents at their angles, the voltages by the transfer impedances"
+function phasors_reduced(cfg, res, au)
+    hd    = harmonics_only(cfg.data)
+    setup = pce_setup(hd, au, cfg.fp, cfg.angle_reference, CantelliBound(cfg.ε))
+    tz    = transfer_impedances(hd, cfg.fp)
+    cs    = Dict(dim_prop(dimension(hd), :harmonic, c, :h) => c for c in 1:dim_length(dimension(hd), :harmonic))
+    I     = reduced_I(res)
+    cur   = Dict((u, h) => -I[h] * cis(first(setup.support[(u, cs[h])])) for u in tz.sources for h in cfg.harm)
+    vol   = Dict((i, h) => sum(tz.Z[h][r, s] * cur[(u, h)] for (s, u) in enumerate(tz.sources))
+                 for (r, i) in enumerate(tz.nodes) for h in cfg.harm)
     return cur, vol
 end
 
@@ -135,159 +120,157 @@ end
 # ══════════════════════════════════════════════════════════════════════════════
 function deterministic_equivalence(cfg)
     println("[$(cfg.name)] deterministic equivalence at E[φ]…")
-    dr = det_ranges(cfg)
-    sol_d, hd_d = solve_dhhc_pm(cfg)
-    sol_s, hd_s = solve_soc(cfg, _pce(cfg, dr; bound="empirical"))   # bound irrelevant (σ=0)
-    sol_q, _    = solve_qcqp(cfg, _pce(cfg, dr; bound="empirical"))
-
-    cur_d, vol_d = phasors_dhhc(cfg, sol_d)
+    au    = mean_angles(cfg)
+    sol_s = solve_reduced(cfg, au)
+    sol_q = solve_qcqp(cfg, au)
+    cur_s, vol_s = phasors_reduced(cfg, sol_s, au)
     cur_q, vol_q = phasors_qcqp(cfg, sol_q)
-    cur_s, vol_s = phasors_soc(cfg, sol_s, hd_s)
+    os = sum(values(reduced_I(sol_s)))
+    oq = sum(values(qcqp_I(cfg, sol_q)))
+    bus_ids = sort(unique(first.(keys(vol_q))))
 
-    bus_ids = sort([b["bus_i"] for (_,b) in hd_d["nw"]["1"]["bus"]])
-    od, os, oq = _obj(sol_d), _obj(sol_s), _obj(sol_q)
-
-    # ── phasor CSV (for plotting) ──────────────────────────────────────────────
     csv = joinpath(cfg.outdir, "$(cfg.name)_det_phasors.csv")
     open(csv, "w") do io
         println(io, "method,quantity,id,h,re,im,mag,ang_deg")
-        for (meth, cur, vol) in (("dHHC",cur_d,vol_d), ("SOC",cur_s,vol_s), ("QCQP",cur_q,vol_q))
-            for h in cfg.harm, d in cfg.units
-                z = cur[(d,h)]; m,a = _polar(z)
-                println(io, "$meth,I,$d,$h,$(real(z)),$(imag(z)),$m,$a")
+        for (meth, cur, vol) in (("SOC", cur_s, vol_s), ("QCQP", cur_q, vol_q))
+            for h in cfg.harm, u in cfg.units
+                z = cur[(u, h)]; m, a = _polar(z)
+                println(io, "$meth,I,$u,$h,$(real(z)),$(imag(z)),$m,$a")
             end
             for h in cfg.harm, n in bus_ids
-                haskey(vol,(n,h)) || continue
-                z = vol[(n,h)]; m,a = _polar(z)
+                haskey(vol, (n, h)) || continue
+                z = vol[(n, h)]; m, a = _polar(z)
                 println(io, "$meth,V,$n,$h,$(real(z)),$(imag(z)),$m,$a")
             end
         end
     end
 
-    # ── text report (full data) ────────────────────────────────────────────────
     txt = joinpath(cfg.outdir, "$(cfg.name)_det_equivalence.txt")
     open(txt, "w") do io
-        sep(c='═')=println(io,repeat(c,92))
-        sep(); println(io,"DETERMINISTIC EQUIVALENCE @E[φ] — $(uppercase(cfg.name))"); sep()
-        println(io,"Units=$(length(cfg.units))  Harmonics=$(cfg.harm)")
-        println(io,"Statuses: dHHC=$(status(sol_d))  SOC=$(status(sol_s))  QCQP=$(status(sol_q))")
-        @printf(io,"\nObjective Σ_units Σ_h I_h [pu]:\n")
-        @printf(io,"  dHHC=%.10e\n  SOC =%.10e  (Δ=%+.3e%%)\n  QCQP=%.10e  (Δ=%+.3e%%)\n",
-                od, os, (os/od-1)*100, oq, (oq/od-1)*100)
-
-        println(io,"\nInjected current phasors  I_{unit,h}  [mag∠deg]:")
-        @printf(io,"  %-4s %-4s | %-22s | %-22s | %-22s\n","unit","h","dHHC","SOC","QCQP")
-        for d in cfg.units, h in cfg.harm
-            md,ad=_polar(cur_d[(d,h)]); ms,as=_polar(cur_s[(d,h)]); mq,aq=_polar(cur_q[(d,h)])
-            @printf(io,"  %-4d %-4d | %10.4e∠%7.2f | %10.4e∠%7.2f | %10.4e∠%7.2f\n",
-                    d,h,md,ad,ms,as,mq,aq)
+        sep(c = '═') = println(io, repeat(c, 92))
+        sep(); println(io, "DETERMINISTIC EQUIVALENCE @E[φ] — $(uppercase(cfg.name))"); sep()
+        println(io, "Units=$(length(cfg.units))  Harmonics=$(cfg.harm)")
+        println(io, "Statuses: SOC=$(status(sol_s))  QCQP=$(status(sol_q))")
+        @printf(io, "\nObjective Σ_h I_h [pu]:\n  SOC =%.10e\n  QCQP=%.10e  (Δ=%+.3e%%)\n", os, oq, (oq / os - 1) * 100)
+        println(io, "\nInjected current phasors  I_{unit,h}  [mag∠deg]:")
+        @printf(io, "  %-4s %-4s | %-22s | %-22s\n", "unit", "h", "SOC", "QCQP")
+        for u in cfg.units, h in cfg.harm
+            ms, as = _polar(cur_s[(u, h)]); mq, aq = _polar(cur_q[(u, h)])
+            @printf(io, "  %-4d %-4d | %10.4e∠%7.2f | %10.4e∠%7.2f\n", u, h, ms, as, mq, aq)
         end
-        println(io,"\nBus voltage phasors  V_{bus,h}  [mag∠deg]  (non-zero buses):")
-        @printf(io,"  %-4s %-4s | %-22s | %-22s | %-22s\n","bus","h","dHHC","SOC","QCQP")
-        maxdev=0.0
+        println(io, "\nBus voltage phasors  V_{bus,h}  [mag∠deg]  (non-zero buses):")
+        @printf(io, "  %-4s %-4s | %-22s | %-22s\n", "bus", "h", "SOC", "QCQP")
+        maxdev = 0.0
         for n in bus_ids, h in cfg.harm
-            haskey(vol_d,(n,h)) && haskey(vol_q,(n,h)) || continue
-            (abs(vol_d[(n,h)])<1e-12 && abs(vol_q[(n,h)])<1e-12) && continue
-            md,ad=_polar(vol_d[(n,h)]); ms,as=_polar(get(vol_s,(n,h),0.0im)); mq,aq=_polar(vol_q[(n,h)])
-            @printf(io,"  %-4d %-4d | %10.4e∠%7.2f | %10.4e∠%7.2f | %10.4e∠%7.2f\n",
-                    n,h,md,ad,ms,as,mq,aq)
-            maxdev=max(maxdev, abs(vol_q[(n,h)]-vol_d[(n,h)])/max(abs(vol_d[(n,h)]),1e-12))
+            haskey(vol_s, (n, h)) && haskey(vol_q, (n, h)) || continue
+            abs(vol_q[(n, h)]) < 1e-12 && continue
+            ms, as = _polar(vol_s[(n, h)]); mq, aq = _polar(vol_q[(n, h)])
+            @printf(io, "  %-4d %-4d | %10.4e∠%7.2f | %10.4e∠%7.2f\n", n, h, ms, as, mq, aq)
+            maxdev = max(maxdev, abs(vol_q[(n, h)] - vol_s[(n, h)]) / abs(vol_q[(n, h)]))
         end
-        @printf(io,"\nMax |V| relative deviation QCQP vs dHHC: %.3e %%\n", maxdev*100)
-        println(io,"Phasor CSV: $(basename(csv))")
+        @printf(io, "\nMax |V| relative deviation QCQP vs SOC: %.3e %%\n", maxdev * 100)
+        println(io, "Phasor CSV: $(basename(csv))")
         sep()
     end
-    println("  ✓ $(basename(txt)) + $(basename(csv))  | obj dHHC=$(round(od,sigdigits=7)) SOC Δ=$(round((os/od-1)*100,sigdigits=3))% QCQP Δ=$(round((oq/od-1)*100,sigdigits=3))%")
-    return (; od, os, oq, txt, csv)
+    println("  ✓ $(basename(txt)) + $(basename(csv))  | obj SOC=$(round(os, sigdigits = 7)) QCQP Δ=$(round((oq / os - 1) * 100, sigdigits = 3))%")
+    return (; os, oq, txt, csv)
 end
 
 # ══════════════════════════════════════════════════════════════════════════════
-# 2. Stochastic equivalence (SOC ≡ QCQP for empirical/gaussian/cantelli) + MC
+# 2. Stochastic equivalence (SOC ≡ QCQP per bound) + Monte Carlo
 # ══════════════════════════════════════════════════════════════════════════════
-function _solve_bound(cfg, bound)
-    pr = phys_ranges(cfg)
+"""
+    solve_bound(cfg, bound) -> (soc, soc_status, qcqp, qcqp_status)
+
+Σ_h I_h of the reduced program (SOC) and of the full model (QCQP, when
+`cfg.qcqp_ok`) under the §II angles for `bound` ∈ empirical, gaussian,
+cantelli. The empirical bound is the calibrated reduced program only.
+"""
+function solve_bound(cfg, bound)
+    au = spread_angles(cfg)
     if bound == "empirical"
-        ss = HPM.solve_shhc_calibrated(_rep(cfg), sHHC_SOC, cfg.mosek;
-                 pce_params=_pce(cfg,pr), hpf_optimizer=cfg.ipopt, nsamp=cfg.nsamp_lambda)
-        sq = cfg.qcqp_ok ?
-             HPM.solve_shhc_calibrated(_rep(cfg), sHHC_QCQP, cfg.ipopt;
-                 pce_params=_pce(cfg,pr), nsamp=cfg.nsamp_lambda) : nothing
-    else
-        ss, _ = solve_soc(cfg, _pce(cfg, pr; bound=bound))
-        sq = cfg.qcqp_ok ? solve_qcqp(cfg, _pce(cfg, pr; bound=bound))[1] : nothing
+        ss = solve_shhc_calibrated(cfg.data, cfg.conic, cfg.fp, au; ε = cfg.ε, samples = cfg.nsamp_lambda,
+                                   angle_reference = cfg.angle_reference)
+        return sum(values(reduced_I(ss))), status(ss), NaN, "n/a"
     end
-    return ss, sq
+    B  = bound == "gaussian" ? GaussianBound(cfg.ε) : CantelliBound(cfg.ε)
+    ss = solve_reduced(cfg, au; bound = B)
+    sq = cfg.qcqp_ok ? solve_qcqp(cfg, au; bound = B) : nothing
+    return sum(values(reduced_I(ss))), status(ss),
+           sq === nothing ? NaN : sum(values(qcqp_I(cfg, sq))), sq === nothing ? "skipped" : status(sq)
 end
 
-function stochastic_equivalence(cfg; bounds = ["empirical","gaussian","cantelli"])
+"""
+    monte_carlo(cfg) -> Vector{Dict{Int,Float64}}
+
+The deterministic capacity `h => I_h` at `cfg.nmc` draws of the angles: every
+unit draws its own germ, shared over its harmonics (seed 1).
+"""
+function monte_carlo(cfg)
+    Random.seed!(1); Bd = Beta(cfg.α̂, cfg.β̂)
+    return map(1:cfg.nmc) do _
+        ω = Dict(u => rand(Bd) for u in cfg.units)
+        dhhc_at(cfg, Dict(h => Dict(u => (lo = cfg.base_ranges[h][1]; lo + (cfg.base_ranges[h][2] - lo) * ω[u])
+                                    for u in cfg.units) for h in cfg.harm))
+    end
+end
+
+function stochastic_equivalence(cfg; bounds = ["empirical", "gaussian", "cantelli"])
     println("[$(cfg.name)] stochastic equivalence (SOC≡QCQP per bound) + MC…")
-    # solve all bounds
     res = Dict{String,Any}()
     for b in bounds
-        ss, sq = _solve_bound(cfg, b)
-        os = sum(get_I(ss,h) for h in cfg.harm)
-        oq = sq === nothing ? NaN : sum(get_I(sq,h) for h in cfg.harm)
-        res[b] = (soc=os, qcqp=oq, st_s=status(ss), st_q=sq===nothing ? "skipped" : status(sq))
-        println("    $b: SOC=$(round(os,sigdigits=6))  QCQP=$(sq===nothing ? "—" : round(oq,sigdigits=6))")
+        os, st_s, oq, st_q = solve_bound(cfg, b)
+        res[b] = (soc = os, qcqp = oq, st_s, st_q)
+        println("    $b: SOC=$(round(os, sigdigits = 6))  QCQP=$(isnan(oq) ? "—" : round(oq, sigdigits = 6))")
     end
 
-    # deterministic dHHC at E[φ] (≡ sHHC point-mass) — the no-uncertainty reference
-    H_Eφ = sum(get_I(solve_dhhc_pm(cfg)[1], h) for h in cfg.harm)
+    # the deterministic capacity at E[φ] — the no-uncertainty reference
+    H_Eφ = sum(values(reduced_I(solve_reduced(cfg, mean_angles(cfg)))))
 
-    # ── Monte-Carlo dHHC objective distribution ─────────────────────────────────
     println("    MC ($(cfg.nmc) samples)…")
-    Random.seed!(1); Bd = Distributions.Beta(cfg.α̂, cfg.β̂)
-    objmc = Vector{Float64}(undef, cfg.nmc)
-    for m in 1:cfg.nmc
-        ω = Dict(d => rand(Bd) for d in cfg.units)
-        rng = Dict(h => Dict(d => (cfg.base_ranges[h][1] + (cfg.base_ranges[h][2]-cfg.base_ranges[h][1])*ω[d],) for d in cfg.units) for h in cfg.harm)
-        sol, _ = solve_dhhc(cfg, rng)
-        objmc[m] = sum(get_I(sol,h) for h in cfg.harm)
-    end
-    q(p)=quantile(objmc,p)
+    objmc = sum.(values.(monte_carlo(cfg)))
+    q(p) = quantile(objmc, p)
 
-    # ── outputs ─────────────────────────────────────────────────────────────────
     mccsv = joinpath(cfg.outdir, "$(cfg.name)_stoch_mc.csv")
-    open(mccsv,"w") do io; println(io,"sample,objective"); for m in 1:cfg.nmc; println(io,m,",",objmc[m]); end; end
+    open(mccsv, "w") do io; println(io, "sample,objective"); for m in 1:cfg.nmc; println(io, m, ",", objmc[m]); end; end
     refcsv = joinpath(cfg.outdir, "$(cfg.name)_stoch_refs.csv")
-    open(refcsv,"w") do io
-        println(io,"name,value")
-        for (n,v) in (("q05",q(.05)),("median",q(.5)),("q95",q(.95)),("mean",mean(objmc)),
-                      ("dHHC_Ephi",H_Eφ))
-            println(io,n,",",v)
+    open(refcsv, "w") do io
+        println(io, "name,value")
+        for (n, v) in (("q05", q(.05)), ("median", q(.5)), ("q95", q(.95)), ("mean", mean(objmc)), ("dHHC_Ephi", H_Eφ))
+            println(io, n, ",", v)
         end
         for b in bounds
-            println(io,"SOC_$b,",res[b].soc)
-            isnan(res[b].qcqp) || println(io,"QCQP_$b,",res[b].qcqp)
+            println(io, "SOC_$b,", res[b].soc)
+            isnan(res[b].qcqp) || println(io, "QCQP_$b,", res[b].qcqp)
         end
     end
 
     txt = joinpath(cfg.outdir, "$(cfg.name)_stoch_equivalence.txt")
-    open(txt,"w") do io
-        sep(c='═')=println(io,repeat(c,84))
-        sep(); println(io,"STOCHASTIC EQUIVALENCE — $(uppercase(cfg.name))"); sep()
-        println(io,"Units=$(length(cfg.units))  ε=$(cfg.ε)  MC samples=$(cfg.nmc)")
-        @printf(io,"\nsHHC_SOC vs sHHC_QCQP per chance bound  [Σ_h I_h, pu]:\n")
-        @printf(io,"  %-10s %-16s %-16s %-12s %-s\n","bound","SOC","QCQP","SOC-QCQP%","status")
+    open(txt, "w") do io
+        sep(c = '═') = println(io, repeat(c, 84))
+        sep(); println(io, "STOCHASTIC EQUIVALENCE — $(uppercase(cfg.name))"); sep()
+        println(io, "Units=$(length(cfg.units))  ε=$(cfg.ε)  MC samples=$(cfg.nmc)")
+        @printf(io, "\nreduced (SOC) vs full (QCQP) per chance bound  [Σ_h I_h, pu]:\n")
+        @printf(io, "  %-10s %-16s %-16s %-12s %-s\n", "bound", "SOC", "QCQP", "SOC-QCQP%", "status")
         for b in bounds
-            r=res[b]; d = isnan(r.qcqp) ? NaN : (r.soc/r.qcqp-1)*100
-            @printf(io,"  %-10s %-16.8e %-16s %-12s %s/%s\n", b, r.soc,
-                    isnan(r.qcqp) ? "—" : @sprintf("%.8e",r.qcqp),
-                    isnan(d) ? "—" : @sprintf("%+.4f",d), r.st_s, r.st_q)
+            r = res[b]; d = isnan(r.qcqp) ? NaN : (r.soc / r.qcqp - 1) * 100
+            @printf(io, "  %-10s %-16.8e %-16s %-12s %s/%s\n", b, r.soc,
+                    isnan(r.qcqp) ? "—" : @sprintf("%.8e", r.qcqp), isnan(d) ? "—" : @sprintf("%+.4f", d), r.st_s, r.st_q)
         end
-        @printf(io,"\nMonte-Carlo dHHC objective distribution [pu]:\n")
-        @printf(io,"  min=%.6e q05=%.6e median=%.6e q95=%.6e max=%.6e mean=%.6e\n",
-                minimum(objmc),q(.05),q(.5),q(.95),maximum(objmc),mean(objmc))
-        vp(h)=100*count(<(h),objmc)/cfg.nmc
-        @printf(io,"\ndeterministic dHHC@E[φ] = %.6e  (MC pct %.1f%%, viol %.1f%%)\n", H_Eφ, vp(H_Eφ), vp(H_Eφ))
-        @printf(io,"\nsHHC objective vs MC (q05 = 95%%-reliable target; viol = P[H<obj]):\n")
+        @printf(io, "\nMonte-Carlo deterministic capacity [pu]:\n")
+        @printf(io, "  min=%.6e q05=%.6e median=%.6e q95=%.6e max=%.6e mean=%.6e\n",
+                minimum(objmc), q(.05), q(.5), q(.95), maximum(objmc), mean(objmc))
+        vp(h) = 100 * count(<(h), objmc) / cfg.nmc
+        @printf(io, "\ndeterministic @E[φ] = %.6e  (MC pct %.1f%%)\n", H_Eφ, vp(H_Eφ))
+        @printf(io, "\nstochastic capacity vs MC (q05 = 95%%-reliable target; viol = P[H<obj]):\n")
         for b in bounds
-            @printf(io,"  SOC  %-10s = %.6e  (vs q05 %+.2f%%, viol %.1f%%)\n", b, res[b].soc,(res[b].soc/q(.05)-1)*100, vp(res[b].soc))
-            isnan(res[b].qcqp) || @printf(io,"  QCQP %-10s = %.6e  (vs q05 %+.2f%%, viol %.1f%%)\n", b, res[b].qcqp,(res[b].qcqp/q(.05)-1)*100, vp(res[b].qcqp))
+            @printf(io, "  SOC  %-10s = %.6e  (vs q05 %+.2f%%, viol %.1f%%)\n", b, res[b].soc, (res[b].soc / q(.05) - 1) * 100, vp(res[b].soc))
+            isnan(res[b].qcqp) ||
+                @printf(io, "  QCQP %-10s = %.6e  (vs q05 %+.2f%%, viol %.1f%%)\n", b, res[b].qcqp, (res[b].qcqp / q(.05) - 1) * 100, vp(res[b].qcqp))
         end
-        println(io,"\nMC CSV: $(basename(mccsv))   refs: $(basename(refcsv))")
+        println(io, "\nMC CSV: $(basename(mccsv))   refs: $(basename(refcsv))")
         sep()
     end
     println("  ✓ $(basename(txt)) + $(basename(mccsv))")
-    return (; res, objmc, txt, mccsv, refcsv)
+    return (; res, objmc, H_Eφ, txt, mccsv, refcsv)
 end

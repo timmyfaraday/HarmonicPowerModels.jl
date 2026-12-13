@@ -1,7 +1,8 @@
 ################################################################################
 # Companion plot: deterministic-equivalence phasor diagrams (Argand plane).       #
-# Overlays the dHHC / SOC / QCQP current and voltage phasors per harmonic — if    #
-# the three formulations are equivalent the phasor tips coincide.                 #
+# Overlays the SOC / QCQP current and voltage phasors per harmonic — if the     #
+# two formulations are equivalent the phasor tips coincide. In v0.4.0 the SOC   #
+# at a point mass is the deterministic capacity, so there is no dHHC row.         #
 #                                                                               #
 # Requires Plots.jl (not a HarmonicPowerModels dependency):                       #
 #   julia> ENV["SHHC_NET"]="industrial"; include("plot_phasors.jl")             #
@@ -13,8 +14,8 @@ const NET = get(ENV, "SHHC_NET", "industrial")
 outdir = joinpath(@__DIR__, "output")
 raw, _ = readdlm(joinpath(outdir, "$(NET)_det_phasors.csv"), ','; header = true)
 # columns: method, quantity, id, h, re, im, mag, ang_deg
-methods = ["dHHC", "SOC", "QCQP"]
-mstyle  = Dict("dHHC"=>(:circle,:steelblue,8), "SOC"=>(:diamond,:orange,6), "QCQP"=>(:xcross,:black,6))
+methods = ["SOC", "QCQP"]
+mstyle  = Dict("SOC"=>(:diamond,:orange,6), "QCQP"=>(:xcross,:black,6))
 
 function plot_quantity(q, fname, title)
     harms = sort(unique(Int.(raw[raw[:,2].==q, 4])))

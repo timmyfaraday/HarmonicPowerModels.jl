@@ -161,29 +161,13 @@ function ieee30_bank(i::Int, bs::Real, optimizer)
     return (; case, fp = operating_point(case, optimizer))
 end
 
-"the loaded buses of `case`, in bus order: the harmonic units of the examples"
-loaded_buses(case) = [Int(b["bus_i"]) for b in case["bus"] if b["Pd"] != 0 || b["Qd"] != 0]
-
 """
     ieee30_study(sc, N; harmonics)
 
-The scenario `sc` (see `ieee30_scenario`) over `harmonics`, with the first `N`
-loaded buses as harmonic units, `(; case, fp, data, units, bus)`: `units` the
-harmonic sources in load order and `bus[u]` the bus of source `u`.
+The scenario `sc` (see `ieee30_scenario`) with the first `N` loaded buses as
+harmonic units, `source_study` with the scenario's operating point `fp`.
 """
-function ieee30_study(sc, N::Int; harmonics)
-    case   = deepcopy(sc.case)
-    loaded = loaded_buses(case)
-    haskey(case, "bus_harmonics") || (case["bus_harmonics"] = [Dict{String,Any}() for _ in case["bus"]])
-    for (k, i) in enumerate(loaded)
-        case["bus_harmonics"][findfirst(b -> Int(b["bus_i"]) == i, case["bus"])]["source"] = k <= N ? 1 : 0
-    end
-    data  = harmonic_data(case; harmonics)
-    at    = sources_by_node(data)
-    units = [at[i] for i in loaded[1:N]]
-    bus   = Dict(u => i for (i, u) in at)
-    return (; case, fp = sc.fp, data, units, bus)
-end
+ieee30_study(sc, N::Int; harmonics) = (; source_study(sc.case, N; harmonics)..., fp = sc.fp)
 
 """
     ybus(case, h::Real) -> (Y, idx)

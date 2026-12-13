@@ -9,6 +9,7 @@
 ################################################################################
 # Changelog:                                                                   #
 # v0.4.0 - the zero-sequence stand-ins every example documents (D3)            #
+#          the source column of a study, source_study                          #
 ################################################################################
 
 using HarmonicPowerModels
@@ -48,3 +49,26 @@ orders(data) = Dict(n => harmonic_order(data, n) for n in nw_ids(data))
 
 "the harmonic source of every node that has one, `node => unit id`"
 sources_by_node(data) = Dict(u.node => u.id for u in values(units(network(data))) if u isa HarmonicSource)
+
+"the buses of `case` with a load, in case order"
+loaded_buses(case) = [Int(b["bus_i"]) for b in case["bus"] if b["Pd"] != 0 || b["Qd"] != 0]
+
+"""
+    source_study(case, N; harmonics) -> (; case, data, units, bus)
+
+`case` over `harmonics` with a harmonic source at the first `N` loaded buses
+only, through the `source` column of `bus_harmonics` (0 at the other loaded
+buses): `units` the harmonic sources in load order and `bus[u]` the bus of
+source `u`.
+"""
+function source_study(case, N::Int; harmonics)
+    case   = deepcopy(case)
+    loaded = loaded_buses(case)
+    haskey(case, "bus_harmonics") || (case["bus_harmonics"] = [Dict{String,Any}() for _ in case["bus"]])
+    for (k, i) in enumerate(loaded)
+        case["bus_harmonics"][findfirst(b -> Int(b["bus_i"]) == i, case["bus"])]["source"] = k <= N ? 1 : 0
+    end
+    data = harmonic_data(case; harmonics)
+    at   = sources_by_node(data)
+    return (; case, data, units = [at[i] for i in loaded[1:N]], bus = Dict(u => i for (i, u) in at))
+end
