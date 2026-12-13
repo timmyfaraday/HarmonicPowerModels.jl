@@ -17,13 +17,17 @@
 # v0.4.0 - unused formulation tags and stepped taps cut                        #
 # v0.4.0 - harmonic types, limits and the harmonic data of a case              #
 # v0.4.0 - the fundamental point and the hosting capacity                      #
+# v0.4.0 - polynomial chaos, moments and chance bounds                         #
 ################################################################################
 
 module HarmonicPowerModels
 
     # import pkgs
+    import Distributions
     import JuMP
+    import LinearAlgebra
     import MathOptInterface as MOI
+    import PolyChaos
     import Printf
 
     # pkg constants
@@ -42,6 +46,11 @@ module HarmonicPowerModels
     include("core/harmonic.jl")
     include("core/fundamental.jl")
     include("core/limit.jl")
+
+    # include — polynomial chaos
+    include("pce/basis.jl")
+    include("pce/moments.jl")
+    include("pce/chance.jl")
 
     "`include` every `.jl` file under `src/<dir>`, the file named like its own directory first"
     function _include_dir(dir::AbstractString)

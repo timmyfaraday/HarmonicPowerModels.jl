@@ -16,6 +16,7 @@
 # v0.4.0 - unused formulation tags and stepped taps cut                        #
 # v0.4.0 - harmonic data tests                                                 #
 # v0.4.0 - hosting capacity tests                                              #
+# v0.4.0 - polynomial chaos tests                                              #
 ################################################################################
 
 using Test
@@ -75,4 +76,5 @@ include("networks.jl")
     include("hopf.jl")
     include("excitation.jl")
     include("hhc.jl")
+    include("pce.jl")
 end
