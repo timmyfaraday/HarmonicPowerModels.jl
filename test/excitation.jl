@@ -76,8 +76,23 @@ industrial_cores(nbr::Int) = [
                                          magnetising = VoltageDependentMagnetising([1, 5])))
         @test nw_value(dimension(data), edges(network(data))[nbr + 1].b_mgnt, 1) == 0.0
 
-        result = solve_hpf(data, OPTIMIZER)
-        @test result["termination_status"] == JuMP.LOCALLY_SOLVED
+        # Ipopt stops at its acceptable tolerance here, the magnetising current
+        # being some 1e-4 pu against currents of order one
+        nm     = instantiate_model(data, HarmonicPowerFlowProblem, HarmonicIVRFormulation)
+        result = optimize_model!(nm, OPTIMIZER)
+        @test result["termination_status"] in (JuMP.LOCALLY_SOLVED, JuMP.ALMOST_LOCALLY_SOLVED)
+
+        # at the fundamental the current is what the core draws at its own voltage,
+        # turned to the frame of the node of winding 1
+        e      = nbr + 1
+        value(key, n) = JuMP.value(_HPM.var(nm, key, e; nw = n))
+        frame(n) = _HPM._ratio(nw_component(dimension(data), edges(network(data))[e], n)) *
+                   complex(value(:v_star_real, n), value(:v_star_imag, n))
+        x      = [real(frame(1)), imag(frame(1)), real(frame(3)), imag(frame(3))]   # h = 1 and h = 5
+        im1    = complex(value(:i_mgnt_real, 1), value(:i_mgnt_imag, 1))
+        @test im1 ≈ only(magnetising_current(industrial_cores(nbr)[1], 155.0, data.s_base_mva,
+                                             [1, 5], x, [1])) rtol = 1e-6
+        @test 0.5e-4 < abs(im1) < 1e-2
 
         result = solve_hopf(data, OPTIMIZER; objective = VoltageDistortion([6]))
         @test result["termination_status"] == JuMP.LOCALLY_SOLVED
