@@ -17,6 +17,7 @@
 # v0.4.0 - the input layer keeps the names of its files                        #
 # v0.4.0 - the words of the harmonic limits, sources and objective             #
 # v0.4.0 - the words of the hosting capacity                                   #
+# v0.4.0 - the words of the stochastic hosting capacity                        #
 ################################################################################
 
 # The names of fields, variable keys and solution keys follow one grammar
@@ -27,12 +28,12 @@
 # builds follows it, and no old name is left anywhere a reader would look.
 
 "a quantity: one letter, `η` the only one that is not ASCII"
-const NOM_SYMBOLS = Set(["v", "i", "p", "q", "s", "r", "x", "g", "b", "e", "t", "c", "l", "z", "k", "h", "f", "η"])
+const NOM_SYMBOLS = Set(["v", "i", "p", "q", "s", "r", "x", "g", "b", "e", "t", "c", "l", "z", "k", "h", "f", "w", "η"])
 
 "what a quantity belongs to: a location, an owner or a role"
 const NOM_WHAT = Set(["term", "ser", "shnt", "mgnt", "star", "pnt", "wind",
                       "gen", "stor", "flex", "dcl", "sw", "unit",
-                      "chg", "dch", "loss", "base", "ovl", "cycl", "per", "cur", "curt"])
+                      "chg", "dch", "loss", "base", "ovl", "cycl", "per", "cur", "curt", "lim"])
 
 "which part of a complex or polar quantity"
 const NOM_PART = Set(["real", "imag", "magn", "angl"])
@@ -300,7 +301,7 @@ const CST_WORDS = Set(["balance", "reference", "setpoint", "anchor", "limit", "r
                        "energy", "final", "cycle", "redispatch", "control", "equation", "open", "loop",
                        "winding", "ratio", "tap", "step", "setting", "star", "pi", "section", "point",
                        "exclusion", "rms", "thd", "ihd", "spectrum", "excitation",
-                       "equality", "maximin", "bargaining"])
+                       "equality", "maximin", "bargaining", "chance", "lifting"])
 
 "a part of the id of a row, after the id of its component"
 const CST_IDS = Set(["real", "imag", "magn", "angl", "min", "max", "fr", "to", "ser", "set", "loss",

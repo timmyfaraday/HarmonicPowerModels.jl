@@ -66,6 +66,15 @@ struct KalaiSmorodinsky <: AbstractFairnessPrinciple end
 fairness_principle(nm::NetworkModel)::AbstractFairnessPrinciple =
     get(nm.ext, :principle, MaximumEfficiency())
 
+"""
+    decision_ids(nm)
+
+The network indices at which the harmonic sources decide their magnitude: every
+index of a deterministic problem, the mean of the expansion of a stochastic one,
+see [`is_mean`](@ref).
+"""
+decision_ids(nm::NetworkModel) = nw_ids(nm)
+
 "the magnitudes of the harmonic sources in service at `n`"
 _magnitudes(nm::NetworkModel, n::Int) =
     [var(nm, :i_unit_magn, u; nw = n) for u in ids(nm, HarmonicSource; nw = n)]
@@ -75,11 +84,12 @@ _magnitudes(nm::NetworkModel, n::Int) =
     fnct_principle(nm, principle; nw)
 
 The constraints of the fairness principle of the model at every index where a
-harmonic source is in service, see [`AbstractFairnessPrinciple`](@ref).
+harmonic source decides its magnitude, see [`decision_ids`](@ref) and
+[`AbstractFairnessPrinciple`](@ref).
 """
 function fnct_principle(nm::NetworkModel)
     principle = fairness_principle(nm)
-    for n in nw_ids(nm)
+    for n in decision_ids(nm)
         isempty(ids(nm, HarmonicSource; nw = n)) && continue
         fnct_principle(nm, principle; nw = n)
     end
@@ -124,21 +134,21 @@ function fnct_principle(nm::NetworkModel, ::KalaiSmorodinsky; nw::Int)
 end
 
 """
-    objective(nm::NetworkModel{<:HostingCapacityProblem})
+    objective(nm::NetworkModel{<:AbstractHostingCapacityProblem})
 
 Maximize the hosting capacity as the fairness principle of the model measures
 it, see [`AbstractFairnessPrinciple`](@ref).
 """
-objective(nm::NetworkModel{P,F}) where {P<:HostingCapacityProblem,F} =
+objective(nm::NetworkModel{P,F}) where {P<:AbstractHostingCapacityProblem,F} =
     JuMP.@objective(nm.model, Max, _hosting_capacity(nm, fairness_principle(nm)))
 
 "the measure of the hosting capacity a principle maximizes"
 _hosting_capacity(nm::NetworkModel, ::Union{MaximumEfficiency,AbsoluteEquality}) =
-    sum((m for n in nw_ids(nm) for m in _magnitudes(nm, n)); init = 0.0)
+    sum((m for n in decision_ids(nm) for m in _magnitudes(nm, n)); init = 0.0)
 _hosting_capacity(nm::NetworkModel, ::Maximin) =
-    sum((var(nm, :i_magn_min, 0; nw = n) for n in nw_ids(nm) if haskey(var(nm; nw = n), :i_magn_min)); init = 0.0)
+    sum((var(nm, :i_magn_min, 0; nw = n) for n in decision_ids(nm) if haskey(var(nm; nw = n), :i_magn_min)); init = 0.0)
 _hosting_capacity(nm::NetworkModel, ::KalaiSmorodinsky) =
-    sum((var(nm, :k_prop, 0; nw = n) for n in nw_ids(nm) if haskey(var(nm; nw = n), :k_prop)); init = 0.0)
+    sum((var(nm, :k_prop, 0; nw = n) for n in decision_ids(nm) if haskey(var(nm; nw = n), :k_prop)); init = 0.0)
 
 ################################################################################
 # Hosting capacity — the fundamental and the harmonics                         #
@@ -210,8 +220,9 @@ end
 
 """
     build_model!(nm::NetworkModel{<:HostingCapacityProblem,<:HarmonicIVRFormulation})
+    build_model!(nm::NetworkModel{<:StochasticHostingCapacityProblem,<:HarmonicIVRFormulation})
 
-Build a deterministic hosting capacity over the harmonics of
+Build a hosting capacity over the harmonics of
 [`harmonics_only`](@ref), with the fundamental as data, the
 [`FundamentalPoint`](@ref) in `ext[:fundamental]` (D9). The network equations
 are linear at every harmonic, the harmonic sources decide their magnitude at
@@ -219,10 +230,17 @@ the angle of their reference, the limits are cones around the fundamental, see
 [`fnct_limit`](@ref), and the fairness principle shares the capacity, see
 [`fnct_principle`](@ref). The program is a second order cone program.
 
+The stochastic problem is the same model over one more dimension, `:pce`, see
+[`solve_shhc`](@ref): the network equations hold at every coefficient of the
+expansion, the harmonic sources decide their magnitude at the mean and draw
+their random angle, see [`fnct_unit_coupling`](@ref), and the limits are chance
+constraints. The program is then a nonconvex quadratic one.
+
 The voltage magnitude and edge rating limits of a dispatch problem are left
 out: they are limits of the fundamental, which is data here.
 """
-function build_model!(nm::NetworkModel{P,F}) where {P<:HostingCapacityProblem,F<:HarmonicIVRFormulation}
+function build_model!(nm::NetworkModel{P,F}
+                     ) where {P<:Union{HostingCapacityProblem,StochasticHostingCapacityProblem},F<:HarmonicIVRFormulation}
     for n in nw_ids(nm)
         variable_node_voltage(nm; nw = n)
         variable_edge(nm; nw = n)
@@ -248,16 +266,17 @@ end
 register_model!(HostingCapacityProblem, HarmonicIVRFormulation)
 
 """
-    _principle_data(principle, data, optimizer, ext)
+    _principle_data(principle, problem, data, optimizer, ext)
 
-What a fairness principle needs before its own solve, as entries of the `ext`
-of the model: nothing, but the exact maxima `:i_magn_max` of
-[`KalaiSmorodinsky`](@ref).
+What a fairness principle needs before its own solve of `problem`, as entries
+of the `ext` of the model: nothing, but the exact maxima `:i_magn_max` of
+[`KalaiSmorodinsky`](@ref), each a maximum efficiency solve of `problem`.
 """
-_principle_data(::AbstractFairnessPrinciple, data::NetworkData, optimizer, ext) = Dict{Symbol,Any}()
+_principle_data(::AbstractFairnessPrinciple, ::Type, data::NetworkData, optimizer, ext) = Dict{Symbol,Any}()
 
-function _principle_data(::KalaiSmorodinsky, data::NetworkData, optimizer, ext)
-    nm = instantiate_model(data, HostingCapacityProblem, HarmonicIVRFormulation;
+function _principle_data(::KalaiSmorodinsky, problem::Type{<:AbstractHostingCapacityProblem},
+                         data::NetworkData, optimizer, ext)
+    nm = instantiate_model(data, problem, HarmonicIVRFormulation;
                            ext = merge(ext, Dict{Symbol,Any}(:principle => MaximumEfficiency())))
     JuMP.set_optimizer(nm.model, optimizer)
     JuMP.set_silent(nm.model)
@@ -265,7 +284,7 @@ function _principle_data(::KalaiSmorodinsky, data::NetworkData, optimizer, ext)
     sources = sort!([u for (u, c) in units(network(nm)) if c isa HarmonicSource])
     m_max   = Dict{Tuple{Int,Int},Float64}()
     for u in sources
-        for n in nw_ids(nm), w in ids(nm, HarmonicSource; nw = n)
+        for n in decision_ids(nm), w in ids(nm, HarmonicSource; nw = n)
             m = var(nm, :i_unit_magn, w; nw = n)
             w == u ? bound!(m; lower = 0.0) : bound!(m; fix = 0.0)
         end
@@ -274,7 +293,7 @@ function _principle_data(::KalaiSmorodinsky, data::NetworkData, optimizer, ext)
         _solved(status) ||
             error("the maximum of harmonic source $u alone did not solve, termination status $status; " *
                   "an unbounded one means no limit binds it")
-        for n in nw_ids(nm), w in ids(nm, HarmonicSource; nw = n)
+        for n in decision_ids(nm), w in ids(nm, HarmonicSource; nw = n)
             w == u && (m_max[(u, n)] = JuMP.value(var(nm, :i_unit_magn, u; nw = n)))
         end
     end
@@ -312,7 +331,7 @@ function solve_hhc(data::NetworkData, optimizer, fundamental::FundamentalPoint;
     hd  = harmonics_only(data)
     ext = Dict{Symbol,Any}(:fundamental => fundamental, :principle => principle,
                            :angle_reference => angle_reference)
-    merge!(ext, _principle_data(principle, hd, optimizer, ext))
+    merge!(ext, _principle_data(principle, HostingCapacityProblem, hd, optimizer, ext))
 
     return solve_model(hd, HostingCapacityProblem, HarmonicIVRFormulation, optimizer;
                        ext, solution_processors = [_harmonic_orders!], kwargs...)

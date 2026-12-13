@@ -9,6 +9,7 @@
 # v0.4.0 - the harmonic source unit, data                                      #
 # v0.4.0 - the fixed spectrum of the power flow and optimal power flow         #
 # v0.4.0 - the decided magnitude of the hosting capacity                       #
+# v0.4.0 - the random angle of the stochastic hosting capacity                 #
 ################################################################################
 
 export HarmonicSource
@@ -165,10 +166,9 @@ struct GlobalAngle <: AbstractAngleReference end
 angle_reference(nm::NetworkModel)::AbstractAngleReference =
     get(nm.ext, :angle_reference, LocalAngle())
 
-"the offset of the angle of a source at node `i` and index `n` into the frame of the network"
-_angle_offset(nm::NetworkModel, ::LocalAngle, i::Int, n::Int) =
-    harmonic_order(nm, n) * angle(fundamental_point(nm).v[i])
-_angle_offset(::NetworkModel, ::GlobalAngle, ::Int, ::Int) = 0.0
+"the offset of the angle of order `h` of a source at node `i` into the frame of the network, around the point `fp`"
+_angle_offset(::LocalAngle, fp::FundamentalPoint, i::Int, h::Int) = h * angle(fp.v[i])
+_angle_offset(::GlobalAngle, ::FundamentalPoint, ::Int, ::Int) = 0.0
 
 """
     variable_unit(nm, HarmonicSource; nw)
@@ -208,7 +208,7 @@ function fnct_unit(nm::NetworkModel{P,F}, ::Type{HarmonicSource}; nw::Int = nw_i
 
     for u in ids(nm, HarmonicSource; nw)
         hs = unit(nm, u; nw)::HarmonicSource
-        θ  = hs.i_angl_set + _angle_offset(nm, ref, hs.node, nw)
+        θ  = hs.i_angl_set + _angle_offset(ref, fundamental_point(nm), hs.node, harmonic_order(nm, nw))
 
         constrain!(nm, :cstr_unit_spectrum, (u, :real), JuMP.@build_constraint(
             i_unit_real[u] == -cos(θ) * i_unit_magn[u]); nw)
@@ -223,6 +223,83 @@ end
 function solution_unit!(sol::Dict{String,Any}, nm::NetworkModel{P,F}, ::Type{HarmonicSource},
                         u::Int, nw::Int) where {P<:HostingCapacityProblem,F<:IVRFormulation}
     sol["i_unit_magn"] = JuMP.value(var(nm, :i_unit_magn, u; nw))
+
+    return nothing
+end
+
+################################################################################
+# Harmonic source — a random angle                                             #
+################################################################################
+
+"""
+    variable_unit(nm, HarmonicSource; nw)
+
+The magnitude `i_unit_magn ≥ 0` of the current of every harmonic source in
+service at `nw`, the decision of a [`StochasticHostingCapacityProblem`](@ref).
+The magnitude is deterministic and the angle random, so the magnitude lives at
+the mean of the expansion only, see [`mean_id`](@ref).
+"""
+function variable_unit(nm::NetworkModel{P,F}, ::Type{HarmonicSource}; nw::Int = nw_id_default(nm)
+                      ) where {P<:StochasticHostingCapacityProblem,F<:IVRFormulation}
+    variable_container!(nm, :i_unit_magn; nw)
+    is_mean(nm, nw) || return nothing
+    for u in ids(nm, HarmonicSource; nw)
+        variable!(nm, :i_unit_magn, u; nw, lower = 0.0)
+    end
+
+    return nothing
+end
+
+"""
+    fnct_unit(nm, HarmonicSource; nw)
+
+A harmonic source with a random angle has no constraint within one network
+index: every coefficient of its current is tied to its magnitude, which lives
+at the mean, see [`fnct_unit_coupling`](@ref).
+"""
+fnct_unit(nm::NetworkModel{P,F}, ::Type{HarmonicSource}; nw::Int = nw_id_default(nm)
+         ) where {P<:StochasticHostingCapacityProblem,F<:IVRFormulation} = nothing
+
+"""
+    fnct_unit_coupling(nm, HarmonicSource)
+
+A harmonic source `u` in a stochastic hosting capacity problem draws a current
+of the magnitude `m_{u,h}` it decides at a random angle `φ_{u,h}`, see
+[`AngleUncertainty`](@ref). The coefficient of the expansion at index `n`, of
+order `h` and basis row `k`, is
+
+```math
+i_{u,n} = -m_{u,h} \\, a_{u,h,k},
+```
+
+with `a_{u,h,k}` the coefficient of `e^{\\mathrm{j} φ_{u,h}}` on row `k`, see
+[`PCESetup`](@ref), and `m_{u,h}` the magnitude at the mean index of order `h`.
+"""
+function fnct_unit_coupling(nm::NetworkModel{P,F}, ::Type{HarmonicSource}
+                           ) where {P<:StochasticHostingCapacityProblem,F<:IVRFormulation}
+    setup = pce_setup(nm)
+    for n in nw_ids(nm)
+        c = coordinates(dimension(nm), n)
+        i_unit_real, i_unit_imag = var(nm, :i_unit_real; nw = n), var(nm, :i_unit_imag; nw = n)
+        i_unit_magn              = var(nm, :i_unit_magn; nw = mean_id(nm, n))
+
+        for u in ids(nm, HarmonicSource; nw = n)
+            a = setup.coef[(u, c.harmonic)][c.pce]
+
+            constrain!(nm, :cstr_unit_spectrum, (u, :real), JuMP.@build_constraint(
+                i_unit_real[u] == -real(a) * i_unit_magn[u]); nw = n)
+            constrain!(nm, :cstr_unit_spectrum, (u, :imag), JuMP.@build_constraint(
+                i_unit_imag[u] == -imag(a) * i_unit_magn[u]); nw = n)
+        end
+    end
+
+    return nothing
+end
+
+"the magnitude a harmonic source decided in a stochastic hosting capacity problem, at the mean"
+function solution_unit!(sol::Dict{String,Any}, nm::NetworkModel{P,F}, ::Type{HarmonicSource},
+                        u::Int, nw::Int) where {P<:StochasticHostingCapacityProblem,F<:IVRFormulation}
+    is_mean(nm, nw) && (sol["i_unit_magn"] = JuMP.value(var(nm, :i_unit_magn, u; nw)))
 
     return nothing
 end

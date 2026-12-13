@@ -17,6 +17,7 @@
 # v0.4.0 - harmonic data tests                                                 #
 # v0.4.0 - hosting capacity tests                                              #
 # v0.4.0 - polynomial chaos tests                                              #
+# v0.4.0 - stochastic hosting capacity tests                                   #
 ################################################################################
 
 using Test
@@ -77,4 +78,5 @@ include("networks.jl")
     include("excitation.jl")
     include("hhc.jl")
     include("pce.jl")
+    include("shhc.jl")
 end

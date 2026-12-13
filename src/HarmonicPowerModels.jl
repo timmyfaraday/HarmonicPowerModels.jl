@@ -18,6 +18,7 @@
 # v0.4.0 - harmonic types, limits and the harmonic data of a case              #
 # v0.4.0 - the fundamental point and the hosting capacity                      #
 # v0.4.0 - polynomial chaos, moments and chance bounds                         #
+# v0.4.0 - the stochastic hosting capacity                                     #
 ################################################################################
 
 module HarmonicPowerModels
@@ -80,12 +81,16 @@ module HarmonicPowerModels
     include("core/objective.jl")
     include("core/solution.jl")
 
+    # include — polynomial chaos, depending on the components
+    include("pce/uncertainty.jl")
+
     # include — problems
     include("prob/lf.jl")
     include("prob/opf.jl")
     include("prob/hpf.jl")
     include("prob/hopf.jl")
     include("prob/hhc.jl")
+    include("prob/shhc.jl")
 
     # include — input and output
     include("io/common.jl")
