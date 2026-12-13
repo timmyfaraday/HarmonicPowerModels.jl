@@ -195,8 +195,8 @@ function update_system!(sys::ResponseSystem, data::NetworkData)
                                 "other than the harmonic sources"))
         r = sys.row[ref]
         haskey(sys.moved, r) || (sys.base[r, :] .= 0.0)
-        sys.moved[r] = [_column(sys, v, k) => a for (v, a) in JuMP.linear_terms(c.func)
-                        if haskey(sys.col, v) || !JuMP.is_fixed(v)]
+        sys.moved[r] = Pair{Int,Float64}[_column(sys, v, k) => a for (a, v) in JuMP.linear_terms(c.func)
+                                          if haskey(sys.col, v) || !JuMP.is_fixed(v)]
     end
     SparseArrays.dropzeros!(sys.base)
 
@@ -216,8 +216,8 @@ _column(sys::ResponseSystem, v::JuMP.VariableRef, key) =
 
 "the coefficients of the affine quantity `x` on the free variables of `sys`"
 function _coefficients(sys::ResponseSystem, x)
-    terms = [(sys.col[v], a) for (v, a) in JuMP.linear_terms(JuMP.AffExpr(0.0) + x)
-             if haskey(sys.col, v)]
+    terms = Tuple{Int,Float64}[(sys.col[v], a) for (a, v) in JuMP.linear_terms(JuMP.AffExpr(0.0) + x)
+                               if haskey(sys.col, v)]
     return SparseArrays.sparsevec(first.(terms), last.(terms), length(sys.col))
 end
 
