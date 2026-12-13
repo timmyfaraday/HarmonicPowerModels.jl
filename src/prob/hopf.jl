@@ -66,7 +66,7 @@ objective!(nm::NetworkModel, ::GenerationCost) = objective_generation_cost(nm)
 
 function objective!(nm::NetworkModel, obj::VoltageDistortion)
     distortion = sum((v for n in nw_ids(nm) if !is_fundamental(nm, n)
-                        for i in obj.nodes for v in _voltages_sq(nm, i, (n,))); init = 0.0)
+                        for i in obj.nodes for v in (_voltage_sq(nm, i, n),) if v !== nothing); init = 0.0)
 
     return JuMP.@objective(nm.model, Min, distortion)
 end

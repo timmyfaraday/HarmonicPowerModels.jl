@@ -52,7 +52,7 @@ would otherwise fall below the tolerance of the solver. The rows are the mean,
 registered as `name`, `key`, the chance row, `cstr_lim_chance`, and the
 lifting, `cstr_lim_lifting`.
 """
-function _limit_sum_sq!(nm::NetworkModel{P,F}, name::Symbol, key, xs, rhs::Real; nw::Int
+function _limit_sum_sq!(nm::NetworkModel{P,F}, name::Symbol, key, xs, rhs; nw::Int
                        ) where {P<:StochasticHostingCapacityProblem,F}
     setup = pce_setup(nm)
     label = string(name, "[", join(_id_parts(key), ","), "]")

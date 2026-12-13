@@ -506,7 +506,7 @@ end
         end
 
         for name in ("vmax", "v_max_magn", "pg", "p_gen_up_max", "v_magn_max_kv_kv", "rate_a", "eta_chg",
-                     "p_foo", "w_real", "v__real", "")
+                     "p_foo", "y_real", "v__real", "")
             @test !nom_follows(name)
         end
 

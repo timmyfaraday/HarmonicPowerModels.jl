@@ -81,7 +81,7 @@ const INDUSTRIAL_HHC_V030 = Dict(
         hd    = harmonics_only(data)
         ext   = Dict{Symbol,Any}(:fundamental => fp, :principle => KalaiSmorodinsky(),
                                  :angle_reference => LocalAngle())
-        m_max = _HPM._principle_data(KalaiSmorodinsky(), hd, OPTIMIZER, ext)[:i_magn_max]
+        m_max = _HPM._principle_data(KalaiSmorodinsky(), HostingCapacityProblem, hd, OPTIMIZER, ext)[:i_magn_max]
         for n in nw_ids(hd)
             h = harmonic_order(hd, n)
             k = [m(KalaiSmorodinsky())[(h, u)] / m_max[(u, n)] for u in us if m_max[(u, n)] > 1e-6]
