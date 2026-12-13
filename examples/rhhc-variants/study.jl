@@ -18,10 +18,6 @@
 #          models and chance bounds                                            #
 ################################################################################
 
-function isxfmr(row)
-    (row["ratio"] != 0 && row["ratio"] != 1) || row["angle"] != 0 || haskey(row, "vg")
-end
-
 "the row of bus `i` in a table of `case` aligned with its `bus` table"
 bus_index(case, i) = findfirst(b -> Int(b["bus_i"]) == i, case["bus"])
 "the `bus_harmonics` row of bus `i`, created where the case has none"
@@ -33,13 +29,13 @@ end
 base_kv(case, i) = Float64(case["bus"][bus_index(case, i)]["baseKV"])
 
 # The declared vector groups, earthing and earthing impedances [Ω, written in pu].
-# A declared vector group makes the branch a transformer in HPM, see `harmonic_data`.
+# A declared vector group makes the branch a transformer in HPM, see `harmonic_data`,
+# also where its ratio is 1 and its angle 0 (e.g., IEEE30 branches 13, 14 and 16).
 function transformers(rows, case)
     for (name, row) in pairs(rows)
         id = parse(Int, string(name))
         id <= length(case["branch"]) || error("declared transformer branch $id is absent")
         br = case["branch"][id]
-        isxfmr(br) || error("declared branch $id is not a transformer")
         (Int(br["fbus"]), Int(br["tbus"])) == (row.f_bus, row.t_bus) ||
             error("transformer $id does not join declared buses $(row.f_bus)–$(row.t_bus)")
         br["vg"] = row.vg
