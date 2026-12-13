@@ -54,7 +54,17 @@ end
         @test same_angles(s.angles, source.angles)
         @test s.moments == ExactMoments()
         @test s.bound == source.bound
-        level == "equivalent" || @test s.data === source.data
+        # a factor level keeps its source's network: the source is rebuilt per
+        # study, so the network is equal to, not the same object as, `source.data`
+        if level != "equivalent"
+            @test s.case == source.case
+            @test all(s.fp.v[n] ≈ source.fp.v[n] for n in keys(source.fp.v))
+            values_of(v) = v isa HarmonicPowerModels.NetworkVector ? v.data : v
+            for b in uncertain_branches(source), field in (:r, :x, :g, :b)
+                @test values_of(getfield(network(s.data).edge[b], field)) ==
+                      values_of(getfield(network(source.data).edge[b], field))
+            end
+        end
         @test [harmonic_order(s.data, n) for n in nw_ids(s.data)] ==
               [harmonic_order(source.data, n) for n in nw_ids(source.data)]
         @test Set(uncertain_branches(s)) == Set(uncertain_branches(source))
