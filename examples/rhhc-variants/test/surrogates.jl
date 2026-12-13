@@ -24,16 +24,17 @@ mktempdir() do directory
         @test factor.box.upper == scaled.box.upper
         for b in circuits(source), f in (50.0, 650.0, 1250.0)
 
-            a = source.model.branches[b].zy(p, f)
-            c = factor.model.branches[b].zy(q, f)
+            a = source.branches[b].zy(p, f)
+            c = factor.branches[b].zy(q, f)
             for sequence in (:zero, :positive, :negative), quantity in (:z, :y)
 
                 @test isequal(a[sequence][quantity], c[sequence][quantity])
             end
         end
-        for b in uncertain_branches(source.model)
-            @test branch_data(source.model, b, p, 1.0, :positive) ==
-                  branch_data(scaled.model, b, r, 1.0, :positive)
+        # the scaled level writes the source's nominal 50 Hz π-sections
+        @test scaled.case == source.case
+        for b in uncertain_branches(source)
+            @test pi_section(source, b, p, 1) == pi_section(scaled, b, r, 1)
         end
         for b in circuits(source)
             family = string(specification(source.details[b].spec).family_name)
@@ -41,16 +42,16 @@ mktempdir() do directory
             index = findfirst(==(name), factor.box.names)
             value = factor.box.upper[index]
             point = merge(q, NamedTuple{(name,)}((value,)))
-            reference = source.model.branches[b].zy(p, 650.0, :positive)
-            changed = factor.model.branches[b].zy(point, 650.0, :positive)
+            reference = source.branches[b].zy(p, 650.0, PositiveSequence())
+            changed = factor.branches[b].zy(point, 650.0, PositiveSequence())
             @test real(changed.z) == value * real(reference.z)
             @test imag(changed.z) == imag(reference.z)
             @test changed.y == reference.y
-            base = branch_data(source.model, b, p, 1.0, :positive)
-            data = branch_data(scaled.model, b, point, 13.0, :positive)
-            @test data.br_r == value * base.br_r * sqrt(13.0)
-            @test data.br_x == base.br_x * 13.0
-            @test data.b_fr == base.b_fr * 13.0
+            base = pi_section(source, b, p, 1)
+            data = pi_section(scaled, b, point, 13)
+            @test data.r ≈ value * base.r * sqrt(13.0) rtol = 1e-15
+            @test data.x ≈ base.x * 13.0 rtol = 1e-15
+            @test data.b ≈ base.b * 13.0 rtol = 1e-15
         end
         @test !isempty(fresh.data["screen_loss_evidence"])
         for evidence in fresh.data["screen_loss_evidence"]

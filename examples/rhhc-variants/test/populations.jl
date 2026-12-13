@@ -1,15 +1,12 @@
 @testset "Converter populations" begin
     reference = study("cases/ieee30-tom.toml")
-    units = sort(reference.pce["harmonic_units"])
-    expected = Dict{String, Any}(deepcopy(PCE_PARAMS)...)
-    expected["recombination"] = true
-    expected["harmonics"] = Dict{Int, Any}(h => Tuple(PCE_PARAMS["harmonics"][h])
-    for h in reference.config.harmonics)
-    expected["harmonic_units"] = reference.pce["harmonic_units"]
-    expected["bound"] = reference.config.bound
-    expected["epsilon"] = reference.config.epsilon
-    @test reference.pce == expected
-    @test !haskey(reference.pce, "unit_shapes")
+    angles = reference.angles
+    @test length(reference.units) == 21
+    @test all(h -> angles.support[h] == table(PCE_PARAMS, h), reference.config.harmonics)
+    @test angles.shape == shape(PCE_PARAMS)
+    @test isempty(angles.unit_shape) && isempty(angles.unit_support)
+    @test reference.bound == GaussianBound(reference.config.epsilon)
+    @test reference.moments == ExpansionMoments()
 
     mktempdir() do directory
         path = joinpath(directory, "population.toml")
@@ -21,31 +18,21 @@
             end
             s = study(path)
             if population == "diode"
-                @test s.pce == reference.pce
-                @test !haskey(s.pce, "unit_shapes")
+                @test same_angles(s.angles, angles)
             elseif population == "thyristor"
-                @test s.pce["alpha_hat"] == PCE_PARAMS_THYRISTOR["alpha_hat"]
-                @test s.pce["beta_hat"] == PCE_PARAMS_THYRISTOR["beta_hat"]
+                @test s.angles.shape == shape(PCE_PARAMS_THYRISTOR)
                 for h in s.config.harmonics
-                    @test s.pce["harmonics"][h] ==
-                          Tuple(PCE_PARAMS_THYRISTOR["harmonics"][h])
+                    @test s.angles.support[h] == table(PCE_PARAMS_THYRISTOR, h)
                 end
             else
-                @test count(
-                    d -> s.pce["unit_shapes"][d] ==
-                         (PCE_PARAMS["alpha_hat"], PCE_PARAMS["beta_hat"]),
-                    units) == 11
-                @test count(
-                    d -> s.pce["unit_shapes"][d] ==
-                         (PCE_PARAMS_THYRISTOR["alpha_hat"],
-                        PCE_PARAMS_THYRISTOR["beta_hat"]),
-                    units) == 10
-                for (i, d) in enumerate(units)
+                @test count(u -> s.angles.unit_shape[u] == shape(PCE_PARAMS), s.units) == 11
+                @test count(u -> s.angles.unit_shape[u] == shape(PCE_PARAMS_THYRISTOR),
+                    s.units) == 10
+                for (i, u) in enumerate(s.units)
                     params = isodd(i) ? PCE_PARAMS : PCE_PARAMS_THYRISTOR
-                    @test s.pce["unit_shapes"][d] ==
-                          (params["alpha_hat"], params["beta_hat"])
+                    @test s.angles.unit_shape[u] == shape(params)
                     for h in s.config.harmonics
-                        @test s.pce["harmonics"][h][d] == Tuple(params["harmonics"][h])
+                        @test s.angles.unit_support[(u, h)] == table(params, h)
                     end
                 end
             end
@@ -57,9 +44,10 @@
             TOML.print(io, rows)
         end
         s = study(path)
-        for (i, d) in enumerate([2, 7, 9])
+        @test [s.bus[u] for u in s.units] == load_buses(s.case)[[2, 7, 9]]
+        for (i, u) in enumerate(s.units)
             params = isodd(i) ? PCE_PARAMS : PCE_PARAMS_THYRISTOR
-            @test s.pce["unit_shapes"][d] == (params["alpha_hat"], params["beta_hat"])
+            @test s.angles.unit_shape[u] == shape(params)
         end
         # A variant replaces complete top-level records.
         rows["harmonics"] = Dict("value" => [5, 7], "origin" => "test")
@@ -69,8 +57,8 @@
         end
         s = study(path)
         @test s.config.harmonics == (5, 7)
-        @test s.pce["epsilon"] == 0.1
-        @test Set(keys(s.pce["harmonics"])) == Set([5, 7])
+        @test s.bound == GaussianBound(0.1)
+        @test Set(keys(s.angles.support)) == Set([5, 7])
 
         for population in ("diode", "thyristor", "mix")
             for extra in (Dict("recombination" => false),
@@ -88,7 +76,7 @@
         open(path, "w") do io
             TOML.print(io, Dict("base" => "ieee30-tom-mix"))
         end
-        @test study(path).pce == study("cases/ieee30-tom-mix.toml").pce
+        @test same_angles(study(path).angles, study("cases/ieee30-tom-mix.toml").angles)
         @test_throws ArgumentError case_rows(path, (path,))
         for population in ("unknown", "")
             open(path, "w") do io
@@ -104,7 +92,7 @@
         end
     end
     withenv("SHHC_UNIT" => "diode") do
-        @test study("cases/ieee30-tom.toml").pce == reference.pce
+        @test same_angles(study("cases/ieee30-tom.toml").angles, angles)
     end
 end
 
@@ -127,19 +115,15 @@ end
             for field in (:names, :nominal, :lower, :upper, :scale)
                 @test getproperty(variant.box, field) == getproperty(base.box, field)
             end
-            @test variant.hd == base.hd
+            @test variant.case == base.case
             @test variant.details == base.details
-            @test typeof(variant.model) == typeof(base.model)
+            @test variant.fp.v == base.fp.v
+            @test typeof(variant.lines) == typeof(base.lines)
             p = nominal_point(base.box)
-            for b in uncertain_branches(base.model), h in (1, 5, 7, 11, 13),
-                sequence in (:zero, :positive, :negative)
-                if base.config.model == "scaled" && sequence === :zero
-                    @test_throws ArgumentError branch_data(base.model, b, p, h, sequence)
-                    @test_throws ArgumentError branch_data(variant.model, b, p, h, sequence)
-                else
-                    @test branch_data(variant.model, b, p, h, sequence) ===
-                          branch_data(base.model, b, p, h, sequence)
-                end
+            for b in uncertain_branches(base), h in (1, 5, 7, 11, 13),
+                sequence in (ZeroSequence(), PositiveSequence(), NegativeSequence())
+                @test outcome(() -> pi_section(variant, b, p, h, sequence)) ===
+                      outcome(() -> pi_section(base, b, p, h, sequence))
             end
         end
     end

@@ -14,14 +14,14 @@ mktempdir() do directory
         maximum_blueprint = 0.0
         maximum_zy = 0.0
         for row in inputs.definitions
-            source = ExactPiModel(
+            source = circuit_model(
                 Dict(1 => (problem = row.problem, len = 1.0, zbase = 1.0)),
                 formulation, inputs.box)
-            reduced = ExactPiModel(
+            reduced = circuit_model(
                 Dict(1 => (problem = equivalent_problem(row.problem),
                     len = 1.0, zbase = 1.0)),
                 formulation, inputs.box)
-            radial = ExactPiModel(
+            radial = circuit_model(
                 Dict(1 => (
                     problem = (p, f) -> begin
                         original = row.problem(p, f)
@@ -181,12 +181,12 @@ mktempdir() do directory
         @test source_case["branches"] == equivalent_case["branches"]
         dataset = readrecord(joinpath(STUDIES, equivalent_case["equivalent_data"]))
         formulation = CoaxialFormulation(transposition = true)
-        original_model = ExactPiModel(
+        original_model = circuit_model(
             Dict(i => (problem = row.problem, len = 1.0, zbase = 1.0)
             for (i, row) in enumerate(inputs.definitions)),
             formulation,
             inputs.box)
-        generated_model = ExactPiModel(
+        generated_model = circuit_model(
             Dict(i => (problem = row.problem, len = 1.0, zbase = 1.0)
             for (i, row) in enumerate(equivalent_inputs.definitions)),
             formulation,

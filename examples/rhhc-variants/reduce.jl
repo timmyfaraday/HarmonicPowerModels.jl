@@ -1395,7 +1395,7 @@ function admission(study, groups)
                                 study.results[ri].row, group, ri, p, f),
                             len = 1.0,
                             zbase = 1.0) for ri in rows)
-        model = ExactPiModel(branches, formulation, box)
+        model = circuit_model(branches, formulation, box)
         best = (change = -1.0, circuit = "", sequence = :zero,
             quantity = :z, frequency = 50.0, endpoint = 0.0)
         for ri in rows,
@@ -1937,7 +1937,7 @@ function ratio_model(problem)
         problem = (p, f) -> LineParametersProblem(problem.system,
             problem.earth; temperature = problem.temperature, frequencies = [f]),
         len = 1.0, zbase = 1.0))
-    return ExactPiModel(branches, CoaxialFormulation(transposition = true), ParameterBox())
+    return circuit_model(branches, CoaxialFormulation(transposition = true), ParameterBox())
 end
 
 function surrogate_components(value, f)
@@ -1948,7 +1948,7 @@ function factor_ratios(problem, frequencies, reference)
     model = ratio_model(problem)
     observed = Pair{String, Float64}[]
     for (j, f) in enumerate(frequencies)
-        values = surrogate_components(model.branches[1].zy((;), f, :positive), f)
+        values = surrogate_components(model.branches[1].zy((;), f, PositiveSequence()), f)
         for (i, quantity) in enumerate(("R", "L", "C"))
             push!(observed, "$quantity.$f" => values[i] / reference[3(j - 1) + i])
         end
@@ -1959,7 +1959,7 @@ end
 function factor_metric(problem, k, frequencies, reference)
     j, i = (k - 1) ÷ 3 + 1, (k - 1) % 3 + 1
     f = frequencies[j]
-    value = ratio_model(problem).branches[1].zy((;), f, :positive)
+    value = ratio_model(problem).branches[1].zy((;), f, PositiveSequence())
     return surrogate_components(value, f)[i] / reference[k]
 end
 
@@ -1981,7 +1981,7 @@ function effective_model(inputs, row)
         effective_problem(row.spec, state, row.layout, inputs.mat, f)
     end
     declared = Tuple(a.name for a in axes if a.group != :unread)
-    model = ExactPiModel(
+    model = circuit_model(
         Dict(1 => (problem = callback, coordinates = declared,
             len = 1.0, zbase = 1.0)),
         CoaxialFormulation(transposition = true), box)
@@ -1994,7 +1994,7 @@ function state_metric(state, k, evaluator, frequencies, reference)
     for a in evaluator.axes))
     j, i = (k - 1) ÷ 3 + 1, (k - 1) % 3 + 1
     f = frequencies[j]
-    return surrogate_components(evaluator.model.branches[1].zy(point, f, :positive), f)[i] /
+    return surrogate_components(evaluator.model.branches[1].zy(point, f, PositiveSequence()), f)[i] /
            reference[k]
 end
 
@@ -2002,7 +2002,7 @@ function factor_row(inputs, row, frequencies)
     problem = row.problem(nominal_point(inputs.box), first(frequencies))
     model = ratio_model(problem)
     reference = [value for f in frequencies
-                 for value in surrogate_components(model.branches[1].zy((;), f, :positive), f)]
+                 for value in surrogate_components(model.branches[1].zy((;), f, PositiveSequence()), f)]
     evaluator = effective_model(inputs, row)
     return merge(row,
         (measure = p -> factor_ratios(p, frequencies, reference),

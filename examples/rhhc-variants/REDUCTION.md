@@ -124,21 +124,21 @@ ACSR and U33 each have one R, L and C factor, giving six coordinates.
 
 The factor model multiplies the real and imaginary parts of nominal LCM series
 impedance by the family R and L factors, and shunt susceptance by the C factor.
-Shunt conductance retains its nominal value. `ExactPiModel` then computes the
-branch parameters at the installed length. The positive, negative and zero sequences use the same factors
+Shunt conductance retains its nominal value. A `PerLengthLine` then gives the
+exact π-section at the installed length. The positive, negative and zero sequences use the same factors
 when requested. Positive sequence defines the fitted intervals.
 
 The scaled model uses the source's nominal 50 Hz exact π branch parameters.
-HPM's existing `ScaledBranchModel` applies
+A `ScaledLine` of HPM's `LumpedLine` applies
 
 ```math
 r_h=k_R r_1\sqrt h,\qquad x_h=k_L x_1h,\qquad b_h=k_C b_1h.
 ```
 
 This model supplies positive and negative sequences. A request for zero sequence
-is refused. The characteristic orders used here need only positive and negative
+is refused, as the case rows hold no zero-sequence data. The characteristic orders used here need only positive and negative
 sequences. Both surrogates read the same generated family intervals through the
-builders. `hdata_at` constructs their nominal harmonic networks.
+builders, which construct their nominal harmonic networks.
 
 The interior search matters for screen loss: the approximate term
 `Rs * Xm^2 / (Rs^2 + Xm^2)` has an interior maximum at `Rs = Xm`.

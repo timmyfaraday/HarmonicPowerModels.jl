@@ -36,7 +36,7 @@
             (earth_wire = "GW-7x3.15", shield_x = (), shield_height = (),
                 shield_sag = 1.5, shield = conductor))
         zero_wires = system(layout.kind, conductor, empty_wires)
-        references = [ExactPiModel(
+        references = [circuit_model(
                           Dict(1 => (
                               problem = (point, f) -> LineParametersProblem(circuit,
                                   homogeneous(rho = s.families.EARTH.rho.nominal,
@@ -45,9 +45,9 @@
                           CoaxialFormulation(transposition = true), s.box)
                       for circuit in (direct, unshielded, zero_wires)]
         branches = sort([b for (b, detail) in s.details if detail.spec == name])
-        @test all(b -> s.model.branches[b].zy === s.model.branches[first(branches)].zy, branches)
+        @test all(b -> s.branches[b].zy === s.branches[first(branches)].zy, branches)
         for f in (50.0, 250.0, 350.0, 550.0, 650.0)
-            actual = s.model.branches[first(branches)].zy(p, f)
+            actual = s.branches[first(branches)].zy(p, f)
             for reference in references
                 expected = reference.branches[1].zy(p, f)
                 for sequence in (:zero, :positive, :negative), quantity in (:z, :y)
@@ -64,42 +64,26 @@
             @test spec.diameter.lower <= result.diameter <= spec.diameter.upper
             @test spec.mass.lower <= result.mass <= spec.mass.upper
         end
-        v = s.model.branches[first(branches)].zy(p, 50.0).positive
+        v = s.branches[first(branches)].zy(p, 50.0).positive
         @test imag(v.y) > 0
         for b in branches
             detail = s.details[b]
             route = getproperty(s.config.routes, Symbol(b))
             @test detail.len == route.length_m
-            br = source.hd["nw"]["1"]["branch"][string(b)]
-            zbase = 12.66^2 / source.hd["nw"]["1"]["baseMVA"]
-            pi = branch_data(s.model, b, p, 1, :positive)
-            propagation, characteristic = sqrt(v.z * v.y), sqrt(v.z / v.y)
-            @test pi.br_r ≈ real(characteristic * sinh(propagation * detail.len)) / zbase rtol = 1e-12
-            @test pi.br_x ≈ imag(characteristic * sinh(propagation * detail.len)) / zbase rtol = 1e-12
-            @test pi.b_fr ≈
-                  imag(tanh(propagation * detail.len / 2) / characteristic) * zbase rtol = 1e-12
-            @test pi.b_fr == pi.b_to
-            @test s.hd["nw"]["1"]["branch"][string(b)]["rate_a"] ≈
-                  sqrt(3) * 12.66 * getproperty(s.config.ratings, Symbol(name)).current_A /
-                  (1000source.hd["nw"]["1"]["baseMVA"])
-            @test br["b_fr"] == br["b_to"] == 0
+            br = source.case["branch"][b]
+            zbase = 12.66^2 / source.case["baseMVA"]
+            pi = pi_section(s, b, p, 1)
+            expected = exact_pi(v.z, v.y, detail.len, zbase)
+            @test pi.r ≈ expected.r rtol = 1e-12
+            @test pi.x ≈ expected.x rtol = 1e-12
+            @test pi.b ≈ expected.b rtol = 1e-12
+            @test s.case["branch"][b]["rateA"] ≈
+                  sqrt(3) * 12.66 * getproperty(s.config.ratings, Symbol(name)).current_A / 1000
+            @test br["b"] == 0
         end
     end
-    fixed = ParameterBox(
-        s.box.names, s.box.nominal, s.box.nominal, s.box.nominal, s.box.scale)
-    prepared = deepcopy(s.hd)
-    nominal = solve_rhhc(prepared, s.model, fixed, s.conic;
-        pce_params = deepcopy(s.pce), hpf_optimizer = s.ipopt, nbackground = 0, use_seeds = false)
-    physical = solve_rhhc(prepared, s.model, s.box, s.conic;
-        pce_params = deepcopy(s.pce), hpf_optimizer = s.ipopt, posterior = s.config.posterior)
-    @test nominal["signed_off"]
-    @test posterior_check(prepared, s.model, fixed, nominal["solution"]; n = 1).max_violation <=
-          0
-    @test physical["signed_off"]
-    @test physical["posterior"].violated_fraction == 0
-    @test physical["posterior"].max_violation <= 0
-    @test all(br -> max(br["cm_fr"], br["cm_to"]) <= br["c_rating"],
-        values(prepared["nw"]["1"]["branch"]))
+    test_solved(s)
+    @test within_ratings(s)
 end
 
 @testset "Industrial physical cables" begin
@@ -108,14 +92,14 @@ end
     p = nominal_point(s.box)
     @test length(s.details) == length(s.lcm) == 3
     @test length(s.box) == 30
-    @test s.hd["nw"]["1"]["xfmr"] == source.hd["nw"]["1"]["xfmr"]
+    @test get(s.case, "xfmr", nothing) == get(source.case, "xfmr", nothing)
     for (b, name, len, rating, terminals) in ((2, "U36-Al400", 1500.0, 24.5, 2),
         (3, "U11-Al240", 200.0, 6.58, 2),
         (4, "NYY-Cu240-120", 70.0, 0.382, 1))
         detail = s.details[b]
         @test detail.spec == name
         @test detail.len == len
-        @test s.hd["nw"]["1"]["branch"][string(b)]["rate_a"] ≈ rating / 100
+        @test s.case["branch"][b]["rateA"] ≈ rating
         spec = specification(name)
         fn = problem(spec, s.families, formation("trefoil"), s.mat,
             (;
@@ -127,36 +111,21 @@ end
         # Candidate study resistance caps, HPM parent 23f0b26, LCM 59cc3f232.
         # DC reference at 20 degrees Celsius from the industrial cable library.
         cold = merge(p, NamedTuple{(Symbol("theta_", spec.family_name),)}((20.0,)))
-        dc = s.model.branches[b].zy(cold, 0.01).positive
+        dc = s.branches[b].zy(cold, 0.01).positive
         @test real(dc.z) ≈ q.R20 rtol = 1e-4
         for f in (50.0, 250.0, 350.0, 550.0, 650.0)
-            v = s.model.branches[b].zy(p, f)
+            v = s.branches[b].zy(p, f)
             @test v.negative.z ≈ v.positive.z rtol = 1e-12
             @test v.negative.y ≈ v.positive.y rtol = 1e-12
             @test imag(v.positive.y) > 0
-            pi = branch_data(s.model, b, p, f / 50, :positive)
-            gamma = sqrt(v.positive.z * v.positive.y)
-            characteristic = sqrt(v.positive.z / v.positive.y)
-            expected = characteristic * sinh(gamma * len) / s.model.branches[b].zbase
-            @test complex(pi.br_r, pi.br_x) ≈ expected rtol = 1e-12
+            pi = pi_section(s, b, p, f / 50)
+            expected = exact_pi(v.positive.z, v.positive.y, len, s.branches[b].zbase)
+            @test complex(pi.r, pi.x) ≈ complex(expected.r, expected.x) rtol = 1e-12
         end
         changed = merge(p, NamedTuple{(Symbol("theta_", spec.family_name),)}((20.0,)))
-        @test real(s.model.branches[b].zy(changed, 50.0).positive.z) <
-              real(s.model.branches[b].zy(p, 50.0).positive.z)
+        @test real(s.branches[b].zy(changed, 50.0).positive.z) <
+              real(s.branches[b].zy(p, 50.0).positive.z)
     end
-    fixed = ParameterBox(
-        s.box.names, s.box.nominal, s.box.nominal, s.box.nominal, s.box.scale)
-    prepared = deepcopy(s.hd)
-    nominal = solve_rhhc(prepared, s.model, fixed, s.conic;
-        pce_params = deepcopy(s.pce), hpf_optimizer = s.ipopt, nbackground = 0, use_seeds = false)
-    physical = solve_rhhc(prepared, s.model, s.box, s.conic;
-        pce_params = deepcopy(s.pce), hpf_optimizer = s.ipopt, posterior = s.config.posterior)
-    @test nominal["signed_off"]
-    @test posterior_check(prepared, s.model, fixed, nominal["solution"]; n = 1).max_violation <=
-          0
-    @test physical["signed_off"]
-    @test physical["posterior"].violated_fraction == 0
-    @test physical["posterior"].max_violation <= 0
-    @test all(br -> max(br["cm_fr"], br["cm_to"]) <= br["c_rating"],
-        values(prepared["nw"]["1"]["branch"]))
+    test_solved(s)
+    @test within_ratings(s)
 end

@@ -7,7 +7,7 @@ epsilon = {value = 0.05, origin = "examples/shhc/pce_params.jl:20"}
 posterior = {value = 1024, origin = "examples/rhhc/ieee30_robust.jl:83"}
 f1 = {value = 50.0, origin = "examples/shhc/ieee30_scenarios.jl:40"} # Hz
 box_names = ["theta_ACSR", "rho_steel_O230", "rho_EARTH", "mu_steel_O230", "rho_aluminium_ACSR", "lay_middle_ACSR", "lay_inner_ACSR", "ambient_O230", "diameter_O230", "d_aluminium_ACSR"]
-network = {kind = "converted", file = "networks/ieee9.json"}
+network = {kind = "converted", file = "networks/ieee9.m"}
 units = {value = [1, 2, 3], origin = "networks/ieee9.json:1, load table from networks/convert.jl, save_network"}
 note = "Cardinal physical replacement on supplied routes, with LCM charging. Source transformer leakage, ratios and capacitances remain. Assumption: generator-side delta and grid-side grounded star, proposed Dy11 with solid grid neutral; vector groups are notes only. Source line rating 1000 MVA; physical rating follows the candidate study. Assumption: shared O230 mechanical inputs serve both transmission voltage levels."
 

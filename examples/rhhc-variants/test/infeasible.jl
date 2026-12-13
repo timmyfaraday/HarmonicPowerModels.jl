@@ -7,7 +7,7 @@
                for path in paths]
     try
         config = TOML.parsefile(joinpath(STUDIES, "cases", "ieee39-physical.toml"))
-        config["network"]["file"] = joinpath(STUDIES, "networks", "ieee39.json")
+        config["network"]["file"] = joinpath(STUDIES, "networks", "ieee39.m")
         open(last(paths), "w") do io
             TOML.print(io, config)
         end
@@ -24,11 +24,10 @@
         @test string(result.robust["termination_status"]) == "INFEASIBLE"
         @test !result.nominal["signed_off"]
         @test !result.robust["signed_off"]
-        @test isempty(result.nominal["solution"])
-        @test isempty(result.robust["solution"])
+        @test isempty(result.nominal["solution"]["i_unit_magn"])
+        @test isempty(result.robust["solution"]["i_unit_magn"])
         @test occursin(r"nominal solution: Dict[^\n]*\(\)", text)
         @test occursin(r"solution: Dict[^\n]*\(\)", text)
-        @test occursin("resonances at the nominal point:", text)
         @test occursin("Posterior check not evaluated: the solution is empty.", text)
         @test occursin("LineCableModels solves", text)
         comparison(io, reports, paths...)

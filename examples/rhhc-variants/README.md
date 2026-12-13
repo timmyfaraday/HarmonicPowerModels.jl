@@ -1,9 +1,12 @@
 # Network studies with LineCableModels
 
 These studies join physical cable and overhead-line inputs to HPM's harmonic hosting
-capacity models. The [Physical-input studies manual](../../docs/src/linecablemodels_studies.md)
+capacity models. The [Physical-input studies manual](MANUAL.md)
 describes the folder layout, input register, case format, construction method and scripts.
 The [LineCableModels manual](../../docs/src/linecablemodels.md) gives a runnable extension session.
+
+The studies run on HPM v0.4.0, see the manual for what changed in the port. The
+results of v0.3.0 are at the tag `v0.3.0`.
 
 | Case | 33 kV cables | 132 kV lines | Box |
 | --- | --- | --- | --- |
@@ -120,7 +123,8 @@ The scenario's overhead capacitance is zero. These are case comparisons for X an
 ## Nominal scans
 
 Each circuit has 763 frequency rows from 50 to 812 Hz, with the harmonic orders included.
-The following resonances come from HPM's modal scan.
+The following resonances came from the modal scan of HPM v0.3.0, which v0.4.0 dropped;
+they are kept as a record of that version.
 
 | Case | Circuits | Sequence rows | First resonance h | Other resonances h |
 | --- | --- | --- | --- | --- |
@@ -181,8 +185,8 @@ both capacities.
 | `hello-world` | `../rhhc/data/hello_world.m` | U33-630 on branches 2 and 3, Goat on O33-H on branch 4 | `R20_U33`, `eps_U33`, `t_ins_U33`, `rho_EARTH` |
 | `star3` | `../shhc/data/3node_test.m` | Source branches with R and L factors | `kR_ohl`, `kL_ohl` |
 | `star5` | `../shhc/data/5node_test.m` | Source branches with R and L factors | `kR_ohl`, `kL_ohl` |
-| `ieee9` | `networks/ieee9.json` | Converted source lines with R and L factors | `kR_ohl`, `kL_ohl` |
-| `ieee39` | `networks/ieee39.json` | Converted source lines with R and L factors | `kR_ohl`, `kL_ohl` |
+| `ieee9` | `networks/ieee9.m` | Converted source lines with R and L factors | `kR_ohl`, `kL_ohl` |
+| `ieee39` | `networks/ieee39.m` | Converted source lines with R and L factors | `kR_ohl`, `kL_ohl` |
 
 The physical variants use the same source networks with the constructions below.
 Their intervals, route origins and fixed ratings are recorded in `data/register/README.md`.
@@ -423,14 +427,16 @@ these data, run the four-level comparison and rerun finding 3 at `SHHC_HMAX=25`.
 
 | Script | Role |
 | --- | --- |
-| `builders.jl` | Decode cases, construct physical inputs and declare circuit coordinates. |
+| `builders.jl` | Decode records and construct physical inputs as LCM problems. |
+| `study.jl` | Turn a case into HPM data, angles and robust solves, and declare circuit coordinates. |
 | `run.jl` | Write nominal capacity, robust hosting capacity and posterior checks. |
 | `compare.jl` | Write paired capacity reports, transfer checks and corner checks. |
 | `reduce.jl` | Generate equivalent coordinates, verified family factor intervals, cases and reduction reports. |
 | `findings.jl` | Write exact-moment corner comparisons, binding physical inputs and harmonic-scaling comparisons. |
-| `scan.jl` | Write sequence tables, nominal resonances and physical checks. |
+| `scan.jl` | Write sequence tables and physical checks. |
 | `sweep.jl` | Write endpoint sensitivities and coordinate admission decisions. |
 | `networks/convert.jl` | Reproduce the saved IEEE9 and IEEE39 network inputs from PowerImpedance. |
+| `networks/to_case.py` | Write the saved networks as the case files HPM v0.4 reads. |
 | `data/register/derive.py` | Reproduce the register arithmetic in `data/register/derived.json`. |
 | `test/runtests.jl` | Run the study suite. |
 | `test/populations.jl` | Check converter parameters, variant networks and refused combinations. |
@@ -443,5 +449,6 @@ these data, run the four-level comparison and rerun finding 3 at `SHHC_HMAX=25`.
 | `test/distribution.jl` | Check the physical feeder and industrial cables. |
 | `test/infeasible.jl` | Check reports for infeasible nominal operating points. |
 | `test/antwerp.jl` | Check Antwerp cables and IEEE30 cable sequence references. |
-| `test/hdata_at.jl` | Check the physical network inputs of the other solvers. |
+| `test/data_at.jl` | Check the physical network inputs of the other solvers. |
+| `test/helpers.jl` | Shared solves and checks of the suite. |
 | `test/manual.jl` | Parse the manual TOML examples and build complete cases. |

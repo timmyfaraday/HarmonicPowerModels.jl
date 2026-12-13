@@ -11,7 +11,7 @@
         f = parse(Float64, fields[2])
         f in (50.0, 250.0, 350.0, 550.0, 650.0) || continue
         b = first(b for (b, row) in s.details if row.circuit == fields[1])
-        actual = s.model.branches[b].zy(p, f)
+        actual = s.branches[b].zy(p, f)
         values0 = parse.(Float64, fields[4:end])
         @test isequal(actual.zero.z, complex(values0[1], values0[2]))
         @test isequal(actual.positive.z, complex(values0[3], values0[4]))
@@ -29,7 +29,7 @@ end
     p = nominal_point(s.box)
     @test length(s.box) == 11
     @test length(s.details) == count
-    @test all(b -> s.model.branches[b].zy === s.model.branches[1].zy, 1:count)
+    @test all(b -> s.branches[b].zy === s.branches[1].zy, 1:count)
     @test all(b -> s.details[b].len == length0, 1:count)
 
     # Independent course declaration from Trefinasa printed p4, with the registered
@@ -78,55 +78,39 @@ end
     reference_problem = (point, f) -> LineParametersProblem(system0,
         homogeneous(rho = s.families.EARTH.rho.nominal,
             eps_r = s.families.EARTH.eps.nominal); frequencies = [f])
-    reference = ExactPiModel(
+    reference = circuit_model(
         Dict(1 => (problem = reference_problem, len = s.details[1].len, zbase = 100.0)),
         CoaxialFormulation(transposition = true), s.box)
     for f in (50.0, 250.0, 350.0, 550.0, 650.0)
-        actual = s.model.branches[1].zy(p, f)
+        actual = s.branches[1].zy(p, f)
         expected = reference.branches[1].zy(p, f)
         for sequence in (:zero, :positive, :negative), quantity in (:z, :y)
 
             @test actual[sequence][quantity] ≈ expected[sequence][quantity] rtol = 1e-12
         end
     end
-    v = s.model.branches[1].zy(p, 50.0)
+    v = s.branches[1].zy(p, 50.0)
     # Reference: scan.jl cases/star3-physical.toml with LCM 0.1.0, December 12, 2026.
     @test v.positive.z ≈ 3.724884483147168e-5 + 0.0003614338235563614im rtol = 1e-12
     @test imag(v.positive.y) ≈ 3.169880862279983e-9 rtol = 1e-12
     @test abs(real(v.positive.z) * length0 / source_r - 1) < 0.2
     @test abs(imag(v.positive.z) * length0 / source_x - 1) < 0.2
-    @test s.hd["nw"]["1"]["branch"]["1"]["rate_a"] ≈
-          sqrt(3) * 100 * 1372.8443238788311 / 1e5
+    @test s.case["branch"][1]["rateA"] ≈ sqrt(3) * 100 * 1372.8443238788311 / 1e3
 
     for endpoint in (s.box.lower, s.box.nominal, s.box.upper)
         point = NamedTuple{Tuple(s.box.names)}(Tuple(endpoint))
         for h in (1, s.config.harmonics...), spoke in 2:count
 
-            a = branch_data(s.model, 1, point, h, :positive)
-            b = branch_data(s.model, spoke, point, h, :positive)
+            a = pi_section(s, 1, point, h)
+            b = pi_section(s, spoke, point, h)
             @test a == b
         end
     end
-    branch = branch_data(s.model, 1, p, 1, :positive)
-    z, y, length0 = v.positive.z, v.positive.y, s.details[1].len
-    propagation, characteristic = sqrt(z * y), sqrt(z / y)
-    @test branch.br_r ≈ real(characteristic * sinh(propagation * length0)) / 100 rtol = 1e-12
-    @test branch.br_x ≈ imag(characteristic * sinh(propagation * length0)) / 100 rtol = 1e-12
-    @test branch.b_fr ≈ imag(tanh(propagation * length0 / 2) / characteristic) * 100 rtol = 1e-12
-    @test branch.b_fr == branch.b_to
+    branch = pi_section(s, 1, p, 1)
+    expected = exact_pi(v.positive.z, v.positive.y, s.details[1].len, 100.0)
+    @test branch.r ≈ expected.r rtol = 1e-12
+    @test branch.x ≈ expected.x rtol = 1e-12
+    @test branch.b ≈ expected.b rtol = 1e-12
 
-    fixed = ParameterBox(
-        s.box.names, s.box.nominal, s.box.nominal, s.box.nominal, s.box.scale)
-    prepared = deepcopy(s.hd)
-    nominal = solve_rhhc(prepared, s.model, fixed, s.conic;
-        pce_params = deepcopy(s.pce), hpf_optimizer = s.ipopt,
-        nbackground = 0, use_seeds = false)
-    @test nominal["signed_off"]
-    @test posterior_check(prepared, s.model, fixed, nominal["solution"]; n = 1).max_violation <=
-          0
-    physical = solve_rhhc(prepared, s.model, s.box, s.conic;
-        pce_params = deepcopy(s.pce), hpf_optimizer = s.ipopt, posterior = s.config.posterior)
-    @test physical["signed_off"]
-    @test physical["posterior"].violated_fraction == 0
-    @test physical["posterior"].max_violation <= 0
+    test_solved(s)
 end

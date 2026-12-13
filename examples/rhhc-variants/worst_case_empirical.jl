@@ -6,8 +6,8 @@
 # nominal point, and every point of that set, at the robust hosting capacity:  #
 #   - the empirical factor λ* = (q₁₋ε − E)/σ of the sampled output,            #
 #   - the sampled (1−ε) quantile relative to the limit, q/a, and               #
-#   - the violation probability P(X > a), by bisection on ε with the same      #
-#     samples (fixed seed), so that q at that probability equals the limit.    #
+#   - the violation probability P(X > a), the share of the samples above the   #
+#     limit (fixed seed).                                                      #
 #                                                                               #
 # SHHC_HMAX=25 julia -t 10 --project=examples/rhhc-variants \                   #
 #     examples/rhhc-variants/worst_case_empirical.jl                            #
@@ -15,60 +15,44 @@
 ################################################################################
 
 isdefined(@__MODULE__, :STUDIES) || include(joinpath(@__DIR__, "builders.jl"))
-using Printf, Statistics, Distributions
+using Printf, Statistics, Distributions, Random
 
 const OUT = joinpath(STUDIES, "output", "ieee30-full-exact-worst-case-empirical.txt")
 io = open(OUT, "w")
 say(args...) = (println(io, args...); println(args...); flush(io))
 
-s = study("cases/ieee30-full-exact.toml")
+s   = study("cases/ieee30-full-exact.toml")
 header(io, s)
-hd  = deepcopy(s.hd)                       # prepared in place by solve_rhhc
-res = solve_rhhc(hd, s.model, s.box, s.conic; pce_params = deepcopy(s.pce),
-                 hpf_optimizer = s.ipopt, posterior = 1024)
-g    = Dict(h => I^2 for (h, I) in res["solution"])
-ε    = hd["pce"]["epsilon"]
+rs  = robust_setup(s)
+res = solve_rhhc(rs, s.conic; posterior = 1024)
+g    = hosting_decision(rs, res["solution"]["i_unit_magn"])
+ε    = s.config.epsilon
 λg   = quantile(Normal(), 1 - ε)
 dict = res["dictionary"]
 say(@sprintf("robust %.6f, %d iterations, %s; Gaussian factor %.4f at ε = %.2f",
     res["lower_bound"], res["iterations"], res["signed_off"] ? "signed off" : "NOT signed off", λg, ε))
 
-group(kind) = kind in (:thd, :rmsv) ? :agg : kind
 const NSAMP = 20_000
-
-# sampled quantile of the constraint of `kind`/`key` at the point hdata `hp`, at risk level e
-function sampled(hp, kind, key, e)
-    hp["pce"]["epsilon"] = e
-    λs = HPM.empirical_lambdas(hp, g; nsamp = NSAMP, seed = 1)
-    # the IHD quantile is per unit of g_h (|V|²/I²); the aggregates include g already
-    scale = kind === :ihd ? g[key[1]] : 1.0
-    return scale * λs[:q][group(kind)][key], λs[group(kind)][key]
-end
+gc = Dict(zip(rs.coords, g))
 
 rows = Tuple{Any,Int,Float64,Float64,Float64,Float64}[]   # key, point, F/a, λ*, q/a, P(X>a)
 for (key, idx) in sort(collect(res["scenarios"]); by = string)
-    kind, ckey = key
+    j = findfirst(==(key), rs.keys)
     for k in idx
         k == 1 && continue                                     # the nominal point
-        hp = HPM.hdata_at(hd, s.model, latent(s.box, dict.points[k]))
-        m  = HPM.shhc_moments(hp)
-        c  = only(filter(c -> c.kind == kind && c.key == ckey, HPM.shhc_constraints(hp, m)))
-        Fa = HPM.constraint_value(c, g, m) / c.limit
-        q, λstar = sampled(hp, kind, ckey, ε)
-        # violation probability: q₁₋ₑ(X) = a, bisection on e with the same samples
-        lo, hi = 1e-5, 0.5
-        p = if sampled(hp, kind, ckey, lo)[1] <= c.limit
-            0.0
-        else
-            for _ in 1:14
-                mid = sqrt(lo * hi)
-                sampled(hp, kind, ckey, mid)[1] > c.limit ? (lo = mid) : (hi = mid)
-            end
-            sqrt(lo * hi)
-        end
-        push!(rows, (key, k, Fa, λstar, q / c.limit, p))
+        ξ  = dict.points[k]
+        a  = rs.rhs[j]
+        m  = only(point_moments(rs, ξ; only = j))
+        X  = sample_limits(rs, ξ, g; samples = NSAMP, rng = MersenneTwister(1))[j]
+        E  = sum(get(gc, c, 0.0) * μ for (c, μ) in m.mean; init = 0.0)
+        σ  = isempty(m.spread) ? 0.0 : norm(sum(get(gc, c, 0.0) .* v for (c, v) in m.spread))
+        Fa = (E + rs.factor * σ) / a
+        q  = quantile(X, 1 - ε)
+        λstar = σ > 0 ? (q - E) / σ : 0.0
+        p  = mean(X .> a)
+        push!(rows, (key, k, Fa, λstar, q / a, p))
         say(@sprintf("   %-22s point %5d (%-10s)  F/a %.4f  λ* %.4f  q/a %.4f  P(X > a) %.4f",
-            string(key), k, dict.labels[k], Fa, λstar, q / c.limit, p))
+            string(key), k, dict.labels[k], Fa, λstar, q / a, p))
     end
 end
 binding = filter(r -> r[3] > 0.99, rows)

@@ -7,7 +7,7 @@
     b = first(branches)
     @test length(s.box) == 10
     @test length(s.details) == count
-    @test all(k -> s.model.branches[k].zy === s.model.branches[b].zy, branches)
+    @test all(k -> s.branches[k].zy === s.branches[b].zy, branches)
     spec = specification("Cardinal")
     q = coordinates(s.families.ACSR, (;), (;))
     recipe = construction(spec, q, q.lay_inner, q.lay_outer)
@@ -50,7 +50,7 @@
             Placement(3.25, 37.5 - 20 / 3)];
         connections = [[:core => 1], [:core => 2], [:core => 3], [:core => 0], [:core => 0]],
         id = "transmission-reference", line_length = 1.0)
-    reference = ExactPiModel(
+    reference = circuit_model(
         Dict(1 => (
             problem = (point, f) -> LineParametersProblem(reference_system,
                 homogeneous(rho = s.families.EARTH.rho.nominal,
@@ -59,67 +59,45 @@
         CoaxialFormulation(transposition = true),
         s.box)
     for f in (50.0, 250.0, 350.0, 550.0, 650.0)
-        actual = s.model.branches[b].zy(p, f)
+        actual = s.branches[b].zy(p, f)
         expected = reference.branches[1].zy(p, f)
         for sequence in (:zero, :positive, :negative), quantity in (:z, :y)
 
             @test actual[sequence][quantity] ≈ expected[sequence][quantity] rtol = 1e-12
         end
     end
-    v = s.model.branches[b].zy(p, 50.0).positive
+    v = s.branches[b].zy(p, 50.0).positive
     # Reference: scan.jl cases/ieee9-physical.toml with LCM 0.1.0, December 12, 2026.
     @test v.z ≈ 6.0257307261221535e-5 + 0.00043576813663780785im rtol = 1e-12
     @test imag(v.y) ≈ 2.63646271566996e-9 rtol = 1e-12
     for k in branches
-        br = source.hd["nw"]["1"]["branch"][string(k)]
+        br = source.case["branch"][k]
         detail = s.details[k]
-        zbase = kv^2 / source.hd["nw"]["1"]["baseMVA"]
+        zbase = kv^2 / source.case["baseMVA"]
         @test detail.len == br["length_m"]
-        pi = branch_data(s.model, k, p, 1, :positive)
-        propagation, characteristic = sqrt(v.z * v.y), sqrt(v.z / v.y)
-        @test pi.br_r ≈ real(characteristic * sinh(propagation * detail.len)) / zbase rtol = 1e-12
-        @test pi.br_x ≈ imag(characteristic * sinh(propagation * detail.len)) / zbase rtol = 1e-12
-        @test pi.b_fr ≈ imag(tanh(propagation * detail.len / 2) / characteristic) * zbase rtol = 1e-12
-        @test pi.b_fr == pi.b_to
-        @test abs(real(v.z) * detail.len / (br["br_r"] * zbase) - 1) < 0.2
-        @test abs(imag(v.z) * detail.len / (br["br_x"] * zbase) - 1) < 0.2
-        expected_rating = name == "ieee39" && k == 31 ? br["rate_a"] :
-                          sqrt(3) * kv * s.config.ratings.Cardinal.current_A /
-                          (1000source.hd["nw"]["1"]["baseMVA"])
-        @test s.hd["nw"]["1"]["branch"][string(k)]["rate_a"] ≈ expected_rating
+        pi = pi_section(s, k, p, 1)
+        expected = exact_pi(v.z, v.y, detail.len, zbase)
+        @test pi.r ≈ expected.r rtol = 1e-12
+        @test pi.x ≈ expected.x rtol = 1e-12
+        @test pi.b ≈ expected.b rtol = 1e-12
+        @test abs(real(v.z) * detail.len / (br["r"] * zbase) - 1) < 0.2
+        @test abs(imag(v.z) * detail.len / (br["x"] * zbase) - 1) < 0.2
+        expected_rating = name == "ieee39" && k == 31 ? br["rateA"] :
+                          sqrt(3) * kv * s.config.ratings.Cardinal.current_A / 1000
+        @test s.case["branch"][k]["rateA"] ≈ expected_rating
     end
-    for (id, br) in source.hd["nw"]["1"]["branch"]
-        parse(Int, id) in branches && continue
-        @test s.hd["nw"]["1"]["branch"][id] == br
+    for (k, br) in enumerate(source.case["branch"])
+        k in branches && continue
+        @test s.case["branch"][k] == br
     end
-    fixed = ParameterBox(
-        s.box.names, s.box.nominal, s.box.nominal, s.box.nominal, s.box.scale)
-    prepared = deepcopy(s.hd)
-    nominal = solve_rhhc(prepared, s.model, fixed, s.conic;
-        pce_params = deepcopy(s.pce), hpf_optimizer = s.ipopt, nbackground = 0, use_seeds = false)
-    physical = solve_rhhc(prepared, s.model, s.box, s.conic;
-        pce_params = deepcopy(s.pce), hpf_optimizer = s.ipopt, posterior = s.config.posterior)
-    @test nominal["signed_off"]
-    @test posterior_check(prepared, s.model, fixed, nominal["solution"]; n = 1).max_violation <=
-          0
-    @test physical["signed_off"]
-    @test physical["posterior"].violated_fraction == 0
-    @test physical["posterior"].max_violation <= 0
+    test_solved(s)
     if name == "ieee39"
         @test Set(k
         for k in branches if !haskey(getproperty(s.config.branches, Symbol(k)), :rating)) ==
               Set([31])
-        @test Set(k
-        for k in branches
-        if max(
-            prepared["nw"]["1"]["branch"][string(k)]["cm_fr"],
-            prepared["nw"]["1"]["branch"][string(k)]["cm_to"]) >
-           sqrt(3) * kv * s.config.ratings.Cardinal.current_A /
-           (1000prepared["nw"]["1"]["baseMVA"] * 0.9)) == Set([31])
-        @test all(
-            k -> max(prepared["nw"]["1"]["branch"][string(k)]["cm_fr"],
-                prepared["nw"]["1"]["branch"][string(k)]["cm_to"]) <=
-                 prepared["nw"]["1"]["branch"][string(k)]["c_rating"],
-            branches)
+        @test Set(k for k in branches
+                  if terminal_current(s, k) > sqrt(3) * kv * s.config.ratings.Cardinal.current_A /
+                                              (1000s.case["baseMVA"] * 0.9)) == Set([31])
+        @test within_ratings(s)
     end
 end

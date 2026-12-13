@@ -7,7 +7,7 @@
             s = study(joinpath("cases", file); all_coordinates = true)
             p = nominal_point(s.box)
             for b in circuits(s)
-                c = s.model.branches[b].zy
+                c = s.branches[b].zy
                 declared = s.details[b].coordinates
                 full = Ext.Circuit(c.problem, c.formulation, s.box)
                 for f in (50.0, 650.0)
@@ -50,13 +50,13 @@ end
         @test enabled.box.scale[index] === :linear
         @test enabled.details[b].len === baseline.details[b].len
         @test name ∉ enabled.details[b].coordinates
-        @test enabled.model.branches[b].len(p) === getproperty(p, name)
+        @test enabled.branches[b].len(p) === getproperty(p, name)
         for value in (row.lower, row.upper)
             point = merge(p, NamedTuple{(name,)}((value,)))
-            @test enabled.model.branches[b].len(point) === value
-            for sequence in (:zero, :positive, :negative)
-                @test branch_data(enabled.model, b, point, 13, sequence) !=
-                      branch_data(enabled.model, b, p, 13, sequence)
+            @test enabled.branches[b].len(point) === value
+            for sequence in (ZeroSequence(), PositiveSequence(), NegativeSequence())
+                @test pi_section(enabled, b, point, 13, sequence) !=
+                      pi_section(enabled, b, p, 13, sequence)
             end
         end
     end
@@ -77,11 +77,11 @@ end
         for field in (:names, :nominal, :lower, :upper, :scale)
             @test getproperty(fixed.box, field) == getproperty(baseline.box, field)
         end
-        for b in keys(baseline.details), h in (1.0, 13.0),
-            sequence in (:zero, :positive, :negative)
-            reference = branch_data(baseline.model, b, q, h, sequence)
-            @test branch_data(fixed.model, b, q, h, sequence) === reference
-            @test branch_data(enabled.model, b, p, h, sequence) === reference
+        for b in keys(baseline.details), h in (1, 13),
+            sequence in (ZeroSequence(), PositiveSequence(), NegativeSequence())
+            reference = pi_section(baseline, b, q, h, sequence)
+            @test pi_section(fixed, b, q, h, sequence) === reference
+            @test pi_section(enabled, b, p, h, sequence) === reference
         end
 
         # A fixed value overrides the source route without adding a coordinate.
@@ -90,11 +90,11 @@ end
             TOML.print(io, config)
         end
         changed = study(path)
-        @test changed.model.branches[17].len ===
+        @test changed.branches[17].len ===
               config["branches"]["17"]["length_m"]["value"]
         @test changed.box.names == baseline.box.names
-        @test branch_data(changed.model, 17, q, 1, :positive) !=
-              branch_data(baseline.model, 17, q, 1, :positive)
+        @test pi_section(changed, 17, q, 1, PositiveSequence()) !=
+              pi_section(baseline, 17, q, 1, PositiveSequence())
 
         config["branches"]["17"]["route"] = "retained"
         open(path, "w") do io

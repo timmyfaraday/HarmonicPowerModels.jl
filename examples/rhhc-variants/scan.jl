@@ -20,9 +20,9 @@ function checkmodel(s, specname, formname, temperature)
     bindings = merge(bindings, NamedTuple{(family_name,)}((
         merge(get(bindings, family_name, (;)), thermal),)))
     fn = problem(spec, s.families, formation(formname), s.mat, bindings)
-    model = ExactPiModel(Dict(1 => (problem = fn, len = 1.0, zbase = 1.0)),
-        CoaxialFormulation(transposition = true), s.box; f1 = s.config.f1)
-    return (point, frequency) -> model.branches[1].zy(
+    circuit = circuit_branches(Dict(1 => (problem = fn, len = 1.0, zbase = 1.0)),
+        CoaxialFormulation(transposition = true), s.box)[1].zy
+    return (point, frequency) -> circuit(
         merge(point, NamedTuple{(coordinate,)}((temperature,))), frequency)
 end
 
@@ -113,7 +113,8 @@ function scan(path)
     mkpath(joinpath(STUDIES, "output"))
     dest = joinpath(STUDIES, "output", name * "-sequences.csv")
     p = nominal_point(s.box)
-    # HPM modal_scan defaults: hmin 1, step 0.02, hmax 1.25 times the highest harmonic.
+    # A fine frequency scan of the sequences: from h = 1 in steps of 0.02 to 1.25 times
+    # the highest harmonic, with the harmonics themselves.
     hs = sort(unique([collect(1.0:0.02:(1.25maximum(s.config.harmonics)));
                       collect(s.config.harmonics)]))
     ids = circuits(s)
@@ -122,7 +123,7 @@ function scan(path)
             "circuit,f_Hz,h,z0_real_ohm_per_m,z0_imag_ohm_per_m,z1_real_ohm_per_m,z1_imag_ohm_per_m,y0_real_S_per_m,y0_imag_S_per_m,y1_real_S_per_m,y1_imag_S_per_m")
         for b in ids, h in hs
 
-            c = s.model.branches[b].zy
+            c = s.branches[b].zy
             v = c(p, h * s.config.f1)
             println(io,
                 join(
@@ -148,15 +149,11 @@ function scan(path)
         end
         println(io, "50 Hz sequences per meter: circuit,z0,z1,y0,y1")
         for b in ids
-            v = s.model.branches[b].zy(p, s.config.f1)
+            v = s.branches[b].zy(p, s.config.f1)
             println(io, join(
                 (
                     s.details[b].circuit, v.zero.z, v.positive.z, v.zero.y, v.positive.y), ','))
         end
-        resonances = modal_scan(deepcopy(s.hd), s.model, p)
-        println(io, "resonances at the nominal point: ",
-            join([@sprintf("h = %.4f", r.h) for r in resonances], ", "))
-        flush(io)
         checks(io, s)
     end
     print(read(report, String))

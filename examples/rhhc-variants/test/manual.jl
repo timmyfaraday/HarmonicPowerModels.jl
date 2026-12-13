@@ -1,5 +1,5 @@
 @testset "Manual case records" begin
-    page = joinpath(@__DIR__, "../../../docs/src/linecablemodels_studies.md")
+    page = joinpath(STUDIES, "MANUAL.md")
     blocks = collect(eachmatch(r"(?ms)^```toml\n(.*?)^```", read(page, String)))
     @test !isempty(blocks)
     for block in blocks
@@ -12,10 +12,10 @@
                 file = joinpath(directory, "manual.toml")
                 write(file, code)
                 s = study(file)
-                @test s.model isa ExactPiModel
-                @test Set(uncertain_branches(s.model)) == Set(keys(s.details))
-                @test all(isfinite(branch_data(s.model, b, nominal_point(s.box), 5,
-                              :negative).br_r) for b in uncertain_branches(s.model))
+                @test s.config.model == "exact"
+                @test Set(uncertain_branches(s)) == Set(keys(s.details))
+                @test all(isfinite(pi_section(s, b, nominal_point(s.box), 5,
+                              NegativeSequence()).r) for b in uncertain_branches(s))
             end
         end
     end

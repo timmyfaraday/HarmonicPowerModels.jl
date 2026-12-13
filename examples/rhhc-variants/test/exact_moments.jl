@@ -1,5 +1,6 @@
 using Test
 include(joinpath(@__DIR__, "..", "builders.jl"))
+include("helpers.jl")
 
 @testset "Exact variants preserve the network" begin
     files = sort(filter(endswith("-exact.toml"), readdir(joinpath(STUDIES, "cases"))))
@@ -21,22 +22,22 @@ include(joinpath(@__DIR__, "..", "builders.jl"))
                 for field in (:names, :nominal, :lower, :upper, :scale)
                     @test getproperty(variant.box, field) == getproperty(base.box, field)
                 end
-                @test variant.hd["nw"]["1"] == base.hd["nw"]["1"]
+                @test variant.fp.v == base.fp.v
                 @test variant.details == base.details
-                @test typeof(variant.model) == typeof(base.model)
-                @test Set(uncertain_branches(variant.model)) ==
-                      Set(uncertain_branches(base.model))
+                @test typeof(variant.lines) == typeof(base.lines)
+                @test Set(uncertain_branches(variant)) == Set(uncertain_branches(base))
                 p = nominal_point(base.box)
-                for b in uncertain_branches(base.model), h in (1, 5, 25),
-                    sequence in (:zero, :positive, :negative)
-                    @test branch_data(variant.model, b, p, h, sequence) ===
-                          branch_data(base.model, b, p, h, sequence)
+                for b in uncertain_branches(base), h in (1, 5, 25),
+                    sequence in (ZeroSequence(), PositiveSequence(), NegativeSequence())
+                    @test outcome(() -> pi_section(variant, b, p, h, sequence)) ===
+                          outcome(() -> pi_section(base, b, p, h, sequence))
                 end
                 harmonics = [5, 7, 11, 13, 17, 19, 23, 25]
                 @test variant.config.harmonics == Tuple(harmonics)
-                @test sort(collect(keys(variant.pce["harmonics"]))) == harmonics
-                @test sort(parse.(Int, collect(keys(variant.hd["nw"])))) == [1; harmonics]
-                @test variant.pce["moments"] == "exact"
+                @test sort(collect(keys(variant.angles.support))) == harmonics
+                @test sort([harmonic_order(variant.data, n) for n in nw_ids(variant.data)]) ==
+                      [1; harmonics]
+                @test variant.moments == ExactMoments()
             end
         end
     end
@@ -50,10 +51,13 @@ end
         @test s.config.harmonics == source.config.harmonics
         @test s.config.angle_tables == source.config.angle_tables
         @test s.config.branches == source.config.branches
-        @test s.pce == source.pce
-        @test s.pce["moments"] == "exact"
-        @test Set(keys(s.hd["nw"])) == Set(keys(source.hd["nw"]))
-        @test Set(uncertain_branches(s.model)) == Set(uncertain_branches(source.model))
+        @test same_angles(s.angles, source.angles)
+        @test s.moments == ExactMoments()
+        @test s.bound == source.bound
+        level == "equivalent" || @test s.data === source.data
+        @test [harmonic_order(s.data, n) for n in nw_ids(s.data)] ==
+              [harmonic_order(source.data, n) for n in nw_ids(source.data)]
+        @test Set(uncertain_branches(s)) == Set(uncertain_branches(source))
         @test length(s.box) == (level == "equivalent" ? 35 : 6)
         @test all(s.details[b].len == source.details[b].len for b in keys(source.details))
         mktempdir() do directory
@@ -62,16 +66,16 @@ end
                 TOML.print(io, Dict("base" => "ieee30-full-exact-$level", "population" => "mix"))
             end
             mixed = study(file)
-            @test mixed.pce["moments"] == "exact"
-            @test mixed.pce["bound"] == source.pce["bound"]
-            @test length(mixed.pce["unit_shapes"]) == length(source.pce["harmonic_units"])
+            @test mixed.moments == ExactMoments()
+            @test mixed.bound == source.bound
+            @test length(mixed.angles.unit_shape) == length(source.units)
             @test mixed.box.names == s.box.names
-            @test mixed.hd == s.hd
-            for b in uncertain_branches(s.model), h in (1, 5, 25)
+            @test mixed.case == s.case
+            for b in uncertain_branches(s), h in (1, 5, 25)
 
                 sequence = harmonic_sequence(h)
-                @test branch_data(mixed.model, b, nominal_point(mixed.box), h, sequence) ===
-                      branch_data(s.model, b, nominal_point(s.box), h, sequence)
+                @test pi_section(mixed, b, nominal_point(mixed.box), h, sequence) ===
+                      pi_section(s, b, nominal_point(s.box), h, sequence)
             end
         end
         if level == "equivalent"
@@ -82,7 +86,7 @@ end
             )
             for b in circuits(s), p in points
 
-                c = s.model.branches[b].zy
+                c = s.branches[b].zy
                 full = Ext.Circuit(c.problem, c.formulation, s.box)
                 @test c(p, 1250.0) === compute(full, p, 1250.0)
                 for name in s.box.names

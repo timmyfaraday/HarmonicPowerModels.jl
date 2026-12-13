@@ -26,7 +26,7 @@ function sweep(path)
                              row.family ==
                              string(formation(s.details[b].formation).structure))
                     reads || continue
-                    circuit = s.model.branches[b].zy
+                    circuit = s.branches[b].zy
                     for frequency in (50.0, 650.0)
                         nominal = circuit(p, frequency)
                         result = circuit(point, frequency)

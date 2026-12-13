@@ -16,74 +16,50 @@ function runstudy(s, io)
     source = s.config.network
     label = source.kind == "scenario" ? "IEEE 30-bus, " * source.scenario : source.file
     report(io, label, ", ", length(s.details),
-        " branches from LineCableModels, ", length(s.pce["harmonic_units"]), " units, ε = ",
-        s.config.epsilon, ", ", s.pce["bound"],
-        get(s.pce, "recombination", true) ? "" :
-        ", no recombination (worst-case alignment)",
+        " branches from LineCableModels, ", length(s.units), " units, ε = ",
+        s.config.epsilon, ", ", s.config.bound,
+        s.moments isa WorstCaseMoments ? ", no recombination (worst-case alignment)" : "",
         ", ", Threads.nthreads(), " threads")
-    box = s.box
-    box0 = ParameterBox(box.names, box.nominal, box.nominal, box.nominal, box.scale)
-    nom = solve_rhhc(deepcopy(s.hd), s.model, box0, s.conic;
-        pce_params = deepcopy(s.pce), hpf_optimizer = s.ipopt,
-        nbackground = 0, use_seeds = false)
+    nom = nominal_capacity(s)
     report(io, @sprintf("nominal stochastic: %.6f (%s)",
         nom["upper_bound"], nom["termination_status"]))
-    isempty(nom["solution"]) && report(io, "nominal solution: ", nom["solution"])
+    isempty(nom["solution"]["i_unit_magn"]) && report(io, "nominal solution: ", nom["solution"])
     flush(io)
-    report(io, "resonances at the nominal point: ",
-        join(
-            [@sprintf("h = %.2f", r.h)
-             for r in modal_scan(deepcopy(s.hd), s.model, nominal_point(box))],
-            ", "))
-    flush(io)
-    prepared = deepcopy(s.hd)
-    t = @elapsed res = solve_rhhc(prepared, s.model, box, s.conic;
-        pce_params = deepcopy(s.pce), hpf_optimizer = s.ipopt,
-        posterior = s.config.posterior, verbose = true)
+    t = @elapsed res = robust(s; posterior = s.config.posterior)
     report(io,
         @sprintf("robust: %.6f  [LB %.6f, UB %.6f, gap %.1e], %d iterations, %.0f s, %s",
             res["lower_bound"], res["lower_bound"], res["upper_bound"], res["gap"],
             res["iterations"], t, res["signed_off"] ? "signed off" : "NOT signed off"))
     report(io, "robust master termination: ", res["termination_status"])
-    isempty(res["solution"]) && report(io, "solution: ", res["solution"])
-    if isempty(res["solution"]) || isempty(nom["master_solution"])
+    rob, nmaster = res["solution"]["i_unit_magn"], nom["master_solution"]["i_unit_magn"]
+    isempty(rob) && report(io, "solution: ", res["solution"])
+    if isempty(rob) || isempty(nmaster)
         report(io, "Harmonic ratios not evaluated: an empty solution has no harmonic currents.")
     else
         report(io, "per harmonic, robust / nominal: ",
-            join(
-                [@sprintf("h%d %.3f", h, res["solution"][h] / nom["master_solution"][h])
-                 for h in s.config.harmonics], ", "))
-    end
-    if !isempty(nom["master_solution"]) && !isempty(res["solution"])
+            join([@sprintf("h%d %.3f", h, rob[h] / nmaster[h]) for h in s.config.harmonics], ", "))
         report(io, "per sequence, Σ_h I_h nominal → robust [pu]: ",
-            join(
-                [@sprintf("%s %.6f → %.6f", sequence,
-                     sum(
-                         (get(nom["master_solution"], h, 0.0)
-                         for h in s.config.harmonics
-                         if HPM.harmonic_sequence(h) === sequence);
-                         init = 0.0),
-                     sum(
-                         (get(res["solution"], h, 0.0)
-                         for h in s.config.harmonics
-                         if HPM.harmonic_sequence(h) === sequence);
-                         init = 0.0))
-                 for sequence in (:positive, :negative, :zero)],
+            join([@sprintf("%s %.6f → %.6f", nameof(typeof(sequence)),
+                     sum((get(nmaster, h, 0.0) for h in s.config.harmonics
+                          if harmonic_sequence(h) == sequence); init = 0.0),
+                     sum((get(rob, h, 0.0) for h in s.config.harmonics
+                          if harmonic_sequence(h) == sequence); init = 0.0))
+                  for sequence in (PositiveSequence(), NegativeSequence(), ZeroSequence())],
                 ", "))
     end
-    if isempty(res["solution"])
+    if isempty(rob)
         report(io, "Posterior check not evaluated: the solution is empty.")
     else
         pr = res["posterior"]
         report(io,
             @sprintf("a posteriori (%d random points): worst %+.2e (%s), violated at %.1f %%",
-                s.config.posterior, pr.max_violation, string(pr.constraint),
+                s.config.posterior, pr.max_violation, string(pr.limit),
                 100pr.violated_fraction))
     end
     solves = lcm_solves(s)
     report(io, "LineCableModels solves (sum of circuit table sizes): ", solves)
     flush(io)
-    return (; robust = res, nominal = nom, hdata = prepared, elapsed = t, solves)
+    return (; robust = res, nominal = nom, elapsed = t, solves)
 end
 
 function main(path)
