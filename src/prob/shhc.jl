@@ -17,7 +17,7 @@ export solve_shhc
 # Stochastic hosting capacity — the decisions                                  #
 ################################################################################
 
-decision_ids(nm::NetworkModel{P,F}) where {P<:StochasticHostingCapacityProblem,F} =
+decision_ids(nm::NetworkModel{P,F}) where {P<:StochasticHostingCapacityProblem,F<:AbstractFormulationType} =
     filter(n -> is_mean(nm, n), nw_ids(nm))
 
 register_model!(StochasticHostingCapacityProblem, HarmonicIVRFormulation)
@@ -53,7 +53,7 @@ registered as `name`, `key`, the chance row, `cstr_lim_chance`, and the
 lifting, `cstr_lim_lifting`.
 """
 function _limit_sum_sq!(nm::NetworkModel{P,F}, name::Symbol, key, xs, rhs; nw::Int
-                       ) where {P<:StochasticHostingCapacityProblem,F}
+                       ) where {P<:StochasticHostingCapacityProblem,F<:AbstractFormulationType}
     setup = pce_setup(nm)
     label = string(name, "[", join(_id_parts(key), ","), "]")
 
