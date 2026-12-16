@@ -9,13 +9,16 @@
 ################################################################################
 # Changelog:                                                                   #
 # v0.4.0 - the zero-sequence stand-ins every example documents (D3)            #
-#          the source column of a study, source_study, by count or by bus     #
+#          the source column of a study, source_study, by count or by bus      #
+#          the converter angle tables, the operating point by optimal power    #
+#          flow and the reduced hosting capacity of the shhc and rhhc papers   #
 ################################################################################
 
 using HarmonicPowerModels
+using Printf, TOML
 
-"the path of a harmonic case of the package's test data"
-hpm_case(name::String) = joinpath(HarmonicPowerModels.BASE_DIR, "test", "data", "hpm", "$name.m")
+const Distributions = HarmonicPowerModels.Distributions
+const Random        = HarmonicPowerModels.Random
 
 """
     zero_sequence_standins!(case)
@@ -76,4 +79,136 @@ function source_study(case, buses::AbstractVector{<:Integer}; harmonics, kwargs.
     data = harmonic_data(case; harmonics, kwargs...)
     at   = sources_by_node(data)
     return (; case, data, units = [at[i] for i in buses], bus = Dict(u => i for (i, u) in at))
+end
+
+"""
+    operating_point(case, optimizer; vmin = 0.90, lift_q = :slack) -> FundamentalPoint
+
+The fundamental operating point of `case`: an optimal power flow at the
+fundamental with the reference bus at 1.0 pu, the other buses in
+[`vmin`, min(Vmax, 1.05)] pu and the reactive limits of the slack (`:slack`)
+or of every generator (`:all`) lifted to ±10 pu.
+
+Every branch current is held to its rating at 1 pu, `rateA`. The current limit
+of the hosting capacity is `rateA / Vmin`, so the fundamental leaves the
+harmonics some room. Without this the optimal power flow would load a branch
+to `rateA / vmin` at a lowered `vmin`, past the hosting capacity's limit.
+"""
+function operating_point(case, optimizer; vmin = 0.90, lift_q = :slack)
+    opf = deepcopy(case)
+    ref = Set(Int(b["bus_i"]) for b in opf["bus"] if b["type"] == 3)
+    for b in opf["bus"]
+        b["type"] == 3 ? (b["Vmin"] = b["Vmax"] = 1.0) : (b["Vmin"] = vmin; b["Vmax"] = min(b["Vmax"], 1.05))
+    end
+    for g in opf["gen"]
+        (lift_q == :all || Int(g["bus"]) in ref) && (g["Qmin"] = -1000.0; g["Qmax"] = 1000.0)
+    end
+    vlo = Dict(Int(b["bus_i"]) => b["Vmin"] for b in opf["bus"])
+    for br in opf["branch"]                     # harmonic_data limits the current to rateA / Vmin
+        br["rateA"] *= min(vlo[Int(br["fbus"])], vlo[Int(br["tbus"])])
+    end
+    return fundamental_point(harmonic_data(opf; harmonics = [1]), optimizer;
+                             problem = HarmonicOptimalPowerFlowProblem)
+end
+
+"""
+    converter_angles(file; harmonics) -> Dict{String,NamedTuple}
+
+The converter types of a TOML file of harmonic current angles, see
+`shhc/data/converter_angles.toml`: per type the Beta `shape` `(α, β)` and the
+support `support[h] = (vmin, vmax)` [rad] at each order of `harmonics`.
+"""
+function converter_angles(file; harmonics)
+    raw = TOML.parsefile(file)
+    return Dict(name => (shape   = Tuple(Float64.(t["shape"])),
+                         support = Dict(h => Tuple(deg2rad.(Float64.(t["support"][string(h)])))
+                                        for h in harmonics))
+                for (name, t) in raw)
+end
+
+"""
+    population_angles(kinds; point = false) -> AngleUncertainty
+
+The [`AngleUncertainty`](@ref) of a converter population, `kinds[u]` the
+converter type of unit `u`, an entry of `converter_angles`. The type of the
+unit with the smallest id sets the default support and shape. `point = true`
+puts every angle at its expected value, i.e., no uncertainty.
+"""
+function population_angles(kinds::AbstractDict; point = false)
+    first_kind = kinds[minimum(keys(kinds))]
+    hs = sort(collect(keys(first_kind.support)))
+    mean_angle(k, h) = (s = k.support[h]; s[1] + (s[2] - s[1]) * k.shape[1] / sum(k.shape))
+    unit_support = Dict((u, h) => point ? (mean_angle(k, h), mean_angle(k, h)) : k.support[h]
+                        for (u, k) in kinds for h in hs)
+    return AngleUncertainty(; support = first_kind.support, unit_support, shape = first_kind.shape,
+                              unit_shape = Dict(u => k.shape for (u, k) in kinds))
+end
+
+"the summation law of IEC 61000-3-6: (Σ m_j^α)^(1/α)"
+summation_law(m, α) = sum(m .^ α)^(1 / α)
+
+"""
+    reduced_hosting(st, kinds; prob = 0.95, samples = 20_000, eval_I = nothing,
+                    angle_reference = LocalAngle())
+
+The hosting current per harmonic of the study `st` (a `source_study` with its
+operating point `fp`) when the individual harmonic voltage limits bind, shhc
+paper eq. (reduced_hosting): the tightest bus of `U_ih |V_i1| / A_ih`, with the
+unit contributions `c_iuh = Z_h,i,node(u) e^(jφ_uh)` aggregated by
+
+- `:arith`, arithmetic summation `Σ_u |c_iuh|`, i.e., no recombination,
+- `:det`, the mean angle `|Σ_u c_iuh|` at `E[φ]`,
+- `:q95`, the `prob` quantile of `|Σ_u c_iuh|` over `samples` Monte Carlo
+  draws of the angles of the converter types `kinds[u]` (seed 1).
+
+`:det_alpha` and `:q95_alpha` are the equivalent summation exponents, i.e., the
+`α` of `summation_law` that gives the same hosting current (1 below arithmetic
+summation, `Inf` above `α = 8`). With `eval_I[h]` a hosting current, `:viol` is
+the Monte Carlo violation probability of the worst binding limit at it.
+"""
+function reduced_hosting(st, kinds::AbstractDict; prob = 0.95, samples = 20_000, eval_I = nothing,
+                         angle_reference = LocalAngle())
+    hd    = harmonics_only(st.data)
+    cs    = Dict(dim_prop(dimension(hd), :harmonic, c, :h) => c for c in 1:dim_length(dimension(hd), :harmonic))
+    srcs  = harmonic_sources(hd)
+    hs    = sort(collect(keys(first(values(kinds)).support)))
+    # the supports in the frame of the network, from the expansion's set-up
+    setup = pce_setup(hd, population_angles(kinds), st.fp, angle_reference, CantelliBound(0.05))
+    ihd   = [r for r in limit_responses(hd, st.fp) if r.name == :cstr_node_ihd]
+    Random.seed!(1)
+    betas = [Distributions.Beta(kinds[u].shape...) for u in srcs]
+    Eu    = Distributions.mean.(betas)
+    res   = Dict{Int,Dict{Symbol,Float64}}()
+    for h in hs
+        c  = cs[h]
+        lo = [setup.support[(u, c)][1] for u in srcs]
+        wd = [setup.support[(u, c)][2] for u in srcs] .- lo
+        φE = lo .+ wd .* Eu
+        W  = [lo .+ wd .* rand.(betas) for _ in 1:samples]
+        buses = [(L = sqrt(r.rhs), z = r.response[c]) for r in ihd if r.key[2] == h && r.rhs > 0]
+        host(A) = minimum(b.L / A(b.z) for b in buses)
+        r = Dict(:arith => host(z -> sum(abs.(z))),
+                 :det   => host(z -> abs(sum(z .* cis.(φE)))),
+                 :q95   => host(z -> Distributions.quantile([abs(sum(z .* cis.(w))) for w in W], prob)))
+        if eval_I !== nothing
+            r[:viol] = maximum(count(w -> eval_I[h] * abs(sum(b.z .* cis.(w))) > b.L, W) / samples for b in buses)
+        end
+        for key in (:det, :q95)                 # the equivalent summation exponent, by bisection
+            target = r[key]
+            r[Symbol(key, :_alpha)] = if target <= r[:arith]
+                1.0
+            elseif host(z -> summation_law(abs.(z), 8.0)) < target
+                Inf
+            else
+                a, b = 1.0, 8.0
+                for _ in 1:50
+                    m = (a + b) / 2
+                    host(z -> summation_law(abs.(z), m)) < target ? (a = m) : (b = m)
+                end
+                (a + b) / 2
+            end
+        end
+        res[h] = r
+    end
+    return res
 end

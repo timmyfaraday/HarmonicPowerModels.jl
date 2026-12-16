@@ -14,7 +14,6 @@ reproduce.
 | `dhhc_cables` | hosting capacity against IEEE 519 and IEC limits, overhead lines and cables | [`solve_hhc`](@ref), [`transfer_impedances`](@ref) |
 | `shhc` | stochastic hosting capacity | [`solve_shhc`](@ref), [`solve_shhc_reduced`](@ref), [`solve_shhc_calibrated`](@ref) |
 | `rhhc` | robust hosting capacity | [`solve_rhhc`](@ref), the LineCableModels extension |
-| `rhhc-variants` | robust hosting capacity on physical cable and line data | [`solve_rhhc`](@ref), the LineCableModels extension |
 
 The examples share `examples/common.jl`. The scripts that run long, e.g., the
 RTE system or the Monte Carlo studies, read their size from environment
