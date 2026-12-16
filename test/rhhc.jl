@@ -115,7 +115,7 @@ end
     for g in (5, 6)
         case["gen_sc"][g]["rsc0"], case["gen_sc"][g]["xsc0"] = 0.0, Inf
     end
-    for b in (19, 22)
+    for b in (13, 16)
         case["branch"][b]["vg"], case["branch"][b]["gnd1"], case["branch"][b]["gnd2"] = "Yd11", 1, 0
     end
     data = quiet(() -> harmonic_data(case; harmonics = [1, 3, 5]))
