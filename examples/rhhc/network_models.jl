@@ -28,6 +28,9 @@
 # ieee30-full-exact of archive/lcm (examples/rhhc-variants at tag              #
 # archive/examples-v0.4).                                                      #
 #                                                                              #
+# Run time: 10 minutes with `julia -t 10` on an Apple M5, of which 6 for the   #
+# solution without the corners.                                                #
+#                                                                              #
 # Changes to the input data: data/ieee30_cables_mv.m is the IEEE 30-bus system #
 # of the shhc paper without line charging and with its 33 kV lines as cables,  #
 # see its header, with the route length, product and formation of every line.  #
@@ -107,12 +110,10 @@ end
 
 magnitudes(res) = res["solution"]["i_unit_magn"]
 
-"the worst violation of the robust solution `res` of `rs` at the corners of its dictionary"
-function corner_violation(rs, res)
-    dict    = res["dictionary"]
-    pos     = rs.rhs .> 0
-    g       = hosting_decision(rs, magnitudes(res))
-    corners = dict.points[dict.labels .== :corner]
+"the worst violation of the robust solution `res` of `rs` at the latent points `corners`"
+function corner_violation(rs, res, corners)
+    pos = rs.rhs .> 0
+    g   = hosting_decision(rs, magnitudes(res))
     return maximum(maximum(point_violations(rs, ξ, g)[pos]) for ξ in corners)
 end
 
@@ -129,8 +130,9 @@ for (name, lines_of, names) in MODELS
     if name == "(iv)"
         t0 = @elapsed rob0 = solve_rhhc(rs, conic; posterior = 1024, corners = false)
         push!(rows, (name, "without corners", nom["upper_bound"], rob0, t0))
+        corners = rob["dictionary"].points[rob["dictionary"].labels .== :corner]
         @printf("model (iv): %d sign-predicted corners; worst violation at the corners %+.2e with them, %+.2e without\n",
-                count(==(:corner), rob["dictionary"].labels), corner_violation(rs, rob), corner_violation(rs, rob0))
+                length(corners), corner_violation(rs, rob, corners), corner_violation(rs, rob0, corners))
     end
 end
 

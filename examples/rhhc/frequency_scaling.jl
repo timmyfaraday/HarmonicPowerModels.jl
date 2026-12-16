@@ -33,6 +33,8 @@
 # ieee30-full-exact-scaled and ieee30-full-exact-factor and findings.jl of     #
 # archive/lcm (examples/rhhc-variants at tag archive/examples-v0.4).           #
 #                                                                              #
+# Run time: 3 minutes with `julia -t 10` on an Apple M5.                       #
+#                                                                              #
 # Changes to the input data: data/ieee30_cables_mv.m is the IEEE 30-bus system #
 # of the shhc paper without line charging and with its 33 kV lines as cables,  #
 # see its header, with the route length, product and formation of every line.  #
