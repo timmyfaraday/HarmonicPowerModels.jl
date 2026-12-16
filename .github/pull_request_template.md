@@ -1,7 +1,8 @@
 <!--
-Pull requests into main are reviewed by the package owner, who is requested
-automatically. Fill in every section. Write "None" where a section does not apply.
+Pull requests into main are reviewed by the package owner. Fill in every section. Write "None" where a section does not apply.
 -->
+<!-- Keep the line below: it notifies Tom Van Acker, who reviews every change to main. -->
+Review: @timmyfaraday
 
 ## Summary
 

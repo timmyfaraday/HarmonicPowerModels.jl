@@ -39,10 +39,10 @@ Nobody pushes directly to `main`, the package owner included. Every change reach
 
 1. Create a branch, or a fork if you are not a collaborator, and commit your changes there.
 2. Open a pull request into `main`. The template asks for a summary, the changes, any breaking changes and how they were validated. Fill in every section.
-3. GitHub requests the owner's review automatically (see `.github/CODEOWNERS`). Mention [@timmyfaraday](https://github.com/timmyfaraday) in the description when you want to draw attention to a specific question.
+3. The template tags [@timmyfaraday](https://github.com/timmyfaraday) in the description, and GitHub requests the owner's review automatically (see `.github/CODEOWNERS`). Keep that tag.
 4. The pull request is merged once the owner has approved it. A new push dismisses an earlier approval.
 
-`main` cannot be force-pushed or deleted.
+`main` cannot be force-pushed or deleted. GitHub does not let anyone approve their own pull request, so the owner's own pull requests are the one exception to the approval step: they still go through a pull request, but the owner can merge them without a second reviewer.
 
 ## Acknowledgements
 The primary developer is Tom Van Acker, BASF Antwerp, ([@timmyfaraday](https://github.com/timmyfaraday)), with support from the following contributors: 
