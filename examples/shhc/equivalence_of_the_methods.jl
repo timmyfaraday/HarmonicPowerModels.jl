@@ -14,7 +14,8 @@
 #   3. reduction (N = 21): the reduced program at a point mass against the     #
 #      reduced hosting capacity at the mean angles, and with the empirical     #
 #      risk factor against the exact 95 % quantile.                            #
-# The reduced program is solved with Clarabel, the full one with Ipopt.        #
+# The reduced program is solved with Clarabel, the full one with Ipopt. The    #
+# script runs for about half an hour, nearly all of it in the full programs.   #
 #                                                                              #
 # Output: the table, also in output/equivalence.csv.                           #
 # Paper results: examples/shhc at tag v0.3.0.                                  #
@@ -74,10 +75,10 @@ row!("point mass", 4, "reduced (SOC)", "reduced hosting, mean angle", red, mean_
 # 2. with uncertainty
 angles = population_angles(st.kinds)
 for (name, bound) in (("Cantelli", CantelliBound(0.05)), ("Gaussian", GaussianBound(0.05)))
-    red  = reduced_total(solve_shhc_reduced(st.data, conic, st.fp, angles; bound))
-    full = full_total(solve_shhc(st.data, ipopt, st.fp, angles; principle = AbsoluteEquality(), bound),
-                      st.units[1])
-    row!("stochastic, $name", 4, "reduced (SOC)", "full (QCQP)", red, full)
+    red_b  = reduced_total(solve_shhc_reduced(st.data, conic, st.fp, angles; bound))
+    full_b = full_total(solve_shhc(st.data, ipopt, st.fp, angles; principle = AbsoluteEquality(), bound),
+                        st.units[1])
+    row!("stochastic, $name", 4, "reduced (SOC)", "full (QCQP)", red_b, full_b)
 end
 
 # 3. reduction
