@@ -179,7 +179,7 @@ same_ratio(a, tr, ti) = isapprox(cis(a), complex(tr, ti); atol = 1e-12)
 
     @testset "against v0.3.0: $name" for name in ("two_bus_example_hpf", "industrial_network_hhc",
                                                  "industrial_network_hopf", "30bus_network_hhc",
-                                                 "objective_hhc", "industrial_network_medium_hhc")
+                                                 "objective_hhc")
         ref  = v030(name)
         case = zero_sequence_standins!(read_case(hpm_case(name)))
         data = quiet(() -> harmonic_data(case; harmonics = H_V030))

@@ -181,7 +181,7 @@ lacks AS/NZS 1429.1. Table 1 of IEC 60287-1-1 gives the copper value of IEC 6002
 
 The alternative-system candidate study defines the designs below. They await audit and
 have no rows in `inputs.csv`. The pipeline cases retain their source electrical data with
-`ScaledBranchModel`. Industrial and Antwerp vary R, L and C. IEEE33, IEEE9, IEEE39
+`ScaledBranchModel`. Industrial varies R, L and C. IEEE33, IEEE9, IEEE39
 and the stars vary R and L, with capacitance fixed. The ranges come from
 `examples/rhhc/ieee30_robust.jl:58-60`. These ranges describe network parameters. They are
 not manufacturing tolerances. Source equivalents, transformers and reactors retain their
@@ -195,10 +195,9 @@ gives the structure geometry. These definitions await audit.
 | --- | --- | --- |
 | IEEE33 | U22-Al95, U22-Al150, U22-Al240, U22-Al300, U22-Al400, U22-Al500, U22-Al630 and U22-Al1200: 12.7/22 kV aluminum/XLPE, copper wire screens, PVC jackets, touching trefoil at 0.8 m depth | Rabbit, Dog, Bison, Weasel, Tiger and Wolf ACSR on O13-F |
 | Industrial | U36-Al400: 20.8/36 kV aluminum/XLPE, 35 mm² copper screen, PE jacket. U11-Al240: 6.35/11 kV aluminum/XLPE, copper screen, PVC jacket. Both in touching trefoil at 0.8 m depth. NYY-Cu240-120: three 240 mm² copper phases and one 120 mm² core, PVC insulation and jacket | O36-F with Goat and O10-F with Panther. The conductors are audited, the structures await audit. The elevated NYY installation at 6 m also awaits audit |
-| Antwerp | U155-Cu1600: 87/150–161 kV, five-sector copper core, 19 mm XLPE, 95 mm² screen of copper wires, aluminum barrier and PE jacket, 1 m depth | Twin Falcon ACSR on O155-D2, 0.45 m bundle spacing. Steel earth wire |
 | IEEE9 | U230-Cu1200: 127/220–230 kV, five-sector copper core, 21 mm XLPE, 150 mm² screen of copper wires, aluminum barrier and PE jacket, 1 m depth | Cardinal ACSR on O230-F, with ACS 20SA earth wires, 19 wires of 2.5 mm diameter |
 | IEEE39 | U345-Cu1600: 200/345 kV, five-sector copper core, 28 mm XLPE, 2.5 mm lead sheath and PE jacket, flat 0.45 m spacing at 1.2 m depth | Cardinal ACSR on O345-F with the same ACS earth wires as O230-F |
-| Three- and five-node stars | U155-Cu1600, as above | Falcon ACSR on O100-D, with steel earth wire |
+| Three- and five-node stars | U155-Cu1600: 87/150–161 kV, five-sector copper core, 19 mm XLPE, 95 mm² screen of copper wires, aluminum barrier and PE jacket, 1 m depth | Falcon ACSR on O100-D, with steel earth wire |
 
 The source defines O13-F and O10-F with phase centers at horizontal coordinates
 −0.8, 0 and 0.8 m, mean height 10 m, with no earth wire. O36-F has coordinates
@@ -534,10 +533,10 @@ and 0.382 MVA. The current fields encode these rounded MVA limits exactly.
 Transformer records retain their source ratings and vector groups.
 The sweep report gives the 30 coordinates admitted at 0.1 percent.
 
-## Antwerp cable family
+## U155 cable family
 
-The 21 `U155.*` rows describe U155-Cu1600. The candidate study, sections 3.4,
-3.5 and 7, supplies the radial stack, screen count and routes. The manufacturing
+The 21 `U155.*` rows describe U155-Cu1600. The candidate study, sections 3.4
+and 3.5, supplies the radial stack and screen count. The manufacturing
 input tables supply the diameter, resistance and layer intervals (N4, N5, N7,
 C2 and S1). Material intervals use the existing XLPE family as an assumption.
 The effective jacket includes 0.5 mm bedding and 0.2 mm aluminum barrier as

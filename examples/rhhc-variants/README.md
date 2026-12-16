@@ -181,7 +181,6 @@ both capacities.
 | `ieee33` | `../shhc/data/33bus_network_shhc.m` | Source branches with R and L factors | `kR_ohl`, `kL_ohl` |
 | `ieee33-physical` | As `ieee33` | Six ACSR sizes on an unshielded O13-F pole, fitted routes and LCM charging | Shared physical inputs (11 coordinates) |
 | `industrial` | `../shhc/data/industrial_network_shhc.m` | Source cables with R, L and C factors | `kR_cable`, `kL_cable`, `kC_cable` |
-| `antwerp` | `../shhc/data/medium_network_shhc.m` | Source cables with R, L and C factors | `kR_cable`, `kL_cable`, `kC_cable` |
 | `hello-world` | `../rhhc/data/hello_world.m` | U33-630 on branches 2 and 3, Goat on O33-H on branch 4 | `R20_U33`, `eps_U33`, `t_ins_U33`, `rho_EARTH` |
 | `star3` | `../shhc/data/3node_test.m` | Source branches with R and L factors | `kR_ohl`, `kL_ohl` |
 | `star5` | `../shhc/data/5node_test.m` | Source branches with R and L factors | `kR_ohl`, `kL_ohl` |
@@ -194,7 +193,6 @@ Their intervals, route origins and fixed ratings are recorded in `data/register/
 | Physical case | LCM construction | Selected coordinates |
 | --- | --- | --- |
 | `industrial-physical` | U36-Al400 and U11-Al240 screened MV cables, plus the NYY-Cu240-120 variant as three unscreened single cores in touching trefoil | 30 |
-| `antwerp-physical` | U155-Cu1600 with a round core of equal DC resistance and screens bonded at both ends | 12 |
 | `star3-physical`, `star5-physical` | Falcon ACSR on O132-D, with identical physical branches in each star | 11 |
 | `ieee9-physical` | Cardinal ACSR on O230-F, with the saved 230 kV routes | 10 |
 | `ieee39-physical` | Cardinal ACSR on O345-F, with the saved 345 kV routes | 10 |
@@ -315,22 +313,22 @@ for case in ieee30-tom ieee30-u33 ieee30-physical ieee30-full hello-world ieee30
     ieee30-zs-dyn ieee30-zs-unearthed ieee30-zs-ynd ieee30-zs-ynyn-resistance ieee30-zs-ynyn-solid; do
     julia -t 16 --project=examples/rhhc-variants examples/rhhc-variants/run.jl "cases/$case.toml"
 done
-for case in antwerp ieee33 ieee39 ieee9 industrial star3 star5; do
+for case in ieee33 ieee39 ieee9 industrial star3 star5; do
     julia -t 16 --project=examples/rhhc-variants examples/rhhc-variants/compare.jl \
         "cases/$case-physical.toml" "cases/$case.toml"
 done
 for case in ieee30-tom ieee30-u33 ieee30-physical ieee30-full hello-world ieee30-physical-length; do
     julia -t 16 --project=examples/rhhc-variants examples/rhhc-variants/run.jl "cases/$case-mix.toml"
 done
-for case in antwerp ieee33 ieee39 ieee9 industrial star3 star5; do
+for case in ieee33 ieee39 ieee9 industrial star3 star5; do
     julia -t 16 --project=examples/rhhc-variants examples/rhhc-variants/compare.jl \
         "cases/$case-physical-mix.toml" "cases/$case-mix.toml"
 done
 for case in ieee30-tom ieee30-u33 ieee30-physical ieee30-full hello-world ieee30-physical-length \
-    antwerp-physical ieee33-physical ieee39-physical ieee9-physical industrial-physical star3-physical star5-physical; do
+    ieee33-physical ieee39-physical ieee9-physical industrial-physical star3-physical star5-physical; do
     julia -t 16 --project=examples/rhhc-variants examples/rhhc-variants/scan.jl "cases/$case.toml"
 done
-for case in ieee30-full antwerp-physical ieee33-physical ieee39-physical ieee9-physical \
+for case in ieee30-full ieee33-physical ieee39-physical ieee9-physical \
     industrial-physical star3-physical star5-physical; do
     julia -t 16 --project=examples/rhhc-variants examples/rhhc-variants/sweep.jl "cases/$case.toml"
 done
@@ -366,8 +364,6 @@ A comparison file is listed with its physical case. It also evaluates the source
 
 | Case file | Generated outputs |
 | --- | --- |
-| `cases/antwerp-physical.toml` | `output/antwerp-physical-comparison.txt`, `output/antwerp-physical-scan.txt`, `output/antwerp-physical-sequences.csv`, `output/antwerp-physical-sweep.txt`, `output/antwerp-physical.txt` |
-| `cases/antwerp.toml` | `output/antwerp.txt` |
 | `cases/hello-world.toml` | `output/hello-world-scan.txt`, `output/hello-world-sequences.csv`, `output/hello-world.txt` |
 | `cases/ieee30-full.toml` | `output/ieee30-full-scan.txt`, `output/ieee30-full-sequences.csv`, `output/ieee30-full-sweep.txt`, `output/ieee30-full.txt` |
 | `cases/ieee30-physical-length.toml` | `output/ieee30-physical-length-scan.txt`, `output/ieee30-physical-length-sequences.csv`, `output/ieee30-physical-length.txt` |
@@ -391,8 +387,6 @@ A comparison file is listed with its physical case. It also evaluates the source
 | `cases/star3.toml` | `output/star3.txt` |
 | `cases/star5-physical.toml` | `output/star5-physical-comparison.txt`, `output/star5-physical-scan.txt`, `output/star5-physical-sequences.csv`, `output/star5-physical-sweep.txt`, `output/star5-physical.txt` |
 | `cases/star5.toml` | `output/star5.txt` |
-| `cases/antwerp-mix.toml` | `output/antwerp-mix.txt` |
-| `cases/antwerp-physical-mix.toml` | `output/antwerp-physical-mix-comparison.txt`, `output/antwerp-physical-mix.txt` |
 | `cases/hello-world-mix.toml` | `output/hello-world-mix.txt` |
 | `cases/ieee30-full-mix.toml` | `output/ieee30-full-mix.txt` |
 | `cases/ieee30-physical-length-mix.toml` | `output/ieee30-physical-length-mix.txt` |
@@ -448,7 +442,7 @@ these data, run the four-level comparison and rerun finding 3 at `SHHC_HMAX=25`.
 | `test/transmission.jl` | Check the physical transmission cases and Cardinal construction. |
 | `test/distribution.jl` | Check the physical feeder and industrial cables. |
 | `test/infeasible.jl` | Check reports for infeasible nominal operating points. |
-| `test/antwerp.jl` | Check Antwerp cables and IEEE30 cable sequence references. |
+| `test/sequences.jl` | Check the IEEE30 cable sequence references. |
 | `test/data_at.jl` | Check the physical network inputs of the other solvers. |
 | `test/helpers.jl` | Shared solves and checks of the suite. |
 | `test/manual.jl` | Parse the manual TOML examples and build complete cases. |

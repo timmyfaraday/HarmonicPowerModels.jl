@@ -247,7 +247,7 @@ population. Run studies with `SHHC_UNIT` unset or equal to `diode`. Other values
 when building a study. `examples/shhc/pce_params.jl` merges the thyristor inputs into
 `PCE_PARAMS` when `SHHC_UNIT` is `thyristor`.
 
-The 20 cases with recombination have `-mix` variants. Each variant contains only its
+The 18 cases with recombination have `-mix` variants. Each variant contains only its
 base case name and the population record:
 
 ```toml
@@ -535,7 +535,6 @@ the `length_m` column of a converted network's branch table. Physical lengths us
 | `ieee33` | `../shhc/data/33bus_network_shhc.m` | Source branches with R and L factors | `kR_ohl`, `kL_ohl` |
 | `ieee33-physical` | As `ieee33` | Six ACSR sizes on an unshielded O13-F pole, fitted routes and LCM charging | Shared physical inputs (11 coordinates) |
 | `industrial` | `../shhc/data/industrial_network_shhc.m` | Source cables with R, L and C factors | `kR_cable`, `kL_cable`, `kC_cable` |
-| `antwerp` | `../shhc/data/medium_network_shhc.m` | Source cables with R, L and C factors | `kR_cable`, `kL_cable`, `kC_cable` |
 | `hello-world` | `../rhhc/data/hello_world.m` | U33-630 on branches 2 and 3, Goat on O33-H on branch 4 | `R20_U33`, `eps_U33`, `t_ins_U33`, `rho_EARTH` |
 | `star3` | `../shhc/data/3node_test.m` | Source branches with R and L factors | `kR_ohl`, `kL_ohl` |
 | `star5` | `../shhc/data/5node_test.m` | Source branches with R and L factors | `kR_ohl`, `kL_ohl` |
@@ -548,15 +547,12 @@ Their intervals, route origins and fixed ratings are recorded in `data/register/
 | Physical case | LCM construction | Selected coordinates |
 | --- | --- | --- |
 | `industrial-physical` | U36-Al400 and U11-Al240 screened MV cables, plus the NYY-Cu240-120 variant as three unscreened single cores in touching trefoil | 30 |
-| `antwerp-physical` | U155-Cu1600 with a round core of equal DC resistance and screens bonded at both ends | 12 |
 | `star3-physical`, `star5-physical` | Falcon ACSR on O132-D, with identical physical branches in each star | 11 |
 | `ieee9-physical` | Cardinal ACSR on O230-F, with the saved 230 kV routes | 10 |
 | `ieee39-physical` | Cardinal ACSR on O345-F, with the saved 345 kV routes | 10 |
 | `ieee33-physical` | Rabbit, Weasel, Dog, Tiger, Wolf and Bison ACSR on O13-F | 11 |
 
-Antwerp retains the source 300 MVA branch limit. Its source construction uses a
-Milliken core and cross-bonded screens. The study variant uses a round DC equivalent
-and both-end bonds. The industrial LV variant omits the multicore neutral.
+The industrial LV variant omits the multicore neutral.
 
 The factor ranges follow `examples/rhhc/ieee30_robust.jl:58-60`. They describe
 network parameters. The physical cases and their input origins are documented in `data/register/README.md`. Hello-world uses the audited U33 and ACSR families,
@@ -567,7 +563,7 @@ Run a new case with the same environment and solvers:
 
 ```sh
 julia -t 16 --project=examples/rhhc-variants examples/rhhc-variants/scan.jl cases/hello-world.toml
-for case in ieee33 industrial antwerp hello-world star3 star5 ieee9 ieee39; do
+for case in ieee33 industrial hello-world star3 star5 ieee9 ieee39; do
     julia -t 16 --project=examples/rhhc-variants examples/rhhc-variants/run.jl "cases/$case.toml"
 done
 ```
@@ -726,22 +722,22 @@ for case in ieee30-tom ieee30-u33 ieee30-physical ieee30-full hello-world ieee30
     ieee30-zs-dyn ieee30-zs-unearthed ieee30-zs-ynd ieee30-zs-ynyn-resistance ieee30-zs-ynyn-solid; do
     julia -t 16 --project=examples/rhhc-variants examples/rhhc-variants/run.jl "cases/$case.toml"
 done
-for case in antwerp ieee33 ieee39 ieee9 industrial star3 star5; do
+for case in ieee33 ieee39 ieee9 industrial star3 star5; do
     julia -t 16 --project=examples/rhhc-variants examples/rhhc-variants/compare.jl \
         "cases/$case-physical.toml" "cases/$case.toml"
 done
 for case in ieee30-tom ieee30-u33 ieee30-physical ieee30-full hello-world ieee30-physical-length; do
     julia -t 16 --project=examples/rhhc-variants examples/rhhc-variants/run.jl "cases/$case-mix.toml"
 done
-for case in antwerp ieee33 ieee39 ieee9 industrial star3 star5; do
+for case in ieee33 ieee39 ieee9 industrial star3 star5; do
     julia -t 16 --project=examples/rhhc-variants examples/rhhc-variants/compare.jl \
         "cases/$case-physical-mix.toml" "cases/$case-mix.toml"
 done
 for case in ieee30-tom ieee30-u33 ieee30-physical ieee30-full hello-world ieee30-physical-length \
-    antwerp-physical ieee33-physical ieee39-physical ieee9-physical industrial-physical star3-physical star5-physical; do
+    ieee33-physical ieee39-physical ieee9-physical industrial-physical star3-physical star5-physical; do
     julia -t 16 --project=examples/rhhc-variants examples/rhhc-variants/scan.jl "cases/$case.toml"
 done
-for case in ieee30-full antwerp-physical ieee33-physical ieee39-physical ieee9-physical \
+for case in ieee30-full ieee33-physical ieee39-physical ieee9-physical \
     industrial-physical star3-physical star5-physical; do
     julia -t 16 --project=examples/rhhc-variants examples/rhhc-variants/sweep.jl "cases/$case.toml"
 done
