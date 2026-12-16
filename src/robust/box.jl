@@ -147,6 +147,9 @@ UncertainLines(ParameterBox(:kR => (1.0, 0.9, 1.2), :kC => (1.0, 0.95, 1.05)),
 
 or a cable of [`PerLengthLine`](@ref) whose per-length data and length follow
 `p`, e.g., from the LineCableModels extension.
+
+The robust method evaluates points in parallel, so `lines` and its models must
+allow calls from several threads at once, as those of the extension do.
 """
 struct UncertainLines{F}
     box  ::ParameterBox

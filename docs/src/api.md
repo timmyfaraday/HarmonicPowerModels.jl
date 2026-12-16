@@ -45,7 +45,7 @@ Private = false
 
 ```@autodocs
 Modules = [HarmonicPowerModels]
-Pages   = ["robust/box.jl", "robust/dictionary.jl", "robust/cutting_set.jl"]
+Pages   = ["robust/box.jl", "robust/evaluator.jl", "robust/dictionary.jl", "robust/cutting_set.jl"]
 Private = false
 ```
 

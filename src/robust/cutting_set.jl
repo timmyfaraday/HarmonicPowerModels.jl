@@ -164,10 +164,9 @@ function posterior_check(rs::RobustSetup, magnitudes::AbstractDict; n::Int = 102
     rng     = Random.MersenneTwister(seed)
     bounded = findall(>(0), rs.rhs)
     vmax, jmax, ξmax, nviol = -Inf, 0, Float64[], 0
-    for _ in 1:n
-        ξ  = 2 .* rand(rng, _dims(rs)) .- 1
-        vs = point_violations(rs, ξ, g)[bounded]
-        k  = argmax(vs)
+    points  = [2 .* rand(rng, _dims(rs)) .- 1 for _ in 1:n]
+    for (ξ, vs) in zip(points, _each_point(ξ -> point_violations(rs, ξ, g)[bounded], points))
+        k = argmax(vs)
         vs[k] > tol && (nviol += 1)
         vs[k] > vmax && ((vmax, jmax, ξmax) = (vs[k], bounded[k], ξ))
     end

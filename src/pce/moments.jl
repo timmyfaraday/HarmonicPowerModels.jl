@@ -6,7 +6,9 @@
 # Authors: Tom Van Acker                                                       #
 ################################################################################
 # Changelog:                                                                   #
-# v0.4.0 - from v0.3.0 src/core/exact_moments.jl, unchanged                    #
+# v0.4.0 - from v0.3.0 src/core/exact_moments.jl                               #
+# v0.4.0 - the sums over the Gauss nodes once per set of angles, not per       #
+#          quantity                                                            #
 ################################################################################
 #                                                                              #
 # Exact mean and covariance of squared harmonic magnitudes                     #
@@ -60,8 +62,7 @@ See the file header for the derivation.
 """
 function exact_quadratic_moments(R::AbstractVector, ranges::AbstractVector,
                                  shapes::AbstractVector; nquad::Int = 60)
-    rules = _beta_gauss_rules(shapes, nquad)
-    return _exact_quadratic_moments([R], ranges, shapes, rules)[1]
+    return _exact_quadratic_moments([R], _PhasorGrams(ranges, shapes; nquad), 1:length(ranges))[1]
 end
 
 "the Gauss rule of each distinct Beta shape, nodes on [0, 1] and weights summing to one"
@@ -75,49 +76,95 @@ function _beta_gauss_rules(shapes, nquad)
 end
 
 """
-    _exact_quadratic_moments(Rs, ranges, shapes, rules)
+    _PhasorGrams(ranges, shapes; nquad)
+
+What [`exact_quadratic_moments`](@ref) needs of the angles, whatever the
+responses, computed once. With `P = e^{jφ_{h,u}}` and `p = P − E[P]`:
+
+- `μ[h, u]`: `E[P]`.
+- `G[u]`: the covariances of `Re p`, `Im p` and `|p|²` at every harmonic, in
+  this order per harmonic, for unit `u`, by the Gauss rule of its shape.
+"""
+struct _PhasorGrams
+    μ::Matrix{ComplexF64}
+    G::Vector{Matrix{Float64}}
+end
+
+function _PhasorGrams(ranges::AbstractVector, shapes::AbstractVector; nquad::Int = 60)
+    rules = _beta_gauss_rules(shapes, nquad)
+    H, U  = length(ranges), length(shapes)
+    μ     = zeros(ComplexF64, H, U)
+    G     = map(1:U) do u
+        x, w = rules[shapes[u]]
+        Φ    = zeros(length(x), 3H)
+        for h in 1:H
+            lo, hi  = ranges[h][u]
+            P       = cis.(lo .+ (hi - lo) .* x)
+            μ[h, u] = sum(w .* P)
+            p       = P .- μ[h, u]
+            Φ[:, 3h - 2], Φ[:, 3h - 1] = real.(p), imag.(p)
+            Φ[:, 3h] = abs2.(p) .- sum(w .* abs2.(p))
+        end
+        Φ' * (w .* Φ)
+    end
+
+    return _PhasorGrams(μ, G)
+end
+
+"""
+    _exact_quadratic_moments(Rs, grams, at)
 
 [`exact_quadratic_moments`](@ref) of several quantities `Rs[q][h][u]` that
-share the angle phasors of the units, computed once per harmonic and unit.
+share the angles of the units, `grams` the [`_PhasorGrams`](@ref) and `at` the
+positions there of the harmonics `h`.
+
+With `M_h = ∑_u R_{h,u} μ_{h,u}` and `a = R_{h,u} p_{h,u}`, the first-order
+Hoeffding term of unit `u` in `|Y_h|²` is `2 Re(M_h* a) + |a|² − E|a|²`, a
+combination of the three columns of `grams` at `h`, and the second-order terms
+need the covariances of `Re a` and `Im a`, both at any two harmonics, so no sum
+over the nodes of a Gauss rule is left.
 """
-function _exact_quadratic_moments(Rs::AbstractVector, ranges::AbstractVector,
-                                  shapes::AbstractVector, rules::AbstractDict)
-    H, U = length(ranges), length(shapes)
-    # centred phasors P̃[h][u] (vector over nodes) and means μ[h][u]
-    w  = [rules[shapes[u]][2] for u in 1:U]
-    Pc = [Vector{Vector{ComplexF64}}(undef, U) for _ in 1:H]
-    μ  = [zeros(ComplexF64, U) for _ in 1:H]
-    for h in 1:H, u in 1:U
-        x, wu = rules[shapes[u]]
-        lo, hi = ranges[h][u]
-        P = cis.(lo .+ (hi - lo) .* x)
-        μ[h][u] = sum(wu .* P)
-        Pc[h][u] = P .- μ[h][u]
-    end
-    out = Vector{Tuple{Vector{Float64},Matrix{Float64}}}(undef, length(Rs))
-    for (q, R) in enumerate(Rs)
-        M  = [sum(R[h][u] * μ[h][u] for u in 1:U) for h in 1:H]
-        va = [[abs2(R[h][u]) * sum(w[u] .* abs2.(Pc[h][u])) for u in 1:U] for h in 1:H]  # E|ã|²
-        mean = [abs2(M[h]) + sum(va[h]) for h in 1:H]
-        # first-order Hoeffding terms f_{h,u} on the nodes, and centred ã_{h,u}
-        A = [[R[h][u] .* Pc[h][u] for u in 1:U] for h in 1:H]
-        F = [[2 .* real.(conj(M[h]) .* A[h][u]) .+ abs2.(A[h][u]) .- va[h][u] for u in 1:U] for h in 1:H]
-        C = zeros(H, H)
-        for h in 1:H, k in h:H
-            c1 = 0.0
-            Ssum = zeros(2, 2); Snorm = 0.0
-            for u in 1:U
-                c1 += sum(w[u] .* F[h][u] .* F[k][u])
-                a, b = A[h][u], A[k][u]
-                S = [sum(w[u] .* real.(a) .* real.(b)) sum(w[u] .* real.(a) .* imag.(b));
-                     sum(w[u] .* imag.(a) .* real.(b)) sum(w[u] .* imag.(a) .* imag.(b))]
-                Ssum .+= S; Snorm += sum(abs2, S)
-            end
-            C[h, k] = C[k, h] = c1 + 2 * (sum(abs2, Ssum) - Snorm)
+function _exact_quadratic_moments(Rs::AbstractVector, grams::_PhasorGrams, at::AbstractVector{Int})
+    H, U = length(at), length(grams.G)
+
+    return map(Rs) do R
+        M    = [sum(R[h][u] * grams.μ[at[h], u] for u in 1:U; init = 0.0im) for h in 1:H]
+        mean = [abs2(M[h]) for h in 1:H]
+        C    = zeros(H, H)
+        for h in 1:H, u in 1:U
+            a = 3at[h]
+            mean[h] += abs2(R[h][u]) * (grams.G[u][a - 2, a - 2] + grams.G[u][a - 1, a - 1])
         end
-        out[q] = (mean, C)
+        for h in 1:H, k in h:H
+            a, b = 3at[h], 3at[k]
+            c1, norm2 = 0.0, 0.0
+            rr, ri, ir, ii = 0.0, 0.0, 0.0, 0.0                 # ∑_u Cov(Re/Im a_h, Re/Im a_k)
+            for u in 1:U
+                G, x, y = grams.G[u], R[h][u], R[k][u]
+                g11, g12, g13 = G[a - 2, b - 2], G[a - 2, b - 1], G[a - 2, b]
+                g21, g22, g23 = G[a - 1, b - 2], G[a - 1, b - 1], G[a - 1, b]
+                g31, g32, g33 = G[a, b - 2], G[a, b - 1], G[a, b]
+
+                # the first-order terms over `(Re p, Im p, |p|²)`
+                m, n = conj(M[h]) * x, conj(M[k]) * y
+                f1, f2, f3 = 2real(m), -2imag(m), abs2(x)
+                e1, e2, e3 = 2real(n), -2imag(n), abs2(y)
+                c1 += f1 * (g11 * e1 + g12 * e2 + g13 * e3) + f2 * (g21 * e1 + g22 * e2 + g23 * e3) +
+                      f3 * (g31 * e1 + g32 * e2 + g33 * e3)
+
+                # Re a = x_r Re p − x_i Im p, Im a = x_i Re p + x_r Im p
+                xr, xi, yr, yi = real(x), imag(x), real(y), imag(y)
+                p1, p2 = xr * g11 - xi * g21, xr * g12 - xi * g22
+                q1, q2 = xi * g11 + xr * g21, xi * g12 + xr * g22
+                srr, sri = p1 * yr - p2 * yi, p1 * yi + p2 * yr
+                sir, sii = q1 * yr - q2 * yi, q1 * yi + q2 * yr
+                rr += srr; ri += sri; ir += sir; ii += sii
+                norm2 += srr^2 + sri^2 + sir^2 + sii^2
+            end
+            C[h, k] = C[k, h] = c1 + 2 * (rr^2 + ri^2 + ir^2 + ii^2 - norm2)
+        end
+        (mean, C)
     end
-    return out
 end
 
 """

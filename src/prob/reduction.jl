@@ -80,20 +80,39 @@ struct LimitMoments
 end
 
 """
-    limit_moments(responses, model, setup, angles) -> Vector{LimitMoments}
+    limit_moments(responses, model, setup, angles; rules = moment_rules(model, setup, angles))
+        -> Vector{LimitMoments}
 
 The [`LimitMoments`](@ref) of every [`LimitResponse`](@ref) under the
 [`AbstractMomentModel`](@ref) `model`, the angles given by `setup`, a
-[`PCESetup`](@ref), and `angles`, an [`AngleUncertainty`](@ref).
+[`PCESetup`](@ref), and `angles`, an [`AngleUncertainty`](@ref). `rules` is what
+the model computes once for all responses, see [`moment_rules`](@ref).
 """
 function limit_moments end
 
-function limit_moments(responses::Vector{LimitResponse}, ::WorstCaseMoments, ::PCESetup, ::AngleUncertainty)
+"""
+    moment_rules(model, setup, angles)
+
+What the [`AbstractMomentModel`](@ref) `model` computes once for every limit at
+every point: for [`ExactMoments`](@ref) the harmonic coordinates of the angles
+and their [`_PhasorGrams`](@ref), `nothing` for the others.
+"""
+moment_rules(::AbstractMomentModel, ::PCESetup, ::AngleUncertainty) = nothing
+function moment_rules(model::ExactMoments, setup::PCESetup, angles::AngleUncertainty)
+    sources = sort!(collect(keys(setup.germ)))
+    cs      = sort!(unique(last.(collect(keys(setup.support)))))
+    ranges  = [[get(setup.support, (u, c), (0.0, 0.0)) for u in sources] for c in cs]
+    return (coords = cs, grams = _PhasorGrams(ranges, [_shape(angles, u) for u in sources]; model.nquad))
+end
+
+function limit_moments(responses::Vector{LimitResponse}, ::WorstCaseMoments, ::PCESetup, ::AngleUncertainty;
+                       rules = nothing)
     return [LimitMoments(r.name, r.key, Dict(c => sum(abs, R)^2 for (c, R) in r.response),
                          Dict{Int,Vector{Float64}}(), r.rhs) for r in responses]
 end
 
-function limit_moments(responses::Vector{LimitResponse}, ::ExpansionMoments, setup::PCESetup, ::AngleUncertainty)
+function limit_moments(responses::Vector{LimitResponse}, ::ExpansionMoments, setup::PCESetup, ::AngleUncertainty;
+                       rules = nothing)
     sources = sort!(collect(keys(setup.germ)))
     lifted  = sort!([l for l in keys(setup.products) if l != 1])
     zero_a  = zeros(ComplexF64, length(setup.rows))
@@ -113,23 +132,30 @@ function limit_moments(responses::Vector{LimitResponse}, ::ExpansionMoments, set
     end
 end
 
-function limit_moments(responses::Vector{LimitResponse}, model::ExactMoments, setup::PCESetup, angles::AngleUncertainty)
+function limit_moments(responses::Vector{LimitResponse}, model::ExactMoments, setup::PCESetup, angles::AngleUncertainty;
+                       rules = moment_rules(model, setup, angles))
     isempty(angles.types) ||
         throw(ArgumentError("exact moments need independent sources, a converter type shares a germ"))
-    sources = sort!(collect(keys(setup.germ)))
-    cs      = sort!(unique(c for r in responses for c in keys(r.response)))
-    shapes  = [_shape(angles, u) for u in sources]
-    ranges  = [[get(setup.support, (u, c), (0.0, 0.0)) for u in sources] for c in cs]
-    zero_R  = zeros(ComplexF64, length(sources))
-    Rs      = [[get(r.response, c, zero_R) for c in cs] for r in responses]
-    moments = _exact_quadratic_moments(Rs, ranges, shapes, _beta_gauss_rules(shapes, model.nquad))
+    limits  = Vector{LimitMoments}(undef, length(responses))
 
-    return map(zip(responses, moments)) do (r, (mean, cov))
-        coef = _moment_coefficients(mean, cov)
-        at   = [k for (k, c) in enumerate(cs) if haskey(r.response, c)]
-        LimitMoments(r.name, r.key, Dict(cs[k] => coef[k][1] for k in at),
-                     Dict(cs[k] => coef[k][2:end] for k in at), r.rhs)
+    # the limits on the same harmonics together, no limit computes a harmonic it
+    # does not hold
+    groups = Dict{Vector{Int},Vector{Int}}()
+    for (q, r) in enumerate(responses)
+        push!(get!(() -> Int[], groups, sort!(collect(keys(r.response)))), q)
     end
+    for (cs, qs) in groups
+        at      = [only(searchsorted(rules.coords, c)) for c in cs]
+        moments = _exact_quadratic_moments([[responses[q].response[c] for c in cs] for q in qs], rules.grams, at)
+        for (q, (mean, cov)) in zip(qs, moments)
+            coef = _moment_coefficients(mean, cov)
+            limits[q] = LimitMoments(responses[q].name, responses[q].key,
+                                     Dict(c => coef[k][1] for (k, c) in enumerate(cs)),
+                                     Dict(c => coef[k][2:end] for (k, c) in enumerate(cs)), responses[q].rhs)
+        end
+    end
+
+    return limits
 end
 
 ################################################################################

@@ -107,6 +107,7 @@ module HarmonicPowerModels
 
     # include — robust hosting capacity, depending on the line models
     include("robust/box.jl")
+    include("robust/evaluator.jl")
     include("robust/dictionary.jl")
     include("robust/cutting_set.jl")
 

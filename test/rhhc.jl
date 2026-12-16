@@ -12,6 +12,17 @@
 "the responses of `resp` as one vector, to compare two systems"
 flat_responses(resp) = reduce(vcat, [vcat((r.response[c] for c in sort!(collect(keys(r.response))))...) for r in resp])
 
+"whether the limit evaluator of `rs` gives `resp`, the responses of every limit at its last point `ξ`"
+function same_responses(rs, resp, ξ)
+    every = limit_responses(rs.evaluator, ξ)
+    return all(eachindex(resp)) do j
+        r = _HPM.limit_response(rs.evaluator, ξ, j)
+        all(c -> isapprox(every[j].response[c], resp[j].response[c]; rtol = 1e-10, atol = 1e-12), keys(resp[j].response)) &&
+            (r.name, r.key, r.rhs) == (resp[j].name, resp[j].key, resp[j].rhs) && keys(r.response) == keys(resp[j].response) &&
+            all(c -> isapprox(r.response[c], resp[j].response[c]; rtol = 1e-10, atol = 1e-12), keys(r.response))
+    end
+end
+
 @testset "robust hosting capacity" begin
     H    = [1, 5, 7]
     data = quiet(() -> harmonic_data(zero_sequence_standins!(read_case(hpm_case("industrial_network_hhc")));
@@ -63,6 +74,20 @@ flat_responses(resp) = reduce(vcat, [vcat((r.response[c] for c in sort!(collect(
             @test flat_responses(limit_responses(sys)) ≈ flat_responses(limit_responses(at, fp)) rtol = 1e-10
         end
         @test length(limit_responses(sys; only = 2)) == 1
+    end
+
+    @testset "one limit alone is that limit of the response system" begin
+        for moments in (ExpansionMoments(), ExactMoments())
+            rs = RobustSetup(data, fp, spread, lines; bound, moments)
+            g  = fill(1e-6, length(rs.coords))
+            @test :cstr_node_ihd in first.(rs.keys)
+            for ξ in ([1.0, -1.0], [-0.3, 0.8], [0.0, 0.0])
+                ms = [only(point_moments(rs, ξ; only = j)) for j in eachindex(rs.keys)]
+                @test same_responses(rs, limit_responses(rs.system), ξ)
+                @test all(j -> isapprox(_HPM.limit_violation(rs, ξ, j, g), _HPM._violation(ms[j], rs, j, g);
+                                        rtol = 1e-10, atol = 1e-10), eachindex(ms))
+            end
+        end
     end
 
     @testset "the cutting set" begin
@@ -132,4 +157,18 @@ end
     tz = transfer_impedances(sys)
     @test all(iszero, tz.Z[3][findfirst(==(11), tz.nodes), :])
     @test any(!iszero, tz.Z[5][findfirst(==(11), tz.nodes), :])
+
+    # one limit alone, the zero sequence included, on lines of every bus and the
+    # terminal currents of these lines
+    cables = [e for (e, x) in edges(network(hd)) if x isa Branch && x.ext[:source_id][3] <= 10]
+    lines  = UncertainLines(ParameterBox(:kR => (1.0, 0.8, 1.3), :kC => (1.0, 0.5, 2.0)),
+                            p -> Dict(e => ScaledLine(LumpedLine(); r = p.kR, x = p.kR, b = p.kC) for e in cables))
+    rs = RobustSetup(data, fundamental_point(data, OPTIMIZER),
+                     AngleUncertainty(; support = Dict(h => (-0.4, 0.4) for h in (3, 5)), shape = (2.0, 2.0)), lines;
+                     moments = WorstCaseMoments())
+    @test any(l -> any(t -> !isempty(t.own), l[4]), rs.evaluator.limits)
+    for ξ in ([1.0, -1.0], [-0.6, 0.4])
+        point_moments(rs, ξ)
+        @test same_responses(rs, limit_responses(rs.system), ξ)
+    end
 end
