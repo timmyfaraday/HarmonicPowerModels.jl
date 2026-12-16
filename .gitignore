@@ -4,5 +4,3 @@ docs/build/
 docs/site/
 docs/.documenter
 .DS_store
-# figures written by the example scripts
-examples/dhhc_pes_gm/results/

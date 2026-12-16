@@ -3,22 +3,26 @@
 # Steady-state power system optimization with power harmonics.                 #
 # See http://github.com/timmyfaraday/HarmonicPowerModels.jl                    #
 ################################################################################
-# Impact of Underground Cables on Harmonic Hosting Capacity: three methods to  #
-# allocate harmonic current to the loads of the IEEE 30-bus system, at the     #
-# harmonics 2 to 50,                                                           #
+# Impact of Underground Cables on Harmonic Hosting Capacity, § III-C:          #
+# Case B, underground cable network.                                           #
+#                                                                              #
+# Three methods allocate harmonic current to the loads of the IEEE 30-bus      #
+# system, at the harmonics 2 to 50,                                            #
 # - IEEE 519: the current limits of IEEE 519-2022 by short-circuit ratio,      #
 # - IEC 61000: the voltage limit of each bus over its driving-point impedance, #
 #   shared by the loads in proportion to their fundamental current,            #
 # - HHC: the harmonic hosting capacity under absolute equality,                #
-# for case A, an inductive network (no line charging), and case B, the network #
-# with its line charging, standing in for underground cables. IEEE 519 and IEC #
-# 61000 are checked with a harmonic power flow.                                #
+# for case B, the underground cable network: the network with its line         #
+# charging, which stands in for underground cables.                            #
+# IEEE 519 and IEC 61000 are checked with a harmonic power flow. The figures   #
+# go to output/: the allocated current and the voltage at the high-voltage     #
+# bus 4 and the medium-voltage bus 17, and their driving-point impedance.      #
 #                                                                              #
 # Paper results: this script runs the model of v0.4.0, in which the            #
 # fundamental is solved first and enters the hosting capacity as data. The     #
 # script of the paper, with its 5 Hz impedance scan, is in examples/           #
 # dhhc_pes_gm at tag v0.3.0. Here the impedance scan is at the harmonic        #
-# orders 1 to 50, see `transfer_impedances`.                              #
+# orders 1 to 50, see `transfer_impedances`.                                   #
 #                                                                              #
 # Changes to the input data:                                                   #
 # - Every bus gets the IEEE 519-2022 voltage limits of its voltage level and a #
@@ -29,7 +33,6 @@
 # - The case has no zero-sequence data, so the positive-sequence data stand in #
 #   at the triplen harmonics, see `zero_sequence_standins!` in                 #
 #   examples/common.jl.                                                        #
-# - Case A: the line charging of every branch is set to zero.                  #
 # - IEEE 519 and IEC 61000: the spectrum of every load is the current          #
 #   allocated to it, relative to its fundamental current.                      #
 ################################################################################
@@ -38,7 +41,7 @@
 # Changelog:                                                                   #
 # v0.3.0 - init                                                                #
 # v0.4.0 - the fixed-fundamental model of v0.4.0, the impedance scan by        #
-#          transfer_impedances at the harmonic orders                     #
+#          transfer_impedances at the harmonic orders, one script per case     #
 ################################################################################
 
 using HarmonicPowerModels
@@ -58,7 +61,7 @@ Hh = H[2:end]
 # Input data                                                                   #
 ################################################################################
 
-case = read_case(hpm_case("30bus_network_hhc"))
+case = read_case(joinpath(@__DIR__, "data", "30bus_network_hhc.m"))
 case["bus_harmonics"] = [Dict{String,Any}("ref_angle" => 0.0,
                                           "standard"  => bus["baseKV"] > 69.0 ? "IEEE519-2022-69/161kV" :
                                                                                 "IEEE519-2022-1/69kV")
@@ -156,42 +159,35 @@ function solve_case(case)
     return (; zb, current, voltage)
 end
 
-case_a = deepcopy(case)
-foreach(br -> br["b"] = 0.0, case_a["branch"])
-
-println("case A, inductive network")
-res_a = solve_case(case_a)
-println("case B, with line charging")
-res_b = solve_case(case)
+println("case B, underground cable network")
+res = solve_case(case)
 
 ################################################################################
 # Figures                                                                      #
 ################################################################################
 
-results_dir = mkpath(joinpath(@__DIR__, "results"))
+output  = mkpath(joinpath(@__DIR__, "output"))
 methods = ["IEEE 519" "IEC 61000" "HHC"]
 style   = (fontfamily = "Computer Modern", yaxis = :log10, yminorgrid = true,
            xlabel = "harmonic \$h\$ [-]", linewidth = 3)
 wide    = (xlim = (0, 51), legend = :outerright, size = (1200, 266), markersize = 2,
            left_margin = 10Plots.mm, bottom_margin = 10Plots.mm)
 
-for (name, res) in (("ind", res_a), ("cap", res_b)), (level, b) in (("hv", 4), ("mv", 17))
+for (level, b) in (("hv", 4), ("mv", 17))
     plt = plot(Hh, res.current[b]; label = methods, marker = :square,
                ylabel = "current \$|I^{ihd}_{h}|\$ [pu]", ylim = (1e-5, 1e-1), style..., wide...)
-    savefig(plt, joinpath(results_dir, "ihd_$(name)_$(level).pdf"))
+    savefig(plt, joinpath(output, "ihd_cap_$(level).pdf"))
 
     lim = case["bus"][b]["baseKV"] <= 69.0 ? 0.03 : 0.015
     plt = plot([0, 50], [lim, lim]; color = :black, label = "harmonic voltage limit", style..., wide...)
     plot!(plt, Hh, res.voltage[b]; label = methods, marker = :square,
           ylabel = "voltage \$|U^{ihd}_{h}|\$ [pu]", ylim = (1e-5, 1e0))
-    savefig(plt, joinpath(results_dir, "v_$(name)_$(level).pdf"))
+    savefig(plt, joinpath(output, "v_cap_$(level).pdf"))
 end
 
-for (name, res) in (("ind", res_a), ("cap", res_b))
-    plt = plot(Hh, [res.zb[4], res.zb[17]]; label = ["HV node" "MV node"], linestyle = [:solid :dot],
-               color = RGB(0, 102/255, 51/255), ylabel = "impedance \$Z_{h}\$ [pu]",
-               ylim = (1e-2, 1e1), legend = :bottomright, style...)
-    savefig(plt, joinpath(results_dir, "zh_$(name).pdf"))
-end
+plt = plot(Hh, [res.zb[4], res.zb[17]]; label = ["HV node" "MV node"], linestyle = [:solid :dot],
+           color = RGB(0, 102/255, 51/255), ylabel = "impedance \$Z_{h}\$ [pu]",
+           ylim = (1e-2, 1e1), legend = :bottomright, style...)
+savefig(plt, joinpath(output, "zh_cap.pdf"))
 
-println("figures written to ", results_dir)
+println("figures written to ", output)

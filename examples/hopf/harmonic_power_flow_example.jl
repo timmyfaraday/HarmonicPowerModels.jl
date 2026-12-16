@@ -32,7 +32,7 @@ solver = HarmonicPowerModels.JuMP.optimizer_with_attributes(Ipopt.Optimizer, "pr
 
 # data: the harmonics 1 and 3
 H    = [1, 3]
-case = zero_sequence_standins!(read_case(hpm_case("two_bus_example_hpf")))
+case = zero_sequence_standins!(read_case(joinpath(@__DIR__, "data", "two_bus_example_hpf.m")))
 data = harmonic_data(case; harmonics = H)
 
 # the harmonic power flow

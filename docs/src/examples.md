@@ -11,7 +11,7 @@ reproduce.
 |:-------|:------|:---------|
 | `hopf` | harmonic optimal power flow | [`solve_hpf`](@ref), [`solve_hopf`](@ref), voltage dependent magnetising current |
 | `dhhc` | deterministic hosting capacity | [`solve_hhc`](@ref), industrial network and the RTE 1888-bus system |
-| `dhhc_pes_gm` | hosting capacity against IEEE 519 and IEC limits | [`solve_hhc`](@ref), [`transfer_impedances`](@ref) |
+| `dhhc_cables` | hosting capacity against IEEE 519 and IEC limits, overhead lines and cables | [`solve_hhc`](@ref), [`transfer_impedances`](@ref) |
 | `shhc` | stochastic hosting capacity | [`solve_shhc`](@ref), [`solve_shhc_reduced`](@ref), [`solve_shhc_calibrated`](@ref) |
 | `rhhc` | robust hosting capacity | [`solve_rhhc`](@ref), the LineCableModels extension |
 | `rhhc-variants` | robust hosting capacity on physical cable and line data | [`solve_rhhc`](@ref), the LineCableModels extension |

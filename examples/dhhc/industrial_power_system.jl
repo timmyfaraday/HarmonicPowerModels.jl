@@ -4,24 +4,24 @@
 # See http://github.com/timmyfaraday/HarmonicPowerModels.jl                    #
 ################################################################################
 # Deterministic harmonic hosting capacity of the industrial network of: Exact  #
-# Lower Bound for Equitable Harmonic Hosting Capacity (dhhc paper): a section  #
-# of a real-world industrial phase-balanced power system across five voltage   #
-# levels, with four transformers, three cables and four harmonic units, at     #
-# the harmonics 3, 5 and 7, under the four fairness principles.               #
+# Lower Bound for Equitable Harmonic Hosting Capacity (dhhc paper), § III-A:   #
+# a section of a real-world industrial phase-balanced power system across      #
+# five voltage levels, with four transformers, three cables and four harmonic  #
+# units, at the harmonics 3, 5 and 7, under the four fairness principles.      #
 #                                                                              #
-# Paper results: this script runs the model of v0.4.0, in which the           #
-# fundamental is solved first and enters the hosting capacity as data. The    #
-# paper's own set-up (the joint non-linear and second-order cone models, the  #
-# global angle reference, the isolated Kalai-Smorodinsky maxima) and Tables   #
-# III and IV are reproduced by examples/dhhc at tag v0.3.0.                   #
+# Paper results: this script runs the model of v0.4.0, in which the            #
+# fundamental is solved first and enters the hosting capacity as data. The     #
+# paper's own set-up (the joint non-linear and second-order cone models, the   #
+# global angle reference, the isolated Kalai-Smorodinsky maxima) and Tables    #
+# III and IV are reproduced by examples/dhhc at tag v0.3.0.                    #
 #                                                                              #
 # HPM_ANGLE_REFERENCE=global decides the angle of every source relative to the #
-# reference bus, as in the paper; the default decides it relative to the      #
+# reference bus, as in the paper; the default decides it relative to the       #
 # source's own fundamental voltage.                                            #
 #                                                                              #
 # Changes to the input data:                                                   #
-# - The case has no zero-sequence data for its lines and generators, so their #
-#   positive-sequence data stand in at h = 3, as in the paper, see            #
+# - The case has no zero-sequence data for its lines and generators, so their  #
+#   positive-sequence data stand in at h = 3, as in the paper, see             #
 #   `zero_sequence_standins!` in examples/common.jl.                           #
 ################################################################################
 # Authors: Tom Van Acker, Hakan Ergun                                          #
@@ -40,7 +40,7 @@ include(joinpath(@__DIR__, "..", "common.jl"))
 solver = HarmonicPowerModels.JuMP.optimizer_with_attributes(Ipopt.Optimizer, "print_level" => 0)
 
 H    = [1, 3, 5, 7]
-case = zero_sequence_standins!(read_case(hpm_case("industrial_network_hhc")))
+case = zero_sequence_standins!(read_case(joinpath(@__DIR__, "data", "industrial_network_hhc.m")))
 data = harmonic_data(case; harmonics = H)
 
 angle_reference = get(ENV, "HPM_ANGLE_REFERENCE", "local") == "global" ? GlobalAngle() : LocalAngle()

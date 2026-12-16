@@ -47,7 +47,7 @@ include(joinpath(@__DIR__, "..", "common.jl"))
 solver = HarmonicPowerModels.JuMP.optimizer_with_attributes(Ipopt.Optimizer, "print_level" => 0)
 
 H    = [1, 3, 5, 7, 9, 13]
-case = zero_sequence_standins!(read_case(hpm_case("industrial_network_hopf")))
+case = zero_sequence_standins!(read_case(joinpath(@__DIR__, "data", "industrial_network_hopf.m")))
 nbr  = length(case["branch"])            # the xfmr rows follow the branch rows
 
 # the B-H curve of the cores, symmetric through the origin

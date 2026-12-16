@@ -5,7 +5,7 @@
 ################################################################################
 # Deterministic harmonic hosting capacity of the large-scale transmission      #
 # system of: Exact Lower Bound for Equitable Harmonic Hosting Capacity (dhhc   #
-# paper), the RTE 1888-bus system, every load a harmonic unit, for             #
+# paper), § III-B, the RTE 1888-bus system, every load a harmonic unit, for    #
 #   (i)  the individual harmonic voltage limits only (default), and            #
 #   (ii) all limits: individual and total harmonic distortion, root mean       #
 #        square voltage and current (HPM_RTE_INSTANCE=ii, takes hours).        #
@@ -62,7 +62,7 @@
 #    0, and every bus with a generator is a PV bus (the reference stays).      #
 # e) Operating point. The fundamental is an optimal power flow at minimum      #
 #    generation cost. For instance (ii) it runs in a [0.9, 1.05] pu band,      #
-#    while the root mean square voltage limit stays at 1.1 pu: with           #
+#    while the root mean square voltage limit stays at 1.1 pu: with            #
 #    [0.9, 1.1] pu dozens of buses sit at exactly 1.1 pu, which leaves them no #
 #    harmonic headroom.                                                        #
 # f) Generator harmonic model. The source has no short-circuit data, so every  #
@@ -94,7 +94,7 @@
 # Changelog:                                                                   #
 # v0.3.0 - ported from the large-case-journal branch (January to February      #
 #          2025) onto the current data model                                   #
-# v0.4.0 - the fixed-fundamental model of v0.4.0 on a case read by read_case, #
+# v0.4.0 - the fixed-fundamental model of v0.4.0 on a case read by read_case,  #
 #          the paper set-up left to v0.3.0                                     #
 ################################################################################
 
