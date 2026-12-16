@@ -138,7 +138,7 @@ r0(b, h) = real(nominal_models[b].zy(50.0h, ZeroSequence()).z)
 # (b) the driving-point impedance at bus 3
 SCAN    = [h for h in 2:26 if harmonic_sequence(h) != ZeroSequence()]
 scan(m) = (d = source_study(st.case, N; harmonics = [1; SCAN], line_models = m).data;
-           tz = transfer_impedances(d, fp);
+           tz = transfer_impedances(harmonics_only(d), fp);
            (r, s) = (findfirst(==(3), tz.nodes), findfirst(==(sources_by_node(d)[3]), tz.sources));
            Dict(h => abs(tz.Z[h][r, s]) for h in SCAN))
 z_phys, z_scaled = scan(nominal_models), scan(Dict{Int,AbstractLineModel}())

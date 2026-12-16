@@ -678,7 +678,8 @@ end
 
 A generator is in service at the fundamental only. At the harmonics its
 subtransient impedance `rsc √h + j xsc h` is a [`Shunt`](@ref) at its node, and
-`rsc0`, `xsc0` take its place at the triplen harmonics. The impedance comes from
+`rsc0`, `xsc0` take its place at the triplen harmonics, where `xsc0 = Inf`
+takes the shunt out of service, e.g., for a generator behind a delta winding. The impedance comes from
 `gen_sc` (`rsc`, `xsc`, optionally `rsc0`, `xsc0`), or from `gen_imp`, whose
 admittance `gsc + j bsc` is taken as the impedance at the fundamental. A
 generator on a clean bus, one marked `inf = 1` in `gen_imp`, or one without
@@ -708,10 +709,12 @@ function _harmonic_generators!(hb::_HarmonicBuild)
             u0 = _next_unit(hb)
             z1, z0 = zsc
             zh(h, s) = s isa ZeroSequence ? _scale_rx(z0(g), h) : _scale_rx(z1, h)
+            # an infinite impedance, e.g., `xsc0 = Inf`, earths nothing: no shunt at that order
+            earths(h, s) = _is_harm(h, s) && isfinite(abs(zh(h, s)))
             hb.U[u0] = Shunt(; id = u0, name = "$(g.name), subtransient", node = g.node,
-                             g = _per_harmonic((h, s) -> h == 1 ? 0.0 : real(1 / zh(h, s)), hb),
-                             b = _per_harmonic((h, s) -> h == 1 ? 0.0 : imag(1 / zh(h, s)), hb),
-                             status = _status_where(hb, true, _is_harm),
+                             g = _per_harmonic((h, s) -> earths(h, s) ? real(1 / zh(h, s)) : 0.0, hb),
+                             b = _per_harmonic((h, s) -> earths(h, s) ? imag(1 / zh(h, s)) : 0.0, hb),
+                             status = _status_where(hb, true, earths),
                              ext = Dict{Symbol,Any}(:subtransient_of => u))
             push!(terms, UnitCurrent(u0))
         end

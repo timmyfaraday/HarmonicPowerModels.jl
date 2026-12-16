@@ -122,7 +122,7 @@ the harmonics only the harmonic sources drive the network.
 - `nm`: the response model.
 - `sources`: the harmonic sources, in the order of every response.
 - `col`: the column of every free variable.
-- `row`: the row of every constraint.
+- `row`: the row of every constraint with a term, a balance without terms has none.
 - `base`: `A` with the rows that ever moved cleared, and `moved` those rows.
 - `A`, `B`: the system.
 - `columns`: per harmonic coordinate, its columns of `B`, one per source.
@@ -153,13 +153,16 @@ function ResponseSystem(data::NetworkData, fundamental::FundamentalPoint)
                             "the harmonic sources; at the harmonics only they drive the network"))
     used = vec(any(!iszero, lp.A; dims = 1))
     free = findall(j -> !fixed[j] && used[j], eachindex(lp.variables))
-    size(lp.A, 1) == length(free) ||
-        throw(ArgumentError("the response problem has $(size(lp.A, 1)) equations in " *
+    # a node no unit or edge reaches at an order, e.g., behind a delta winding in
+    # the zero sequence, has a balance without terms: `0 = 0`, no equation
+    keep = findall(vec(any(!iszero, lp.A[:, free]; dims = 2)))
+    length(keep) == length(free) ||
+        throw(ArgumentError("the response problem has $(length(keep)) equations in " *
                             "$(length(free)) unknowns, a linear system needs as many of each"))
 
     col = Dict(lp.variables[j] => k for (k, j) in enumerate(free))
-    row = Dict(c => k for (k, c) in enumerate(lp.affine_constraints))
-    A   = lp.A[:, free]
+    row = Dict(lp.affine_constraints[r] => k for (k, r) in enumerate(keep))
+    A   = lp.A[keep, free]
 
     # source `u` drawing a unit current at network index `n`, see `fnct_unit`
     dim     = dimension(data)
@@ -196,7 +199,12 @@ function update_system!(sys::ResponseSystem, data::NetworkData)
         iszero(MOI.constant(c.set)) ||
             throw(ArgumentError("the constraint $k moved off zero, the harmonics hold a source " *
                                 "other than the harmonic sources"))
-        r = sys.row[ref]
+        r = get(sys.row, ref, nothing)
+        if r === nothing                                            # a balance without terms
+            any(v -> haskey(sys.col, v), (v for (_, v) in JuMP.linear_terms(c.func))) &&
+                throw(ArgumentError("the constraint $k gained terms, the data changed the shape of the model"))
+            continue
+        end
         haskey(sys.moved, r) || (sys.base[r, :] .= 0.0)
         sys.moved[r] = Pair{Int,Float64}[_column(sys, v, k) => a for (a, v) in JuMP.linear_terms(c.func)
                                           if haskey(sys.col, v) || !JuMP.is_fixed(v)]

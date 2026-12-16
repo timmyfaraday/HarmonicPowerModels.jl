@@ -104,3 +104,32 @@ flat_responses(resp) = reduce(vcat, [vcat((r.response[c] for c in sort!(collect(
         end
     end
 end
+
+@testset "a bus behind a delta winding is out of reach of the zero sequence" begin
+    # the condensers at buses 11 and 13 of the IEEE 30-bus system behind their delta
+    # windings, branches 9-11 and 12-13: neither earths, so at h = 3 both buses are
+    # out of reach, their balance without terms and their voltage zero
+    case = zero_sequence_standins!(read_case(hpm_case("30bus_network_hhc")))
+    case["gen_sc"] = [Dict{String,Any}("rsc" => 0.0025, "xsc" => 0.05, "rsc0" => 0.0025, "xsc0" => 0.05)
+                      for _ in case["gen"]]
+    for g in (5, 6)
+        case["gen_sc"][g]["rsc0"], case["gen_sc"][g]["xsc0"] = 0.0, Inf
+    end
+    for b in (19, 22)
+        case["branch"][b]["vg"], case["branch"][b]["gnd1"], case["branch"][b]["gnd2"] = "Yd11", 1, 0
+    end
+    data = quiet(() -> harmonic_data(case; harmonics = [1, 3, 5]))
+    hd   = harmonics_only(data)
+    at3  = only(n for n in nw_ids(hd) if harmonic_order(hd, n) == 3)
+    subtransient(g) = only(u for u in values(units(network(hd))) if u isa Shunt && get(u.ext, :subtransient_of, 0) == g)
+    for g in (5, 6)
+        u = subtransient(only(k for (k, x) in units(network(data)) if x isa Generator && x.ext[:source_id] == g))
+        @test !nw_value(dimension(hd), u.status, at3)
+    end
+
+    sys = ResponseSystem(hd, fundamental_point(data, OPTIMIZER))
+    @test size(sys.A, 1) == size(sys.A, 2)
+    tz = transfer_impedances(sys)
+    @test all(iszero, tz.Z[3][findfirst(==(11), tz.nodes), :])
+    @test any(!iszero, tz.Z[5][findfirst(==(11), tz.nodes), :])
+end
