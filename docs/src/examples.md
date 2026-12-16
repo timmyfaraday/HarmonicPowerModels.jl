@@ -51,7 +51,10 @@ julia --project=examples/shhc examples/shhc/equivalence_of_the_methods.jl
 
 | Subsection | Script | Problems |
 |:-----------|:-------|:---------|
-| Risk factor | `risk_factor.jl` | the Cantelli and Gaussian bounds against the exact quantile |
+| Zero-sequence harmonics and transformer earthing | `zero_sequence_and_earthing.jl` | [`solve_rhhc`](@ref) without recombination, five earthing variants, [`register_lines`](@ref) |
+| Harmonics with uncertain current angles | `risk_factor.jl` | the Cantelli and Gaussian bounds against the exact quantile |
+| | `network_models.jl` | [`solve_rhhc`](@ref) for the network models (i) to (iv), with the computational tractability |
+| | `frequency_scaling.jl` | the physical lines against the scaling of their 50 Hz parameters |
 
 The scripts that run long, e.g., the RTE system or the Monte Carlo studies,
 read their size from environment variables named in their headers.

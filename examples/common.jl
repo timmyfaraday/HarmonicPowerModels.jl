@@ -12,6 +12,7 @@
 #          the source column of a study, source_study, by count or by bus      #
 #          the converter angle tables, the operating point by optimal power    #
 #          flow and the reduced hosting capacity of the shhc and rhhc papers   #
+#          the dispatch, windings and nominal lines of the rhhc studies        #
 ################################################################################
 
 using HarmonicPowerModels
@@ -212,3 +213,79 @@ function reduced_hosting(st, kinds::AbstractDict; prob = 0.95, samples = 20_000,
     end
     return res
 end
+
+"""
+    dispatch!(case, fp, source)
+
+Write the generator setpoints of `fp`, the operating point of the case `source`
+at the fundamental, into the `gen` rows of `case`, an edit of `source` with the
+same generators: `Pg`, `Qg` [MW, MVAr] and `Vg` [pu], and the voltage of their
+buses, `Vm` [pu] and `Va` [deg], at which the power flow holds a PV or reference
+node. A power flow of the edited network then keeps the dispatch of `source`.
+"""
+function dispatch!(case, fp, source)
+    data = harmonic_data(source; harmonics = [1])
+    for (u, g) in units(network(data))
+        g isa Generator && haskey(fp.i_unit, u) || continue
+        row = case["gen"][g.ext[:source_id]]
+        v   = fp.v[g.node]
+        S   = v * conj(fp.i_unit[u]) * case["baseMVA"]
+        row["Pg"], row["Qg"], row["Vg"] = real(S), imag(S), abs(v)
+        bus = case["bus"][findfirst(b -> Int(b["bus_i"]) == Int(row["bus"]), case["bus"])]
+        bus["Vm"], bus["Va"] = abs(v), rad2deg(angle(v))
+    end
+    return case
+end
+
+"""
+    windings!(case, table)
+
+Write the vector group and the earthing of the transformer branches of `table`,
+`branch => (vg, gnd1, gnd2, re1, re2)`, into the branch rows of `case`: the
+vector group, e.g., `"Yd11"`, whether the star of each side is earthed (1) or
+not (0), and the earthing resistance of each side [Ω], in per unit on the base
+of its bus.
+"""
+function windings!(case, table)
+    zbase(i) = case["bus"][findfirst(b -> Int(b["bus_i"]) == Int(i), case["bus"])]["baseKV"]^2 / case["baseMVA"]
+    for (b, (vg, gnd1, gnd2, re1, re2)) in table
+        row = case["branch"][b]
+        row["vg"], row["gnd1"], row["gnd2"] = vg, gnd1, gnd2
+        row["re1"], row["xe1"] = re1 / zbase(row["fbus"]), 0.0
+        row["re2"], row["xe2"] = re2 / zbase(row["tbus"]), 0.0
+    end
+    return case
+end
+
+"""
+    nominal_fundamental!(case, lines)
+
+Write the positive-sequence π-section of the [`UncertainLines`](@ref) `lines`
+at the nominal point and the fundamental into the branch rows of `case`, its
+series conductance aside, as a branch row has none.
+"""
+function nominal_fundamental!(case, lines)
+    for (b, model) in lines.lines(nominal_point(lines.box))
+        row = case["branch"][b]
+        row["r"], row["x"], _, row["b"] = line_parameters(model, row, 1, PositiveSequence())
+    end
+    return case
+end
+
+"the [`UncertainLines`](@ref) `lines` held at their nominal point: a box of zero width"
+function nominal_lines(lines)
+    box = lines.box
+    return UncertainLines(ParameterBox(box.names, box.nominal, box.nominal, box.nominal, box.scale), lines.lines)
+end
+
+"""
+    nominal_capacity(data, fp, angles, lines, optimizer; moments, bound, kwargs...)
+
+The stochastic hosting capacity of `data` at the nominal point of the
+[`UncertainLines`](@ref) `lines`, by the robust method on a box of zero width:
+[`solve_rhhc`](@ref) without background points, vertices or corners. `fp` is
+the operating point and `angles` the [`AngleUncertainty`](@ref) of the units.
+"""
+nominal_capacity(data, fp, angles, lines, optimizer; moments, bound, kwargs...) =
+    solve_rhhc(RobustSetup(data, fp, angles, nominal_lines(lines); moments, bound), optimizer;
+               nbackground = 0, vertices = false, corners = false, kwargs...)
