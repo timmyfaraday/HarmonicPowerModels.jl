@@ -20,11 +20,11 @@
 # Paper results: examples/shhc at tag v0.3.0.                                  #
 #                                                                              #
 # Changes to the input data: data/ieee30_inductive.m and                       #
-# data/ieee30_inductive_cables_mv.m are data/30bus_network_shhc_pv.m without   #
-# line charging, and the latter with the 33 kV lines as cables, see their      #
-# headers. Each has its own operating point, an optimal power flow with the    #
-# buses in [0.94, 1.05] pu and the reactive limits of every generator lifted,  #
-# see `operating_point`.                                                       #
+# data/ieee30_inductive_cables_mv.m are the IEEE 30-bus system of the paper    #
+# (30bus_network_shhc_pv.m at tag v0.3.0) without line charging, and the       #
+# latter with the 33 kV lines as cables, see their headers. Each has its own   #
+# operating point, an optimal power flow with the buses in [0.94, 1.05] pu and #
+# the reactive limits of every generator lifted, see `operating_point`.        #
 ################################################################################
 # Authors: Tom Van Acker                                                       #
 ################################################################################

@@ -19,10 +19,11 @@
 # Output: the table, also in output/equivalence.csv.                           #
 # Paper results: examples/shhc at tag v0.3.0.                                  #
 #                                                                              #
-# Changes to the input data: data/ieee30_inductive.m is                        #
-# data/30bus_network_shhc_pv.m without line charging, see its header. The      #
-# operating point is an optimal power flow with the buses in [0.94, 1.05] pu   #
-# and the reactive limits of every generator lifted, see `operating_point`.    #
+# Changes to the input data: data/ieee30_inductive.m is the IEEE 30-bus        #
+# system of the paper (30bus_network_shhc_pv.m at tag v0.3.0) without line     #
+# charging, see its header. The operating point is an optimal power flow with  #
+# the buses in [0.94, 1.05] pu and the reactive limits of every generator      #
+# lifted, see `operating_point`.                                               #
 ################################################################################
 # Authors: Tom Van Acker                                                       #
 ################################################################################
