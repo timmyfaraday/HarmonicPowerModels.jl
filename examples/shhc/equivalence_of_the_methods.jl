@@ -15,7 +15,7 @@
 #      reduced hosting capacity at the mean angles, and with the empirical     #
 #      risk factor against the exact 95 % quantile.                            #
 # The reduced program is solved with Clarabel, the full one with Ipopt. The    #
-# script runs for about half an hour, nearly all of it in the full programs.   #
+# script runs for about half an hour.                                          #
 #                                                                              #
 # Output: the table, also in output/equivalence.csv.                           #
 # Paper results: examples/shhc at tag v0.3.0.                                  #
