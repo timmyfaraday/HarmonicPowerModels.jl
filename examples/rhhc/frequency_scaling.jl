@@ -61,6 +61,8 @@ using Clarabel, Ipopt, Printf
 
 include(joinpath(@__DIR__, "..", "common.jl"))
 
+rhhc_session!()
+
 const JuMP = HarmonicPowerModels.JuMP
 
 ipopt = JuMP.optimizer_with_attributes(Ipopt.Optimizer, "print_level" => 0, "sb" => "yes")

@@ -13,6 +13,8 @@
 #          the converter angle tables, the operating point by optimal power    #
 #          flow and the reduced hosting capacity of the shhc and rhhc papers   #
 #          the dispatch, windings and nominal lines of the rhhc studies        #
+#          the log of the rhhc studies without the LineCableModels warning on  #
+#          merged metals                                                       #
 ################################################################################
 
 using HarmonicPowerModels
@@ -270,6 +272,38 @@ function nominal_fundamental!(case, lines)
         row["r"], row["x"], _, row["b"] = line_parameters(model, row, 1, PositiveSequence())
     end
     return case
+end
+
+"""
+    QuietMetals(logger)
+
+`logger` without the warning LineCableModels repeats at every line computation
+of a conductor of two metals, e.g., the steel core of an overhead line, that it
+merges metals of different relative permeability. Every other message passes.
+"""
+struct QuietMetals{L<:Base.CoreLogging.AbstractLogger} <: Base.CoreLogging.AbstractLogger
+    logger::L
+end
+
+Base.CoreLogging.min_enabled_level(q::QuietMetals) = Base.CoreLogging.min_enabled_level(q.logger)
+Base.CoreLogging.shouldlog(q::QuietMetals, args...) = Base.CoreLogging.shouldlog(q.logger, args...)
+Base.CoreLogging.catch_exceptions(q::QuietMetals) = Base.CoreLogging.catch_exceptions(q.logger)
+function Base.CoreLogging.handle_message(q::QuietMetals, level, message, args...; kwargs...)
+    occursin("merges metals of different relative permeability", string(message)) && return nothing
+    return Base.CoreLogging.handle_message(q.logger, level, message, args...; kwargs...)
+end
+
+"""
+    rhhc_session!()
+
+Set this Julia session up for the rhhc studies: one linear algebra thread, as
+the matrices are small and its threads only compete with the parallel searches
+of the method, and the log of [`QuietMetals`](@ref).
+"""
+function rhhc_session!()
+    HarmonicPowerModels.LinearAlgebra.BLAS.set_num_threads(1)
+    Base.CoreLogging.global_logger(QuietMetals(Base.CoreLogging.global_logger()))
+    return nothing
 end
 
 "the [`UncertainLines`](@ref) `lines` held at their nominal point: a box of zero width"
