@@ -238,6 +238,7 @@ const NOM_EXEMPT = Set([("docs/src/manual/nomenclature.md", "loss"),         # a
                         [("src/io/case.jl", n) for n in ("baseMVA", "angmin", "angmax", "cost")]...,
                         [("src/io/harmonic_data.jl", n) for n in ("baseMVA", "angmin", "angmax", "vg")]...,
                         [("test/harmonic_data.jl", n) for n in ("baseMVA", "cost", "vg", "gs", "bs", "tr", "ti")]...,
+                        ("ext/HarmonicPowerModelsLineCableModelsExt/register.jl", "baseMVA"),   # reads a case
                         # the data page documents the case and its column names
                         [("docs/src/data.md", n) for n in ("baseMVA", "vg")]...])
 
