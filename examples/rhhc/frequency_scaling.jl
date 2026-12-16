@@ -11,8 +11,9 @@
 # to 25, exact moments and the Gaussian risk factor at ε = 0.05, against the   #
 # scaling rule of the lumped line, the resistance times √h and the reactance   #
 # and susceptance times h, applied to its nominal 50 Hz π-sections:            #
-#   (a) the series resistance and reactance per unit length of a 500 mm²       #
-#       cable (branch 17) and a Lion line (branch 1) at the nominal point,     #
+#   (a) the series resistance and reactance of the exact π-section over the    #
+#       full route, i.e., z l sinh(γl)/(γl), of a 500 mm² cable (branch 17)    #
+#       and a Lion line (branch 1) at the nominal point,                       #
 #       physical relative to the rule, from h = 1 to 25 in steps of 0.25, and  #
 #       the zero-sequence resistance at h = 15 relative to h = 1,              #
 #   (b) the driving-point impedance at bus 3, physical and scaled, at the      #
@@ -124,16 +125,23 @@ factor = UncertainLines(factor_box,
 
 magnitudes(res) = res["solution"]["i_unit_magn"]
 
-# (a) the series resistance and reactance per unit length, physical relative to the rule
+# (a) the series resistance and reactance of the exact π-section over the full
+# route, physical relative to the rule
+function series(b, h, seq)
+    m  = nominal_models[b]
+    zy = m.zy(50.0h, seq)
+    gl = sqrt(zy.z * zy.y) * m.length
+    return zy.z * m.length * sinh(gl) / gl
+end
 branch_rows = Any[]
 for h in 1.0:0.25:25.0
     ratios = map((17, 1)) do b
-        z1, zh = nominal_models[b].zy(50.0, PositiveSequence()).z, nominal_models[b].zy(50h, PositiveSequence()).z
+        z1, zh = series(b, 1.0, PositiveSequence()), series(b, h, PositiveSequence())
         (real(zh) / (real(z1) * sqrt(h)), imag(zh) / (imag(z1) * h))
     end
     push!(branch_rows, (h, ratios[1]..., ratios[2]...))
 end
-r0(b, h) = real(nominal_models[b].zy(50.0h, ZeroSequence()).z)
+r0(b, h) = real(series(b, h, ZeroSequence()))
 
 # (b) the driving-point impedance at bus 3
 SCAN    = [h for h in 2:26 if harmonic_sequence(h) != ZeroSequence()]
@@ -157,7 +165,7 @@ check_s = posterior_check(rs, magnitudes(rob_s); n = 1024)
 check_f = posterior_check(rs, magnitudes(rob_f); n = 1024)
 
 # RESULTS ######################################################################
-println("(a) physical relative to the rule R √h, X h, positive sequence")
+println("(a) exact π-section, physical relative to the rule R √h, X h, positive sequence")
 @printf("%6s %8s %8s %8s %8s\n", "h", "R cable", "X cable", "R line", "X line")
 for row in branch_rows
     isinteger(row[1]) && @printf("%6.2f %8.4f %8.4f %8.4f %8.4f\n", row...)
