@@ -17,7 +17,7 @@
 # reported, so that Julia's compilation is excluded; a third run reuses the    #
 # cached basis. The cardinality |K| of the basis is reported.                  #
 #                                                                              #
-# Output: the table, also in output/tractability.csv.                          #
+# Output: the table, text in the paper, also in output/tractability.csv.       #
 # Paper results: examples/shhc at tag v0.3.0. v0.4.0 solves the cone programs  #
 # with Clarabel, the paper with Mosek.                                         #
 #                                                                              #
@@ -100,11 +100,7 @@ for (study, net, N, pop, nh, t) in rows
             t.wall, t.solver, t.cached, t.solves, t.status)
 end
 
-output = mkpath(joinpath(@__DIR__, "output"))
-open(joinpath(output, "tractability.csv"), "w") do io
-    println(io, "study,network,N,population,H,K,wall_s,solver_s,cached_s,solves,status")
-    for (study, net, N, pop, nh, t) in rows
-        println(io, join((study, net, N, pop, nh, t.K, @sprintf("%.3f", t.wall), @sprintf("%.4f", t.solver),
-                          @sprintf("%.3f", t.cached), t.solves, t.status), ","))
-    end
-end
+write_csv(@__DIR__, "tractability.csv",
+          ("study", "network", "N", "population", "H", "K", "wall_s", "solver_s", "cached_s", "solves", "status"),
+          ((study, net, N, pop, nh, t.K, @sprintf("%.3f", t.wall), @sprintf("%.4f", t.solver), @sprintf("%.3f", t.cached),
+            t.solves, t.status) for (study, net, N, pop, nh, t) in rows))

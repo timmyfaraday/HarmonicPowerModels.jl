@@ -1,0 +1,7 @@
+network,population,arithmetic_1e-3pu,quantile95_1e-3pu,mean_angle_1e-3pu,iec_1e-3pu
+base,diode,3.7834,4.0396,4.0193,8.8481
+base,thyristor,3.7834,4.5784,4.0193,8.8481
+base,mix,3.7834,5.9343,7.6229,8.8481
+cables at mv,diode,3.0689,4.1976,5.1249,9.6772
+cables at mv,thyristor,3.0689,4.6263,5.1249,9.6772
+cables at mv,mix,3.0689,5.6676,7.7988,9.6772

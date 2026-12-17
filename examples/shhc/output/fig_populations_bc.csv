@@ -1,0 +1,49 @@
+network,population,h,exponent,iec_exponent
+base,diode,5,1.0069,1.4
+base,diode,7,1.0122,1.4
+base,diode,11,1.0274,2.0
+base,diode,13,1.0362,2.0
+base,diode,17,1.0595,2.0
+base,diode,19,1.0703,2.0
+base,diode,23,1.0937,2.0
+base,diode,25,1.1014,2.0
+base,thyristor,5,1.0177,1.4
+base,thyristor,7,1.0416,1.4
+base,thyristor,11,1.0844,2.0
+base,thyristor,13,1.1232,2.0
+base,thyristor,17,1.1894,2.0
+base,thyristor,19,1.2292,2.0
+base,thyristor,23,1.2990,2.0
+base,thyristor,25,1.3130,2.0
+base,mix,5,1.0999,1.4
+base,mix,7,1.3841,1.4
+base,mix,11,1.4245,2.0
+base,mix,13,1.1911,2.0
+base,mix,17,1.1435,2.0
+base,mix,19,1.1379,2.0
+base,mix,23,1.1709,2.0
+base,mix,25,1.1886,2.0
+cables at mv,diode,5,1.0058,1.4
+cables at mv,diode,7,1.0100,1.4
+cables at mv,diode,11,1.0466,2.0
+cables at mv,diode,13,1.1428,2.0
+cables at mv,diode,17,1.1550,2.0
+cables at mv,diode,19,1.2019,2.0
+cables at mv,diode,23,1.4246,2.0
+cables at mv,diode,25,1.3897,2.0
+cables at mv,thyristor,5,1.0179,1.4
+cables at mv,thyristor,7,1.0435,1.4
+cables at mv,thyristor,11,1.1091,2.0
+cables at mv,thyristor,13,1.2125,2.0
+cables at mv,thyristor,17,1.2796,2.0
+cables at mv,thyristor,19,1.2885,2.0
+cables at mv,thyristor,23,1.3163,2.0
+cables at mv,thyristor,25,1.3270,2.0
+cables at mv,mix,5,1.1093,1.4
+cables at mv,mix,7,1.4329,1.4
+cables at mv,mix,11,1.4692,2.0
+cables at mv,mix,13,1.2948,2.0
+cables at mv,mix,17,1.2324,2.0
+cables at mv,mix,19,1.2924,2.0
+cables at mv,mix,23,1.5448,2.0
+cables at mv,mix,25,1.4880,2.0
