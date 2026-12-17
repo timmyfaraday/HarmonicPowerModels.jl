@@ -188,9 +188,14 @@ The method is the problem's: a deterministic problem writes the sum as it is,
 
 a stochastic one a chance constraint on it, see
 [`StochasticHostingCapacityProblem`](@ref).
+
+Both sides are divided by a positive `rhs` that is data, as the limits of one
+network can lie orders of magnitude apart, e.g., the current limits of a line
+without a rating and of a small transformer, on which a conic solver stalls.
 """
 function _limit_sum_sq!(nm::NetworkModel, name::Symbol, key, xs, rhs; nw::Int)
-    constrain!(nm, name, key, JuMP.@build_constraint(_sum_sq(nm, xs) <= rhs); nw)
+    s = rhs isa Real && rhs > 0 ? 1 / rhs : 1.0
+    constrain!(nm, name, key, JuMP.@build_constraint(s * _sum_sq(nm, xs) <= s * rhs); nw)
 
     return nothing
 end
