@@ -53,14 +53,15 @@
 # The other differences are small:                                             #
 # - Table I: the paper cites its values from a handbook, they are printed next #
 #   to those of the first three cores here.                                    #
-# - Table VII: the objective is the distortion at bus 6, which does not        #
-#   determine the fundamental reactive power of the filter, and the harmonic   #
-#   powers are zero up to the tolerance of the solver.                         #
-# - Table VIII: all harmonic voltages are zero, as in the paper, but the       #
-#   filter needs about 640 A for its harmonic currents alone, above its rating #
-#   of 600 A in Table IV. THE RATING IS NOT ENFORCED HERE. With magnetizing    #
-#   current it carries 738 A, as the objective leaves its fundamental reactive #
-#   power free. The script prints both currents.                               #
+# - Tables VII and VIII: THE FILTER IS HELD TO ITS RATING of 600 A in Table    #
+#   IV, as the root mean square current over the fundamental and the           #
+#   harmonics. The paper lists the rating but does not enforce it: its         #
+#   equation (47) limits the current of the branches only. The harmonic        #
+#   currents of the loads alone need about 640 A for the zero harmonic         #
+#   voltages of its Table VIII. At 600 A the total harmonic distortion at bus  #
+#   6 is 0.06 %, against 1.4 % without the filter. The fundamental reactive    #
+#   power of the filter, about 2 A in the paper, is then practically zero: it  #
+#   would take up part of the rating.                                          #
 # The fundamental voltages are those of the paper in Tables V, VI and VIII.    #
 #                                                                              #
 # Changes to the input data:                                                   #
@@ -125,6 +126,10 @@ function fixed_capacitors!(data)
     end
     return data
 end
+
+# the filter at bus 6, rated 600 A at 690 V in Table IV, in pu, see the header
+rated = 600.0
+case["filter"][1]["c_rating"] = rated * sqrt(3) * only(b["baseKV"] for b in case["bus"] if b["bus_i"] == 6) / (1e3 * case["baseMVA"])
 
 unfiltered = delete!(deepcopy(case), "filter")
 data_1     = harmonic_data(unfiltered; harmonics = H, excitations = cores, magnetising)
@@ -202,7 +207,6 @@ write_csv(@__DIR__, "tab_3.csv", ["bus"; "p_mw"; "q_mvar"; ["r_$(h)_percent" for
            [["sum"; sum(l[2] for l in loads); sum(l[3] for l in loads); fill("", length(hh))]]])
 
 # Table IV: the external system and the filter, rated 600 A at 690 V
-rated = 600.0
 s_max = sqrt(3) * v_base[6] * rated / 1e3
 units_4 = [("external system (gen.)", 1, Inf, Inf, Inf), ("filter", 6, s_max, s_max, rated)]
 println("\nTable IV: external system generator and filter data\nunit                    bus  Pmax [MW]  Qmax [Mvar]  I rated [A]")
@@ -257,10 +261,10 @@ tab_7 = [(name, q, [-nw_solution(res, index[h])["unit"][unit_of_type(res, "Activ
 foreach(((name, q, x),) -> println(rpad(name, 6), uppercase(q), " ", join(@sprintf("%12.2e", y) for y in x)), tab_7)
 write_csv(@__DIR__, "tab_7.csv", ["magnetizing_current"; "power"; ["h_$h" for h in H]], [[name; q; x] for (name, q, x) in tab_7])
 
-# Table VIII: case 2, and the current the filter needs for it, above its rating
+# Table VIII: case 2, and the current of the filter, at its rating
 for (name, res) in (("with", case_2), ("without", case_wo))
     f = [nw_solution(res, index[h])["unit"][unit_of_type(res, "ActiveFilter")] for h in H]
-    @printf("\nactive filter, %s magnetizing current: %.0f A root mean square, rated %.0f A, not enforced\n", name,
+    @printf("\nactive filter, %s magnetizing current: %.0f A root mean square, rated %.0f A\n", name,
             sqrt(sum(abs2(phasor(g, "i_unit")) for g in f)) * 1e5 / (sqrt(3) * v_base[6]), rated)
 end
 bus_voltages("tab_8.csv", "Table VIII: case 2, bus voltages [pu/°]", case_2)
