@@ -8,9 +8,11 @@
 # Changelog:                                                                   #
 # v0.4.0 - the bounds of a chance constraint as types, from v0.3.0             #
 #          cantelli_lambda, gaussian_lambda and risk_factor (D6)               #
+#          a factor per limit, LimitFactors, from the empirical factors of     #
+#          v0.3.0                                                              #
 ################################################################################
 
-export AbstractChanceBound, CantelliBound, GaussianBound, risk_factor
+export AbstractChanceBound, CantelliBound, GaussianBound, LimitFactors, risk_factor
 
 """
     AbstractChanceBound
@@ -49,11 +51,39 @@ struct GaussianBound <: AbstractChanceBound
 end
 
 """
-    risk_factor(bound)
+    LimitFactors(factors)
 
-The factor `λ` of a chance bound, see [`AbstractChanceBound`](@ref).
+A factor `λ ≥ 0` of its own for every limit, `factors[(name, key)]`, e.g., the
+`"factors"` of [`solve_shhc_calibrated`](@ref), which an uncalibrated model,
+e.g., [`solve_shhc`](@ref), then holds its limits by. It has no single factor,
+so the robust problem, which needs one, does not take it.
+"""
+struct LimitFactors <: AbstractChanceBound
+    factors::Dict{Tuple{Symbol,Any},Float64}
+
+    function LimitFactors(factors::AbstractDict)
+        all(λ -> isfinite(λ) && λ >= 0, values(factors)) ||
+            throw(ArgumentError("the factor of a limit is finite and not negative"))
+        return new(Dict{Tuple{Symbol,Any},Float64}(factors))
+    end
+end
+
+"""
+    risk_factor(bound)
+    risk_factor(bound, name, key)
+
+The factor `λ` of a chance bound, see [`AbstractChanceBound`](@ref), and the
+one it holds the limit `name`, `key` by, the same for every limit but for
+[`LimitFactors`](@ref).
 """
 function risk_factor end
+
+risk_factor(b::AbstractChanceBound, ::Symbol, key) = risk_factor(b)
+
+function risk_factor(b::LimitFactors, name::Symbol, key)
+    haskey(b.factors, (name, key)) || throw(ArgumentError("the limit $name, $key has no factor"))
+    return b.factors[(name, key)]
+end
 
 risk_factor(b::CantelliBound) = sqrt((1 - b.ε) / b.ε)
 risk_factor(b::GaussianBound) = Distributions.quantile(Distributions.Normal(), 1 - b.ε)

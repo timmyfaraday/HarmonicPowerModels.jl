@@ -282,7 +282,7 @@ function solve_shhc_reduced(data::NetworkData, optimizer, fundamental::Fundament
     limits = limit_moments(limit_responses(hd, fundamental), moments, setup, angles)
 
     return first(_solve_reduced(_orders(hd), _sources_per_harmonic(hd), limits,
-                                fill(risk_factor(bound), length(limits)), optimizer))
+                                [risk_factor(bound, l.name, l.key) for l in limits], optimizer))
 end
 
 ################################################################################

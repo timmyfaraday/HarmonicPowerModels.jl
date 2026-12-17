@@ -73,7 +73,7 @@ function _limit_sum_sq!(nm::NetworkModel{P,F}, name::Symbol, key, xs, rhs; nw::I
         constrain!(nm, :cstr_lim_lifting, (label, l), JuMP.@build_constraint(w[l] == w_l); nw)
     end
 
-    λ  = risk_factor(setup.bound)
+    λ  = risk_factor(setup.bound, name, key)
     s  = rhs > 0 ? 1 / rhs : 1.0
     σ² = JuMP.@expression(nm.model, sum(setup.basis.sp2[l] * w[l]^2 for l in keys(w) if l != 1; init = 0.0))
     constrain!(nm, name, key, JuMP.@build_constraint(w[1] <= rhs); nw)

@@ -87,6 +87,13 @@ end
         @test risk_factor(GaussianBound(0.05)) ≈ 1.6448536269514722
         @test_throws ArgumentError CantelliBound(0.0)
         @test_throws ArgumentError GaussianBound(1.0)
+
+        # a factor per limit, and one for every limit under the other bounds
+        own = LimitFactors(Dict((:cstr_node_ihd, (3, 5)) => 1.2))
+        @test risk_factor(own, :cstr_node_ihd, (3, 5)) == 1.2
+        @test risk_factor(CantelliBound(0.10), :cstr_node_ihd, (3, 5)) ≈ 3.0
+        @test_throws ArgumentError risk_factor(own, :cstr_node_ihd, (3, 7))
+        @test_throws ArgumentError LimitFactors(Dict((:cstr_node_ihd, (3, 5)) => -1.0))
     end
 
     @testset "the exact moments of squared magnitudes" begin

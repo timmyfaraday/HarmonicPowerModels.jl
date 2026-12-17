@@ -37,6 +37,7 @@ the squared magnitudes. It takes the moments of the squared quantities from an
 
 [`solve_shhc_calibrated`](@ref) replaces the chance bound of every limit by an
 empirical factor, calibrated on samples of the angles to the `(1 − ε)` quantile.
+[`LimitFactors`](@ref) holds the limits of the other models by these factors.
 
 A point mass, i.e., a support of zero width per source, gives the deterministic
 capacity at those angles, which is how the examples compute it for many

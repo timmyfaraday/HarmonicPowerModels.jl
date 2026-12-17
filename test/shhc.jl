@@ -153,5 +153,12 @@ shhc_square(setup::PCESetup, v) = galerkin_product(setup.basis, real(v), real(v)
         @test cal["iterations"] >= 1
         @test all(λ -> 0 <= λ <= risk_factor(bound) + 1e-6, values(cal["factors"]))
         @test cal["objective"] >= red["objective"] * (1 - 1e-6)
+
+        # by the factors of the calibration, the two models are one again
+        own      = LimitFactors(cal["factors"])
+        full_own = solve_shhc(data, OPTIMIZER, fp, spread; principle = AbsoluteEquality(), bound = own)
+        red_own  = solve_shhc_reduced(data, CONIC, fp, spread; bound = own)
+        @test full_own["objective"] ≈ cal["objective"] rtol = 1e-4
+        @test red_own["objective"] ≈ cal["objective"] rtol = 1e-6
     end
 end
