@@ -10,26 +10,40 @@
 #   (ii) all limits: individual and total harmonic distortion, root mean       #
 #        square voltage and current (HPM_RTE_INSTANCE=ii, takes hours).        #
 #                                                                              #
-# Paper results: this script runs the model of v0.4.0, in which the            #
-# fundamental is solved first and enters the hosting capacity as data. The     #
-# paper's own set-up (its generator model, global angles, unscaled bus         #
-# shunts, no bus coupler merge) and an analysis of every difference with the   #
-# published table are in examples/dhhc at tag v0.3.0.                          #
+# The tables are printed and go to output/, the figures with the data they are #
+# drawn from:                                                                  #
+# - Table V, objective, hosting capacity Ξ and time under every fairness       #
+#   principle, in tab_5_i.csv and tab_5_ii.csv,                                #
+# - Fig. 4, the currents of instance (i), in fig_4.pdf and fig_4.csv,          #
+# - Fig. 5, the currents of instance (ii), in fig_5.pdf and fig_5.csv,         #
+# - Fig. 6, the voltage at bus 127, in fig_6.pdf and fig_6.csv,                #
+# - Fig. 7, the impedance at bus 127, in fig_7.pdf and fig_7.csv, and          #
+# - Fig. 8, the average voltage, in fig_8.pdf and fig_8.csv.                   #
+# Figs. 4 and 6 to 8 are those of instance (i).                                #
+#                                                                              #
+# Paper results. Instance (i) follows the paper closely but not exactly: the   #
+# objective values are 12.76 against 13.07 under absolute equality, 629.32     #
+# against 630.02 under maximum efficiency, 0.04 under maximin and 0.28 against #
+# 0.31 under Kalai-Smorodinsky bargaining, where Ξ is 24.58 against 24.61. The #
+# Ξ of maximin, 429.89 against 305.91, is not determined by its objective, as  #
+# many allocations share the same smallest current. Figs. 4, 6 and 8 show the  #
+# pattern of the paper. Fig. 7 does not: no bus of the system has the          #
+# impedance of the paper in any generator and shunt model tried, whereas the   #
+# impedance here explains the voltage of Fig. 6 at bus 127, in the paper too,  #
+# i.e., the peak at the order 43 and the dip at the order 32 under absolute    #
+# equality.                                                                    #
 #                                                                              #
 # Settings, as environment variables:                                          #
 # - HPM_RTE_INSTANCE: "i" (default) or "ii".                                   #
+# - HPM_RTE_SETUP: "paper" (default) or "physical", see k). The files of the   #
+#   physical set-up have names that end in _physical.                          #
 # - HPM_RTE_HMAX: the highest harmonic, 50 by default, e.g., 7 for a quick     #
-#   check of the set-up.                                                       #
-# - HPM_RTE_VECTOR_GROUP: "paper", "secondary" or both (default), see g).      #
-# - HPM_RTE_PRINCIPLES: a subset of "ae,me,mm,ks", default "ae,me,mm".         #
-#   Kalai-Smorodinsky bargaining needs the exact maximum of every unit on its  #
-#   own, i.e., one maximum efficiency solve per unit, about 1000 here, which   #
-#   takes many hours. Add "ks" to run it.                                      #
-# - HPM_RTE_COUPLER_ZMAX: the bus coupler threshold of c), 1e-4 pu by default, #
-#   0 keeps every coupler.                                                     #
-# - HPM_ANGLE_REFERENCE=global decides the angle of every unit relative to the #
-#   reference bus, as in the paper. The default is the unit's own fundamental  #
-#   voltage.                                                                   #
+#   check of the set-up. The files then have names that end in, e.g., _h7.     #
+# - HPM_RTE_VECTOR_GROUP: "paper" (default) or "secondary", see g). The files  #
+#   of the latter have names that end in _secondary.                           #
+# - HPM_RTE_PRINCIPLES: a subset of "ae,me,mm,ks", by default all four for     #
+#   instance (i) and the "ae,me" of the paper for instance (ii). Under "ks"    #
+#   instance (ii) takes one maximum efficiency solve per unit, i.e., 1000.     #
 # - HPM_SOC_SOLVER: "clarabel" (default), "gurobi" or "mosek". Gurobi and      #
 #   Mosek need a licence.                                                      #
 #                                                                              #
@@ -54,8 +68,8 @@
 #    per-bus bands of the source, which range from 0.66 to 1.5 pu.             #
 # b) Branches. The off-nominal transformer ratios are set to 1 and the phase   #
 #    shifts to 0.                                                              #
-# c) Bus couplers. Lines with a series impedance below HPM_RTE_COUPLER_ZMAX    #
-#    (1e-4 pu, against up to 0.73 pu elsewhere) are removed and their buses    #
+# c) Bus couplers, physical set-up only. Lines with a series impedance below   #
+#    1e-4 pu, against up to 0.73 pu elsewhere, are removed and their buses     #
 #    merged, as they make the model badly scaled. A merged bus carries the sum #
 #    of the loads and shunts of its buses, so it is one harmonic unit.         #
 # d) Generators. Every generator is in service with a minimum active power of  #
@@ -87,6 +101,17 @@
 #    transformer 2315 (bus 305 to bus 1676) is overloaded, which would force   #
 #    the capacity of every unit to zero under absolute equality and            #
 #    Kalai-Smorodinsky bargaining.                                             #
+# k) Set-up. The set-up of the paper differs from the default of the package,  #
+#    which the physical set-up keeps, in four choices:                         #
+#    - a generator has the same subtransient impedance j xsc at every          #
+#      harmonic, where the physical one is j h xsc,                            #
+#    - a bus shunt has its fundamental susceptance at every harmonic, where    #
+#      the physical one of a capacitor grows with the order,                   #
+#    - the angle of every unit is relative to the reference bus, `GlobalAngle`,#
+#      where the physical one is relative to its own fundamental voltage, and  #
+#    - the maximum current of a unit under Kalai-Smorodinsky bargaining holds  #
+#      the voltage limit of its own bus, where the physical one holds those    #
+#      of all buses.                                                           #
 # Every load is a harmonic unit, without a current rating.                     #
 ################################################################################
 # Authors: Tom Van Acker, Hakan Ergun                                          #
@@ -95,11 +120,12 @@
 # v0.3.0 - ported from the large-case-journal branch (January to February      #
 #          2025) onto the current data model                                   #
 # v0.4.0 - the fixed-fundamental model of v0.4.0 on a case read by read_case,  #
-#          the paper set-up left to v0.3.0                                     #
+#          the paper set-up as a setting, Figs. 4 to 8, the maxima of          #
+#          Kalai-Smorodinsky bargaining from the transfer impedances           #
 ################################################################################
 
 using HarmonicPowerModels
-using Ipopt, Printf
+using Ipopt, Plots, Printf
 
 include(joinpath(@__DIR__, "..", "common.jl"))
 
@@ -107,19 +133,24 @@ const JuMP = HarmonicPowerModels.JuMP
 
 # settings
 instance   = get(ENV, "HPM_RTE_INSTANCE", "i")
+setup      = get(ENV, "HPM_RTE_SETUP", "paper")
 hmax       = parse(Int, get(ENV, "HPM_RTE_HMAX", "50"))
-rules      = strip.(split(get(ENV, "HPM_RTE_VECTOR_GROUP", "paper,secondary"), ","))
-zmax       = parse(Float64, get(ENV, "HPM_RTE_COUPLER_ZMAX", "1e-4"))
+rule       = get(ENV, "HPM_RTE_VECTOR_GROUP", "paper")
 soc_solver = lowercase(get(ENV, "HPM_SOC_SOLVER", "clarabel"))
-angle_reference = get(ENV, "HPM_ANGLE_REFERENCE", "local") == "global" ? GlobalAngle() : LocalAngle()
 
 instance in ("i", "ii") || error("HPM_RTE_INSTANCE must be i or ii, got $instance.")
-all(in(("paper", "secondary")), rules) ||
-    error("HPM_RTE_VECTOR_GROUP must list paper and/or secondary, got $rules.")
+setup in ("paper", "physical") || error("HPM_RTE_SETUP must be paper or physical, got $setup.")
+rule in ("paper", "secondary") || error("HPM_RTE_VECTOR_GROUP must be paper or secondary, got $rule.")
+
+paper_setup     = setup == "paper"
+zmax            = paper_setup ? 0.0 : 1e-4
+angle_reference = paper_setup ? GlobalAngle() : LocalAngle()
+tag             = (paper_setup ? "" : "_physical") * (rule == "paper" ? "" : "_secondary") * (hmax == 50 ? "" : "_h$hmax")
 
 all_principles = Dict("ae" => AbsoluteEquality(), "me" => MaximumEfficiency(),
                       "mm" => Maximin(), "ks" => KalaiSmorodinsky())
-principles = [all_principles[strip(p)] for p in split(get(ENV, "HPM_RTE_PRINCIPLES", "ae,me,mm"), ",")]
+labels         = Dict("ae" => "abs. eq.", "me" => "max. eff.", "mm" => "maximin", "ks" => "KS barg.")
+chosen         = strip.(split(get(ENV, "HPM_RTE_PRINCIPLES", instance == "i" ? "ae,me,mm,ks" : "ae,me"), ","))
 
 # solvers
 solver_nlp = JuMP.optimizer_with_attributes(Ipopt.Optimizer, "print_level" => 0)
@@ -259,61 +290,169 @@ function raise_transformer_ratings!(case, fp)
     return raised
 end
 
+"""
+k) hold the admittance of every generator and bus shunt of `data` over the
+harmonics: that of a generator at its value 1 / (j xsc), that of a bus shunt at its
+fundamental value
+"""
+function hold_shunts!(data)
+    us, h = units(network(data)), orders(data)
+    n1 = only(n for n in nw_ids(data) if h[n] == 1)
+    for (u, s) in collect(us)
+        s isa HarmonicPowerModels.Shunt || continue
+        haskey(s.ext, :zero_sequence_of) && continue
+        b = haskey(s.ext, :subtransient_of) ? maximum(n -> abs(s.b[n]) * h[n], nw_ids(data)) * -1 : s.b[n1]
+        us[u] = HarmonicPowerModels.Shunt(; id = s.id, name = s.name, node = s.node, g = s.g, b, status = s.status, ext = s.ext)
+    end
+    return data
+end
+
+"the harmonic data of `case` at the orders `hs` in the set-up and instance chosen"
+function pose(case, hs)
+    data = harmonic_data(case; harmonics = hs)
+    paper_setup && hold_shunts!(data)
+    instance == "i" && filter!(l -> l isa VoltageIHDLimit, limits(data))
+    return data
+end
+
+################################################################################
+# Hosting capacity                                                             #
+################################################################################
+"""
+    unit_maxima(case, data, fp) -> Dict{Tuple{Int,Int},Float64}
+
+The largest current `(u, n)` of every unit `u` at every network index `n` of
+`data` on its own, under the individual harmonic voltage limits, from the transfer
+impedances at one order after the other: those of all buses, or of its own bus
+alone in the set-up of the paper, see k). Only instance (i) has no other limit.
+"""
+function unit_maxima(case, data, fp)
+    maxima = Dict{Tuple{Int,Int},Float64}()
+    index  = Dict(h => n for (n, h) in orders(harmonics_only(data)))
+    for h in H[2:end]
+        d   = pose(case, [1, h])
+        tz  = transfer_impedances(harmonics_only(d), fp)
+        ihd = Dict(l.node => l.ihd_max[h] for l in limits(d) if l isa VoltageIHDLimit)
+        u_max = [get(ihd, i, Inf) * abs(fp.v[i]) for i in tz.nodes]
+        for (k, u) in enumerate(tz.sources)
+            own  = findfirst(==(units(network(d))[u].node), tz.nodes)
+            rows = paper_setup ? (own:own) : eachindex(tz.nodes)
+            maxima[(u, index[h])] = minimum(u_max[r] / abs(tz.Z[h][r, k]) for r in rows)
+        end
+    end
+    return maxima
+end
+"the impedance at bus `i` of `case` at every order of `hs` [pu], from a harmonic source at that bus alone"
+function impedance_at(case, i, hs, fp)
+    case = deepcopy(case)
+    for (b, r) in zip(case["bus"], case["bus_harmonics"])
+        b["bus_i"] == i && b["Pd"] == 0 && b["Qd"] == 0 && (b["Pd"] = 1e-6)        # a source needs a load
+        r["source"] = b["bus_i"] == i ? 1 : 0
+    end
+    tz = transfer_impedances(harmonics_only(pose(case, [1; hs])), fp)
+    return [tz.Z[h][findfirst(==(i), tz.nodes), 1] for h in hs]
+end
+
+"the hosting capacity of `data` under the principle of the key `p`, with the maxima of `unit_maxima` in instance (i)"
+function hosting(case, data, fp, p)
+    principle = all_principles[p]
+    p == "ks" && instance == "i" ||
+        return solve_hhc(data, solver_soc(), fp; principle, angle_reference)
+    t   = @elapsed maxima = unit_maxima(case, data, fp)
+    @printf("maximum current of every unit on its own: %.1f s\n", t)
+    ext = Dict{Symbol,Any}(:fundamental => fp, :principle => principle, :angle_reference => angle_reference, :i_magn_max => maxima)
+    return solve_model(harmonics_only(data), HostingCapacityProblem, HarmonicIVRFormulation, solver_soc(); ext)
+end
+
+H    = collect(1:hmax)
 case = read_case(joinpath(@__DIR__, "data", "case1888_rte.m"))
 set_buses!(case)
 set_branches!(case)
 println("bus couplers below $zmax pu: $(merge_bus_couplers!(case, zmax)) buses merged")
 set_generators!(case)
 zero_sequence_standins!(case)
+case = with_transformers(case, rule)
+println("vector group rule $rule: $(length(case["xfmr"])) transformers, $(count(x -> x["vg"] == "Yd11", case["xfmr"])) YNd11")
 
-################################################################################
-# Hosting capacity                                                             #
-################################################################################
+fp = operating_point(case, instance == "ii" ? 1.05 : 1.1)
+if instance == "ii"
+    raised = raise_transformer_ratings!(case, fp)
+    isempty(raised) || println("transformer ratings raised to 120 % of the fundamental current: ", join(raised, ", "))
+end
+data  = pose(case, H)
+units_by_bus = sources_by_node(data)
+unit  = [units_by_bus[i] for i in loaded_buses(case)]                           # the units 1 to 1000, in case order
+index = Dict(h => n for (n, h) in orders(harmonics_only(data)))
+hs    = H[2:end]
+limit = Dict(h => maximum(l.ihd_max[h] for l in limits(data) if l isa VoltageIHDLimit) for h in hs)
 
-"the hosting capacity Ξ: the sum of the current magnitudes of all units over all harmonics"
-hosting_capacity(res) = sum(abs(phasor(s, "i_unit")) for sol in values(res["solution"]["nw"])
-                            for s in values(sol["unit"]) if s["type"] == "HarmonicSource")
-
-mkpath(joinpath(@__DIR__, "output"))
-H = collect(1:hmax)
-
-rows = []
-for rule in rules
-    rcase = with_transformers(case, rule)
-    nyd   = count(x -> x["vg"] == "Yd11", rcase["xfmr"])
-    println("vector group rule $rule: $(length(rcase["xfmr"])) transformers, $nyd YNd11")
-
-    fp = operating_point(rcase, instance == "ii" ? 1.05 : 1.1)
-    if instance == "ii"
-        raised = raise_transformer_ratings!(rcase, fp)
-        isempty(raised) || println("transformer ratings raised to 120 % of the fundamental current: ",
-                                   join(raised, ", "))
+# Table V: solved one principle after the other, each row printed and written as it is there
+"the matrix of `f` of component `id` of the kind `kind` over the `ids` and the harmonics"
+over(f, res, kind, ids) = [f(nw_solution(res, index[h])[kind]["$id"]) for id in ids, h in hs]
+println("\nTable V, instance ($instance), $setup set-up, harmonics 2 to $hmax, $soc_solver")
+println("principle   status                objective       Ξ [pu]     time [s]")
+rows, current, voltage = [], Dict{String,Matrix{Float64}}(), Dict{String,Matrix{Float64}}()
+buses = [Int(b["bus_i"]) for b in case["bus"]]
+for p in chosen
+    time   = @elapsed res = hosting(case, data, fp, p)
+    status = string(res["termination_status"])
+    solved = status in ("OPTIMAL", "ALMOST_OPTIMAL")
+    if solved
+        current[p] = over(s -> abs(phasor(s, "i_unit")), res, "unit", unit)
+        voltage[p] = over(s -> abs(phasor(s, "v")), res, "node", buses)
     end
-
-    data = harmonic_data(rcase; harmonics = H)
-    instance == "i" && filter!(l -> l isa VoltageIHDLimit, limits(data))
-
-    csv = joinpath(@__DIR__, "output", "rte1888_v040_instance_$(instance)_$(rule)_h$(hmax).csv")
-    write(csv, "principle,status,objective,hosting_capacity_pu,time_s\n")
-    for p in principles
-        time = @elapsed res = solve_hhc(data, solver_soc(), fp; principle = p, angle_reference)
-        status = string(res["termination_status"])
-        ok     = status in ("OPTIMAL", "ALMOST_OPTIMAL")
-        row    = (; rule, principle = nameof(typeof(p)), status,
-                    objective = ok ? res["objective"] : NaN,
-                    capacity  = ok ? hosting_capacity(res) : NaN, time)
-        push!(rows, row)
-        open(io -> println(io, join((row.principle, row.status, row.objective, row.capacity, row.time), ",")),
-             csv, "a")
-        @printf("%-10s %-20s %-16s %12.4f %12.4f %10.1f\n", row.rule, row.principle, row.status,
-                row.objective, row.capacity, row.time)
-    end
+    push!(rows, [labels[p], status, solved ? res["objective"] : NaN, solved ? sum(current[p]) : NaN, time])
+    @printf("%-10s  %-18s %12.4f %12.4f %12.1f\n", rows[end]...)
+    flush(stdout)
+    write_csv(@__DIR__, "tab_5_$(instance)$(tag).csv", ["fairness_criterion", "status", "objective", "hosting_capacity_pu", "time_s"], rows)
 end
 
-println("\nRTE 1888-bus, instance ($instance), harmonics 2 to $hmax, $soc_solver, ",
-        nameof(typeof(angle_reference)))
-println("rule       principle            status            objective       Ξ [pu]   time [s]")
-for r in rows
-    @printf("%-10s %-20s %-16s %10.4f %12.4f %10.1f\n", r.rule, r.principle, r.status,
-            r.objective, r.capacity, r.time)
+# FIGURES ######################################################################
+solved = [p for p in chosen if haskey(current, p)]
+hticks = [2; 10:10:hmax]
+
+# Figs. 4 and 5: the current of every 40th unit from the first, on a logarithmic
+# color scale. Every cell is drawn as 10 by 10, as viewers blur the edges of a cell.
+shown  = 1:40:length(unit)
+fine(x, step) = [v + step * (k - 5.5) / 10 for v in x for k in 1:10]
+fig    = instance == "i" ? "fig_4" : "fig_5"
+write_csv(@__DIR__, "$fig$tag.csv", ["fairness_criterion"; "unit"; "bus"; ["i_magn_pu_$h" for h in hs]],
+          [[labels[p]; k; loaded_buses(case)[k]; current[p][k, :]] for p in solved for k in shown])
+panels = map(enumerate(solved)) do (j, p)
+    heatmap(fine(hs, 1), fine(shown, 40), repeat(log10.(clamp.(current[p][shown, :], 1e-5, 1e-1)); inner = (10, 10)); PAPER..., color = :jet, clims = (-5, -1),
+            title = "($("abcd"[j])) $(Dict("ae" => "absolute equality", "me" => "maximum efficiency", "mm" => "maximin", "ks" => "Kalai-Smorodinsky bargaining")[p])",
+            xlabel = "harmonic \$h\$ [-]", ylabel = j == 1 ? "harmonic unit \$u\$ [-]" : "", xticks = hticks, yticks = [1; 250:250:1000],
+            colorbar = j == length(solved), colorbar_title = "\$\\log_{10}\$ of the current \$I^{\\mathrm{mag}}_{u,h}\$ [pu]")
 end
+share = [fill(1.0, length(solved) - 1); 1.28] ./ (length(solved) + 0.28)
+isempty(solved) || write_figure(@__DIR__, "$fig$tag.pdf",
+    plot(panels...; layout = grid(1, length(solved); widths = share), size = (310 * length(solved) + 90, 300), left_margin = 5Plots.mm, bottom_margin = 6Plots.mm))
+
+if instance == "i"
+    colors = Dict("ae" => :blue, "me" => :darkorange, "mm" => :deeppink, "ks" => :limegreen)
+
+    "the figure and file `name` of the voltage `v[p]` per harmonic under every principle, with the limit"
+    function voltage_figure(name, v, ylims, exponents)
+        write_csv(@__DIR__, "$name$tag.csv", ["harmonic"; [labels[p] for p in solved]; "ihd limit"], [[h; [v[p][k] for p in solved]; limit[h]] for (k, h) in enumerate(hs)])
+        plt = plot(; PAPER..., yscale = :log10, ylims, yticks = decades(exponents), xlims = (1, hmax + 1), xticks = hticks, size = (620, 330),
+                   xlabel = "harmonic \$h\$ [-]", ylabel = "voltage magnitude \$|\\bar{U}|\$ [pu]", legend = :outerbottom, legend_column = 5)
+        series = [[(labels[p], v[p], colors[p]) for p in solved]; ("ihd limit", [limit[h] for h in hs], :black)]
+        for (label, y, color) in series
+            plot!(plt, hs, max.(y, ylims[1]); label, color, linestyle = :dot, marker = :circle, markersize = 2.8, markerstrokewidth = 0)
+        end
+        write_figure(@__DIR__, "$name$tag.pdf", plt)
+    end
+
+    bus = 127
+    row = findfirst(==(bus), buses)
+    row === nothing && error("bus $bus is merged into another one")
+    voltage_figure("fig_6", Dict(p => voltage[p][row, :] for p in solved), (1e-7, 1e-1), -7:-1)
+    voltage_figure("fig_8", Dict(p => vec(sum(voltage[p]; dims = 1)) ./ length(buses) for p in solved), (1e-5, 1e-1), -5:-1)
+
+    z = abs.(impedance_at(case, bus, hs, fp))
+    write_csv(@__DIR__, "fig_7$tag.csv", ["harmonic", "z_magn_pu"], collect(zip(hs, z)))
+    write_figure(@__DIR__, "fig_7$tag.pdf",
+        plot(hs, z; PAPER..., color = :black, label = "", yscale = :log10, ylims = (1e-3, 1e2), yticks = decades(-3:2), xlims = (2, hmax), xticks = hticks,
+             size = (620, 290), xlabel = "harmonic \$h\$ [-]", ylabel = "impedance magnitude \$|\\bar{Z}_{127,h}|\$ [pu]"))
+end
+println("\ntable and figures written to output/")
