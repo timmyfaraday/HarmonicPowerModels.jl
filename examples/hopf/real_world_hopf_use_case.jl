@@ -42,9 +42,11 @@
 #   susceptance of a capacitor grows with the order. With the banks as         #
 #   capacitors, tab_5.csv, the parallel resonance lies between the orders 7    #
 #   and 13, so the voltage at order 7 is higher and that at order 13 lower.    #
-# - Table VI: the magnetizing currents are 10 √3 times those of the paper,     #
-#   which divided by a wrong current base, with the opposite angle, see        #
-#   `magnetising_current`. The voltage bases are those of the buses, e.g., 155 #
+# - Table VI: the fundamental magnetizing currents are 19, 17 and 1.7 times    #
+#   those of the paper, with the opposite angle. A wrong current base in the   #
+#   paper explains a factor of 10 √3, i.e., 17, see `magnetising_current`, and #
+#   a misprinted exponent the third one. The harmonic ones are 11 to 35 times  #
+#   those of the paper. The voltage bases are those of the buses, e.g., 155    #
 #   and not 150 kV.                                                            #
 # - Table VII: the objective is the distortion at bus 6, which does not        #
 #   determine the fundamental reactive power of the filter, and the harmonic   #
