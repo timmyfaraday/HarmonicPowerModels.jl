@@ -8,7 +8,7 @@
 # paper), § III-B, the RTE 1888-bus system, every load a harmonic unit, for    #
 #   (i)  the individual harmonic voltage limits only (default), and            #
 #   (ii) all limits: individual and total harmonic distortion, root mean       #
-#        square voltage and current (HPM_RTE_INSTANCE=ii, takes hours).        #
+#        square voltage and current (HPM_RTE_INSTANCE=ii, half an hour).       #
 #                                                                              #
 # The tables are printed and go to output/, the figures with the data they are #
 # drawn from:                                                                  #
@@ -22,16 +22,22 @@
 # Figs. 4 and 6 to 8 are those of instance (i).                                #
 #                                                                              #
 # Paper results. Instance (i) follows the paper closely but not exactly: the   #
-# objective values are 12.76 against 13.07 under absolute equality, 629.32     #
+# objective values are 12.75 against 13.07 under absolute equality, 629.06     #
 # against 630.02 under maximum efficiency, 0.04 under maximin and 0.28 against #
-# 0.31 under Kalai-Smorodinsky bargaining, where Ξ is 24.58 against 24.61. The #
-# Ξ of maximin, 429.89 against 305.91, is not determined by its objective, as  #
-# many allocations share the same smallest current. Figs. 4, 6 and 8 show the  #
-# pattern of the paper. Fig. 7 does not: no bus of the system has the          #
-# impedance of the paper in any generator and shunt model tried, whereas the   #
-# impedance here explains the voltage of Fig. 6 at bus 127, in the paper too,  #
-# i.e., the peak at the order 43 and the dip at the order 32 under absolute    #
-# equality.                                                                    #
+# 0.31 under Kalai-Smorodinsky bargaining, where Ξ is 24.54 against 24.61. The #
+# last three end at the reduced accuracy of the solver, see below, i.e., to    #
+# about 0.1 %. The Ξ of maximin, 421.73 against 305.91, is not determined by   #
+# its objective, as many allocations share the same smallest current. Figs. 4, #
+# 6 and 8 show the pattern of the paper. Fig. 7 does not: no bus of the system #
+# has the impedance of the paper in the generator and shunt models tried,      #
+# whereas the impedance here explains the voltage of Fig. 6 at bus 127, in the #
+# paper too, i.e., the peak at the order 43 and the dip at the order 32.       #
+#                                                                              #
+# Instance (ii) gives 12.17 against 3.59 under absolute equality and 602.08    #
+# against 575.70 under maximum efficiency. Both are proven optimal here,       #
+# whereas the stored solver results behind the two values of the paper have no #
+# optimality status, and the point of the 3.59 violates the limits. Fig. 5a    #
+# differs accordingly.                                                         #
 #                                                                              #
 # Settings, as environment variables:                                          #
 # - HPM_RTE_INSTANCE: "i" (default) or "ii".                                   #
@@ -52,8 +58,8 @@
 # to a small relative gap. Gurobi is faster but not reliable on this case:     #
 # which fairness principles it fails on varies with the harmonic range and the #
 # data, with and without presolve, so no Gurobi setting is recommended here.   #
-# For instance (ii), no solver tried (Clarabel, Gurobi, Mosek) solves every    #
-# principle reliably.                                                          #
+# Clarabel solves instance (ii) under absolute equality and maximum efficiency #
+# to its full accuracy, in 13 and 19 minutes.                                  #
 #                                                                              #
 # Data: pglib_opf_case1888_rte (PGLib-OPF v23.07), C. Josz, S. Fliscounakis,   #
 # J. Maeght and P. Panciatici, licensed under CC BY 4.0, see data/.            #
@@ -424,9 +430,12 @@ panels = map(enumerate(solved)) do (j, p)
             xlabel = "harmonic \$h\$ [-]", ylabel = j == 1 ? "harmonic unit \$u\$ [-]" : "", xticks = hticks, yticks = [1; 250:250:1000],
             colorbar = j == length(solved), colorbar_title = "\$\\log_{10}\$ of the current \$I^{\\mathrm{mag}}_{u,h}\$ [pu]")
 end
-share = [fill(1.0, length(solved) - 1); 1.28] ./ (length(solved) + 0.28)
-isempty(solved) || write_figure(@__DIR__, "$fig$tag.pdf",
-    plot(panels...; layout = grid(1, length(solved); widths = share), size = (310 * length(solved) + 90, 300), left_margin = 5Plots.mm, bottom_margin = 6Plots.mm))
+if !isempty(solved)
+    share  = [fill(1.0, length(solved) - 1); 1.28] ./ (length(solved) + 0.28)           # the last one holds the color bar
+    layout = length(solved) == 1 ? 1 : grid(1, length(solved); widths = share)
+    write_figure(@__DIR__, "$fig$tag.pdf", plot(panels...; layout, size = (310 * length(solved) + 90, 300),
+                                                left_margin = 5Plots.mm, bottom_margin = 6Plots.mm))
+end
 
 if instance == "i"
     colors = Dict("ae" => :blue, "me" => :darkorange, "mm" => :deeppink, "ks" => :limegreen)
