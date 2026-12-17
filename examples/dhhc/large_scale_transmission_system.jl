@@ -37,13 +37,19 @@
 #   is 24.54 against 24.61. The last three end at the reduced accuracy of the  #
 #   solver, see below, i.e., to about 0.1 %. Figs. 4, 6 and 8 show the pattern #
 #   of the paper.                                                              #
-# - THE 13.07 OF THE PAPER IS NOT FEASIBLE. Its stored solution (commit        #
-#   3b543bd, February 2025, Gurobi with a loose tolerance) violates the        #
-#   circuit equations by up to 0.009 pu, where the lowest voltage limit is     #
-#   0.002 pu. With its currents, the exact voltages exceed their limits at 22  #
-#   of the 49 harmonics, by up to a factor of 2.7 at the order 14. The exact   #
-#   solution of the same equations is 12.75. The points of the other three     #
-#   principles violate limits too, by up to 29 to 39 %.                        #
+# - THE 13.07 OF THE PAPER IS NOT FEASIBLE, 12.75 IS CORRECT. The stored       #
+#   solution behind it (commit 3b543bd, February 2025) violates the circuit    #
+#   equations by up to 0.009 pu, where the lowest voltage limit is about 0.002 #
+#   pu, likely as Gurobi ran with a loose tolerance. With its currents, the    #
+#   exact voltages exceed their limits at 22 of the 49 harmonics, by up to a   #
+#   factor of 2.7 at the order 14. The exact solution of the same equations is #
+#   12.75, within 0.11 % of the one here at every harmonic. Other settings do  #
+#   not explain the 13.07: with the generator reactances growing with the      #
+#   order it is 13.35, with the bus shunts 13.63 and with both 15.48. The      #
+#   published points of the other three principles violate voltage limits too, #
+#   by up to 29 % under maximum efficiency, 38 % under Kalai-Smorodinsky       #
+#   bargaining and 39 % under maximin, and Figs. 4, 6 and 8 of the paper show  #
+#   these points.                                                              #
 # - The Ξ of maximin, 421.73 against 305.91, IS NOT FIXED BY ITS OBJECTIVE:    #
 #   the objective is the smallest current, and many allocations share it.      #
 # - Fig. 7: THE PAPER SHOWS BUS 134, NOT BUS 127. The impedance code of the    #
@@ -425,6 +431,7 @@ limit = Dict(h => maximum(l.ihd_max[h] for l in limits(data) if l isa VoltageIHD
 "the matrix of `f` of component `id` of the kind `kind` over the `ids` and the harmonics"
 over(f, res, kind, ids) = [f(nw_solution(res, index[h])[kind]["$id"]) for id in ids, h in hs]
 println("\nTable V, instance ($instance), $setup set-up, harmonics 2 to $hmax, $soc_solver")
+instance == "i" && println("the 13.07 (abs. eq.) of the paper violates the circuit equations and the voltage limits, their exact solution is 12.75, see the header")
 instance == "ii" && println("no optimal solution was found for the paper: its 3.59 (abs. eq.) and 575.70 (max. eff.) have no optimality status")
 println("principle   status                objective       Ξ [pu]     time [s]")
 rows, current, voltage = [], Dict{String,Matrix{Float64}}(), Dict{String,Matrix{Float64}}()
