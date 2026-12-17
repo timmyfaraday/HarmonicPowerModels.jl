@@ -17,7 +17,8 @@
 # - Fig. 4, the currents of instance (i), in fig_4.pdf and fig_4.csv,          #
 # - Fig. 5, the currents of instance (ii), in fig_5.pdf and fig_5.csv,         #
 # - Fig. 6, the voltage at bus 127, in fig_6.pdf and fig_6.csv,                #
-# - Fig. 7, the impedance at bus 127, in fig_7.pdf and fig_7.csv, and          #
+# - Fig. 7, the impedance at bus 127, in fig_7.pdf and fig_7.csv, and as in    #
+#   the paper, at bus 134, in fig_7_paper.pdf and fig_7_paper.csv, and         #
 # - Fig. 8, the average voltage, in fig_8.pdf and fig_8.csv.                   #
 # Figs. 4 and 6 to 8 are those of instance (i).                                #
 #                                                                              #
@@ -37,10 +38,13 @@
 #   of the paper.                                                              #
 # - The Ξ of maximin, 421.73 against 305.91, IS NOT FIXED BY ITS OBJECTIVE:    #
 #   the objective is the smallest current, and many allocations share it.      #
-# - Fig. 7: no bus of the system has the impedance of the paper in the         #
-#   generator and shunt models tried, whereas the impedance here explains the  #
-#   voltage of Fig. 6 at bus 127, in the paper too, i.e., the peak at the      #
-#   order 43 and the dip at the order 32.                                      #
+# - Fig. 7: THE PAPER SHOWS BUS 134, NOT BUS 127. The impedance code of the    #
+#   paper numbered the buses by their position, and bus 134 is the 127th.      #
+#   fig_7.pdf is the correct figure, at bus 127, with the network model of     #
+#   Table V. Its peak at the order 43 and dip at the order 32 are those of the #
+#   voltage in Fig. 6, in the paper too. fig_7_paper.pdf repeats the figure of #
+#   the paper, which also has another network model than its Table V, see      #
+#   `figure_7_case`.                                                           #
 #                                                                              #
 # Settings, as environment variables:                                          #
 # - HPM_RTE_INSTANCE: "i" (default) or "ii".                                   #
@@ -316,10 +320,10 @@ function hold_shunts!(data)
     return data
 end
 
-"the harmonic data of `case` at the orders `hs` in the set-up and instance chosen"
-function pose(case, hs)
+"the harmonic data of `case` at the orders `hs` in the instance chosen, with k) if `hold`, by default in the set-up of the paper"
+function pose(case, hs; hold = paper_setup)
     data = harmonic_data(case; harmonics = hs)
-    paper_setup && hold_shunts!(data)
+    hold && hold_shunts!(data)
     instance == "i" && filter!(l -> l isa VoltageIHDLimit, limits(data))
     return data
 end
@@ -352,14 +356,28 @@ function unit_maxima(case, data, fp)
     return maxima
 end
 "the impedance at bus `i` of `case` at every order of `hs` [pu], from a harmonic source at that bus alone"
-function impedance_at(case, i, hs, fp)
+function impedance_at(case, i, hs, fp; hold = paper_setup)
     case = deepcopy(case)
     for (b, r) in zip(case["bus"], case["bus_harmonics"])
         b["bus_i"] == i && b["Pd"] == 0 && b["Qd"] == 0 && (b["Pd"] = 1e-6)        # a source needs a load
         r["source"] = b["bus_i"] == i ? 1 : 0
     end
-    tz = transfer_impedances(harmonics_only(pose(case, [1; hs])), fp)
+    tz = transfer_impedances(harmonics_only(pose(case, [1; hs]; hold)), fp)
     return [tz.Z[h][findfirst(==(i), tz.nodes), 1] for h in hs]
+end
+
+"""
+a copy of `case` with the network model behind Fig. 7 of the paper: every
+generator has a short-circuit power of 2.1 GVA with an X/R ratio of 20, growing
+with the order, and there are no bus shunts
+"""
+function figure_7_case(case)
+    case = deepcopy(case)
+    z = case["baseMVA"] / 2100
+    r = z / hypot(1, 20)
+    foreach(g -> (g["rsc"] = r; g["xsc"] = 20r), case["gen_sc"])
+    foreach(b -> b["Gs"] = b["Bs"] = 0.0, case["bus"])
+    return zero_sequence_standins!(case)
 end
 
 "the hosting capacity of `data` under the principle of the key `p`, with the maxima of `unit_maxima` in instance (i)"
@@ -462,10 +480,21 @@ if instance == "i"
     voltage_figure("fig_6", Dict(p => voltage[p][row, :] for p in solved), (1e-7, 1e-1), -7:-1)
     voltage_figure("fig_8", Dict(p => vec(sum(voltage[p]; dims = 1)) ./ length(buses) for p in solved), (1e-5, 1e-1), -5:-1)
 
-    z = abs.(impedance_at(case, bus, hs, fp))
-    write_csv(@__DIR__, "fig_7$tag.csv", ["harmonic", "z_magn_pu"], collect(zip(hs, z)))
-    write_figure(@__DIR__, "fig_7$tag.pdf",
-        plot(hs, z; PAPER..., color = :black, label = "", yscale = :log10, ylims = (1e-3, 1e2), yticks = decades(-3:2), xlims = (2, hmax), xticks = hticks,
-             size = (620, 290), xlabel = "harmonic \$h\$ [-]", ylabel = "impedance magnitude \$|\\bar{Z}_{127,h}|\$ [pu]"))
+    "the figure and file `name` of the impedance `z` at bus `i` per harmonic"
+    function impedance_figure(name, i, z)
+        write_csv(@__DIR__, "$name$tag.csv", ["harmonic", "z_magn_pu"], collect(zip(hs, z)))
+        write_figure(@__DIR__, "$name$tag.pdf",
+            plot(hs, z; PAPER..., color = :black, label = "", yscale = :log10, ylims = (1e-3, 1e2), yticks = decades(-3:2), xlims = (2, hmax), xticks = hticks,
+                 size = (620, 290), xlabel = "harmonic \$h\$ [-]", ylabel = "impedance magnitude \$|\\bar{Z}_{$i,h}|\$ [pu]"))
+    end
+
+    # Fig. 7: fig_7 is the correct result, at bus 127. fig_7_paper repeats the
+    # paper, the 127th bus in the order of the bus numbers, i.e., bus 134
+    impedance_figure("fig_7", bus, abs.(impedance_at(case, bus, hs, fp)))
+    if zmax == 0
+        bus_paper = sort(Int[b["bus_i"] for b in case["bus"]])[bus]
+        println("\nFig. 7 of the paper shows bus $bus_paper, the $(bus)th bus, and not bus $bus")
+        impedance_figure("fig_7_paper", bus_paper, abs.(impedance_at(figure_7_case(case), bus_paper, hs, fp; hold = false)))
+    end
 end
 println("\ntable and figures written to output/")
