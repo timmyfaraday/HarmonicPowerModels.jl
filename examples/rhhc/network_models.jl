@@ -35,9 +35,10 @@
 # archive/examples-v0.4).                                                      #
 #                                                                              #
 # DIFFERENCES FROM THE PAPER, both small:                                      #
-# - Table II: the 1.3 % interval of the conductor diameter acts on the         #
-#   positive-sequence admittance y1, not on the zero-sequence admittance y0 as #
-#   the paper prints.                                                          #
+# - Table II: the last column names the sequence parameter that changes most.  #
+#   For the conductor diameter and the insulation of the cables, y0 and y1     #
+#   change by the same share, as every screen is earthed, so both are given.   #
+#   The paper names only one of the two, e.g., y0 for the diameter.            #
 # - Corners: model (iv) has 259 sign-predicted corners, where the paper says   #
 #   191. Most of the change comes from the version of LineCableModels: the     #
 #   code of v0.3.0 finds 270 with the current one.                             #
@@ -167,8 +168,13 @@ function parameter_box()
         change[name] = (0.0, "")
         for e in (box.lower[i], box.upper[i])
             new  = values_at(merge(p0, NamedTuple{(name,)}((e,))))
-            best = maximum((abs(new[k] / ref[k] - 1), string(k[3], k[4])) for k in keys(ref))
-            change[name] = max(change[name], best)
+            most = Dict{String,Float64}()
+            for k in keys(ref)
+                q = string(k[3], k[4])
+                most[q] = max(get(most, q, 0.0), abs(new[k] / ref[k] - 1))
+            end
+            x = maximum(values(most))                           # every parameter that changes as much is named
+            change[name] = max(change[name], (x, join(sort([q for (q, m) in most if isapprox(m, x; rtol = 1e-9)]), ", ")))
         end
     end
     shown = [:R20_U33, :d_c_U33, :t_ins_U33, :eps_U33, :Rscreen_U33, :t_jkt_U33, :theta_U33, :theta_ACSR,

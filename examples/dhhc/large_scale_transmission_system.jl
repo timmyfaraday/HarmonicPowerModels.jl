@@ -22,8 +22,9 @@
 # - Fig. 8, the average voltage, in fig_8.pdf and fig_8.csv.                   #
 # Figs. 4 and 6 to 8 are those of instance (i).                                #
 #                                                                              #
-# DIFFERENCES FROM THE PAPER. Those in Table V come from updates of the        #
-# package since the paper.                                                     #
+# DIFFERENCES FROM THE PAPER. Those in Table V come from the accuracy of the   #
+# solver, not from the network model, which is the same in the set-up of the   #
+# paper.                                                                       #
 # - Instance (ii): NO OPTIMAL SOLUTION WAS FOUND FOR THE PAPER. The stored     #
 #   solver results behind its two values have no optimality status, and the    #
 #   point behind the 3.59 of absolute equality violates the voltage limits.    #
@@ -36,6 +37,13 @@
 #   is 24.54 against 24.61. The last three end at the reduced accuracy of the  #
 #   solver, see below, i.e., to about 0.1 %. Figs. 4, 6 and 8 show the pattern #
 #   of the paper.                                                              #
+# - THE 13.07 OF THE PAPER IS NOT FEASIBLE. Its stored solution (commit        #
+#   3b543bd, February 2025, Gurobi with a loose tolerance) violates the        #
+#   circuit equations by up to 0.009 pu, where the lowest voltage limit is     #
+#   0.002 pu. With its currents, the exact voltages exceed their limits at 22  #
+#   of the 49 harmonics, by up to a factor of 2.7 at the order 14. The exact   #
+#   solution of the same equations is 12.75. The points of the other three     #
+#   principles violate limits too, by up to 29 to 39 %.                        #
 # - The Ξ of maximin, 421.73 against 305.91, IS NOT FIXED BY ITS OBJECTIVE:    #
 #   the objective is the smallest current, and many allocations share it.      #
 # - Fig. 7: THE PAPER SHOWS BUS 134, NOT BUS 127. The impedance code of the    #

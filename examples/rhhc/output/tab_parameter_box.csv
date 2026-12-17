@@ -3,9 +3,9 @@ quantity,nominal,interval,largest change
 center depth,0.8 m,–,–
 aluminum conductor cross section,400–800 mm²,by link,–
 conductor DC resistance at 20 °C,0.0367–0.0778 Ω/km,−8 % to nominal,4.4 % z1
-conductor diameter,23.0–34.2 mm,nominal to +0.4 mm,1.3 % y1
-XLPE insulation thickness,8.0 mm,7.6 to 8.4 mm,4.4 % y0
-XLPE relative permittivity,2.4,2.1 to 2.5,12.5 % y1
+conductor diameter,23.0–34.2 mm,nominal to +0.4 mm,"1.3 % y0, y1"
+XLPE insulation thickness,8.0 mm,7.6 to 8.4 mm,"4.4 % y0, y1"
+XLPE relative permittivity,2.4,2.1 to 2.5,"12.5 % y0, y1"
 "screen DC resistance at 20 °C, copper wires of 1.35 mm",0.263 Ω/km,0.251 to 0.263 Ω/km,3.8 % z0
 jacket thickness,2.85–3.30 mm,nominal to +35 %,2.0 % z1
 conductor temperature,20 °C,10 to 90 °C,26 % z0
