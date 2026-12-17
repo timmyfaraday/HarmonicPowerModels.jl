@@ -45,7 +45,7 @@
 # - Table VI: the fundamental magnetizing currents are 19, 17 and 1.7 times    #
 #   those of the paper, with the opposite angle. A wrong current base in the   #
 #   paper explains a factor of 10 √3, i.e., 17, see `magnetising_current`, and #
-#   a misprinted exponent the third one. The harmonic ones are 11 to 35 times  #
+#   a misprinted exponent the third one. The harmonic ones are 11 to 36 times  #
 #   those of the paper. The voltage bases are those of the buses, e.g., 155    #
 #   and not 150 kV.                                                            #
 # - Table VII: the objective is the distortion at bus 6, which does not        #
