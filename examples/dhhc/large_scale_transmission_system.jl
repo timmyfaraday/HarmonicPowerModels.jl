@@ -21,23 +21,26 @@
 # - Fig. 8, the average voltage, in fig_8.pdf and fig_8.csv.                   #
 # Figs. 4 and 6 to 8 are those of instance (i).                                #
 #                                                                              #
-# Paper results. Instance (i) follows the paper closely but not exactly: the   #
-# objective values are 12.75 against 13.07 under absolute equality, 629.06     #
-# against 630.02 under maximum efficiency, 0.04 under maximin and 0.28 against #
-# 0.31 under Kalai-Smorodinsky bargaining, where Ξ is 24.54 against 24.61. The #
-# last three end at the reduced accuracy of the solver, see below, i.e., to    #
-# about 0.1 %. The Ξ of maximin, 421.73 against 305.91, is not determined by   #
-# its objective, as many allocations share the same smallest current. Figs. 4, #
-# 6 and 8 show the pattern of the paper. Fig. 7 does not: no bus of the system #
-# has the impedance of the paper in the generator and shunt models tried,      #
-# whereas the impedance here explains the voltage of Fig. 6 at bus 127, in the #
-# paper too, i.e., the peak at the order 43 and the dip at the order 32.       #
-#                                                                              #
-# Instance (ii) gives 12.17 against 3.59 under absolute equality and 602.08    #
-# against 575.70 under maximum efficiency. Both are proven optimal here,       #
-# whereas the stored solver results behind the two values of the paper have no #
-# optimality status, and the point of the 3.59 violates the limits. Fig. 5a    #
-# differs accordingly.                                                         #
+# DIFFERENCES FROM THE PAPER. Those in Table V come from updates of the        #
+# package since the paper.                                                     #
+# - Instance (ii): NO OPTIMAL SOLUTION WAS FOUND FOR THE PAPER. The stored     #
+#   solver results behind its two values have no optimality status, and the    #
+#   point behind the 3.59 of absolute equality violates the voltage limits.    #
+#   Solved to optimality, absolute equality gives 12.17 and not 3.59, and      #
+#   maximum efficiency 602.08 and not 575.70. Figs. 5a and 5b differ           #
+#   accordingly.                                                               #
+# - Instance (i): the objective values are 12.75 against 13.07 under absolute  #
+#   equality, 629.06 against 630.02 under maximum efficiency, 0.04 under       #
+#   maximin and 0.28 against 0.31 under Kalai-Smorodinsky bargaining, where Ξ  #
+#   is 24.54 against 24.61. The last three end at the reduced accuracy of the  #
+#   solver, see below, i.e., to about 0.1 %. Figs. 4, 6 and 8 show the pattern #
+#   of the paper.                                                              #
+# - The Ξ of maximin, 421.73 against 305.91, IS NOT FIXED BY ITS OBJECTIVE:    #
+#   the objective is the smallest current, and many allocations share it.      #
+# - Fig. 7: no bus of the system has the impedance of the paper in the         #
+#   generator and shunt models tried, whereas the impedance here explains the  #
+#   voltage of Fig. 6 at bus 127, in the paper too, i.e., the peak at the      #
+#   order 43 and the dip at the order 32.                                      #
 #                                                                              #
 # Settings, as environment variables:                                          #
 # - HPM_RTE_INSTANCE: "i" (default) or "ii".                                   #
@@ -396,6 +399,7 @@ limit = Dict(h => maximum(l.ihd_max[h] for l in limits(data) if l isa VoltageIHD
 "the matrix of `f` of component `id` of the kind `kind` over the `ids` and the harmonics"
 over(f, res, kind, ids) = [f(nw_solution(res, index[h])[kind]["$id"]) for id in ids, h in hs]
 println("\nTable V, instance ($instance), $setup set-up, harmonics 2 to $hmax, $soc_solver")
+instance == "ii" && println("no optimal solution was found for the paper: its 3.59 (abs. eq.) and 575.70 (max. eff.) have no optimality status")
 println("principle   status                objective       Ξ [pu]     time [s]")
 rows, current, voltage = [], Dict{String,Matrix{Float64}}(), Dict{String,Matrix{Float64}}()
 buses = [Int(b["bus_i"]) for b in case["bus"]]

@@ -34,6 +34,14 @@
 # ieee30-full-exact of archive/lcm (examples/rhhc-variants at tag              #
 # archive/examples-v0.4).                                                      #
 #                                                                              #
+# DIFFERENCES FROM THE PAPER, both small:                                      #
+# - Table II: the 1.3 % interval of the conductor diameter acts on the         #
+#   positive-sequence admittance y1, not on the zero-sequence admittance y0 as #
+#   the paper prints.                                                          #
+# - Corners: model (iv) has 259 sign-predicted corners, where the paper says   #
+#   191. Most of the change comes from the version of LineCableModels: the     #
+#   code of v0.3.0 finds 270 with the current one.                             #
+#                                                                              #
 # Run time: 10 minutes with `julia -t 10` on an Apple M5, of which 6 for the   #
 # solution without the corners.                                                #
 #                                                                              #

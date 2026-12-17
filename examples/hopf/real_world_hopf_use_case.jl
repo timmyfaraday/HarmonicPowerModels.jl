@@ -31,29 +31,37 @@
 # fixed admittance, its susceptance at the fundamental over `h` at harmonic    #
 # `h`, from the same core data.                                                #
 #                                                                              #
-# Paper results. The fundamental is that of the paper in Tables V, VI and      #
-# VIII, but for the filter's reactive power in case 2, see below. What         #
-# differs:                                                                     #
+# DIFFERENCES FROM THE PAPER. In Tables V and VI the paper is wrong, and the   #
+# results of this script are correct:                                          #
+# - Table V: the paper omits the scaling of the susceptance of the two         #
+#   capacitor banks with the harmonic order. It holds the susceptance at its   #
+#   fundamental value, where that of a capacitor at order h is h times as      #
+#   large. The correct voltages are in tab_5.csv: that at order 7 is higher    #
+#   and that at order 13 lower than in the paper, as the parallel resonance    #
+#   lies between the two. tab_5_paper.csv repeats the omission, see            #
+#   `fixed_capacitors!`, only to show that it explains the paper: it gives the #
+#   magnitudes of the paper, and its angles within a degree.                   #
+# - Table VI: the magnetizing currents of the paper are in a wrong current     #
+#   base and have the opposite sign. The base makes them too small by 10 √3,   #
+#   i.e., 17, and the sign is that of the flux, see `magnetising_current`. At  #
+#   the fundamental, the currents here are 19, 17 and 1.7 times those of the   #
+#   paper. The last one points to a misprint: the 1.8e-5 of transformer 3 is   #
+#   likely 1.8e-6. At the harmonics the ratio varies from 11 to 36, likely as  #
+#   the paper has another fifth harmonic in the excitation voltage, see Table  #
+#   V, and fits splines. The voltage bases are those of the buses, e.g., 155   #
+#   and not 150 kV.                                                            #
+# The other differences are small:                                             #
 # - Table I: the paper cites its values from a handbook, they are printed next #
 #   to those of the first three cores here.                                    #
-# - Table V: the paper follows when the susceptance of the two capacitor banks #
-#   is held at its fundamental value at every harmonic, `fixed_capacitors!`,   #
-#   in magnitude and within a degree in angle (tab_5_paper.csv). The           #
-#   susceptance of a capacitor grows with the order. With the banks as         #
-#   capacitors, tab_5.csv, the parallel resonance lies between the orders 7    #
-#   and 13, so the voltage at order 7 is higher and that at order 13 lower.    #
-# - Table VI: the fundamental magnetizing currents are 19, 17 and 1.7 times    #
-#   those of the paper, with the opposite angle. A wrong current base in the   #
-#   paper explains a factor of 10 √3, i.e., 17, see `magnetising_current`, and #
-#   a misprinted exponent the third one. The harmonic ones are 11 to 36 times  #
-#   those of the paper. The voltage bases are those of the buses, e.g., 155    #
-#   and not 150 kV.                                                            #
 # - Table VII: the objective is the distortion at bus 6, which does not        #
 #   determine the fundamental reactive power of the filter, and the harmonic   #
 #   powers are zero up to the tolerance of the solver.                         #
-# - Table VIII: all harmonic voltages are zero, as in the paper. The filter    #
-#   then carries about 640 A, above the 600 A of Table IV, so its rating is    #
-#   not enforced.                                                              #
+# - Table VIII: all harmonic voltages are zero, as in the paper, but the       #
+#   filter needs about 640 A for its harmonic currents alone, above its rating #
+#   of 600 A in Table IV. THE RATING IS NOT ENFORCED HERE. With magnetizing    #
+#   current it carries 738 A, as the objective leaves its fundamental reactive #
+#   power free. The script prints both currents.                               #
+# The fundamental voltages are those of the paper in Tables V, VI and VIII.    #
 #                                                                              #
 # Changes to the input data:                                                   #
 # - Bus 1 is the ideal slack of the paper: the short-circuit impedance of the  #
@@ -201,12 +209,14 @@ println("\nTable IV: external system generator and filter data\nunit            
 foreach(u -> @printf("%-22s  %3d  %9.3f  %11.3f  %11.0f\n", u...), units_4)
 write_csv(@__DIR__, "tab_4.csv", ["unit", "bus", "p_max_mw", "q_max_mvar", "i_rated_a"], units_4)
 
-# Table V: case 1, with the capacitor banks as capacitors and as the paper took them, see the header
-bus_voltages("tab_5.csv", "Table V: case 1, bus voltages [pu/°]", case_1)
-bus_voltages("tab_5_paper.csv", "Table V with the capacitor banks of the paper: case 1, bus voltages [pu/°]", case_1p)
+# Table V: case 1. tab_5.csv is the correct result. tab_5_paper.csv repeats the
+# omission of the paper, the capacitor banks without the scaling with the order.
+bus_voltages("tab_5.csv", "Table V, correct: case 1, bus voltages [pu/°], the capacitor banks scaled with the harmonic order", case_1)
+bus_voltages("tab_5_paper.csv", "Table V, as in the paper, wrong: case 1, bus voltages [pu/°], the capacitor banks not scaled with the harmonic order", case_1p)
 
 # Table VI: the excitation voltage is that behind the leakage of winding 1, and
-# the magnetizing current that of the core under the excitation at the orders 1 and 5
+# the magnetizing current that of the core under the excitation at the orders 1 and 5.
+# The currents of the paper are wrong, in base and in sign, see the header.
 function excitation(res, x, h)
     f = case["xfmr"][x]
     i = phasor(nw_solution(res, index[h])["edge"]["$(nbr + x)"]["terminal"]["1"], "i_term")
@@ -217,7 +227,7 @@ tab_6 = map(1:3) do x
     e1, e5 = excitation(case_1, x, 1), excitation(case_1, x, 5)
     (x, e1, e5, current(x, [real(e1), imag(e1), real(e5), imag(e5)], [1, 5], H))
 end
-println("\nTable VI: excitation voltages and magnetizing currents [pu/°]\n x   |E1|    ∠E1   |E5|     |I1|    ∠I1",
+println("\nTable VI, correct: excitation voltages and magnetizing currents [pu/°], those of the paper have a wrong base and sign\n x   |E1|    ∠E1   |E5|     |I1|    ∠I1",
         join(@sprintf("     |I%-2d|", h) for h in hh))
 for (x, e1, e5, i) in tab_6
     @printf("%2d  %.3f %6.1f  %.3f  %.1e %6.1f%s\n", x, abs(e1), deg(e1), abs(e5), abs(i[1]), deg(i[1]),
@@ -247,7 +257,12 @@ tab_7 = [(name, q, [-nw_solution(res, index[h])["unit"][unit_of_type(res, "Activ
 foreach(((name, q, x),) -> println(rpad(name, 6), uppercase(q), " ", join(@sprintf("%12.2e", y) for y in x)), tab_7)
 write_csv(@__DIR__, "tab_7.csv", ["magnetizing_current"; "power"; ["h_$h" for h in H]], [[name; q; x] for (name, q, x) in tab_7])
 
-# Table VIII: case 2
+# Table VIII: case 2, and the current the filter needs for it, above its rating
+for (name, res) in (("with", case_2), ("without", case_wo))
+    f = [nw_solution(res, index[h])["unit"][unit_of_type(res, "ActiveFilter")] for h in H]
+    @printf("\nactive filter, %s magnetizing current: %.0f A root mean square, rated %.0f A, not enforced\n", name,
+            sqrt(sum(abs2(phasor(g, "i_unit")) for g in f)) * 1e5 / (sqrt(3) * v_base[6]), rated)
+end
 bus_voltages("tab_8.csv", "Table VIII: case 2, bus voltages [pu/°]", case_2)
 
 # FIGURES ######################################################################

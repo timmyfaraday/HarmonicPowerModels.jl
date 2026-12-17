@@ -22,10 +22,11 @@
 # - Fig. 1, the nodal impedance of case A and case B every 5 Hz,               #
 #   in fig_1.pdf and fig_1.csv, see `impedance_matrix` in examples/common.jl.  #
 #                                                                              #
-# Paper results: the figures match those of the paper. The script runs the     #
-# model of v0.4.0, in which the fundamental is solved first and enters the     #
-# hosting capacity as data. The script of the paper is in examples/dhhc_pes_gm #
-# at tag v0.3.0.                                                               #
+# Paper results: the figures match those of the paper. The caption of its Fig. #
+# 1 swaps the two colors: as in its legend, case A is orange and case B is     #
+# blue. The script runs the model of v0.4.0, in which the fundamental is       #
+# solved first and enters the hosting capacity as data. The script of the      #
+# paper is in examples/dhhc_pes_gm at tag v0.3.0.                              #
 #                                                                              #
 # Changes to the input data:                                                   #
 # - Every bus gets the IEEE 519-2022 voltage limits of its voltage level and a #
