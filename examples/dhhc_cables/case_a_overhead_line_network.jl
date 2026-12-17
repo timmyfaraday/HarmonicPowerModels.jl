@@ -14,14 +14,17 @@
 # - HHC: the harmonic hosting capacity under absolute equality,                #
 # for case A, the overhead line network: the network without line charging.    #
 # IEEE 519 and IEC 61000 are checked with a harmonic power flow. The figures   #
-# go to output/: the allocated current and the voltage at the high-voltage     #
-# bus 4 and the medium-voltage bus 17, and their driving-point impedance.      #
+# go to output/ with the data they are drawn from, at the medium-voltage bus 17#
+# and the high-voltage bus 4:                                                  #
+# - Fig. 2, the allocated current, in fig_2.pdf and fig_2.csv, and             #
+# - Fig. 3, the resulting voltage, in fig_3.pdf and fig_3.csv.                 #
+# Fig. 1, the impedance of both networks, comes from                           #
+# case_b_underground_cable_network.jl.                                         #
 #                                                                              #
-# Paper results: this script runs the model of v0.4.0, in which the            #
-# fundamental is solved first and enters the hosting capacity as data. The     #
-# script of the paper, with its 5 Hz impedance scan, is in examples/           #
-# dhhc_pes_gm at tag v0.3.0. Here the impedance scan is at the harmonic        #
-# orders 1 to 50, see `transfer_impedances`.                                   #
+# Paper results: the figures match those of the paper. The script runs the     #
+# model of v0.4.0, in which the fundamental is solved first and enters the     #
+# hosting capacity as data. The script of the paper is in examples/dhhc_pes_gm #
+# at tag v0.3.0.                                                               #
 #                                                                              #
 # Changes to the input data:                                                   #
 # - Every bus gets the IEEE 519-2022 voltage limits of its voltage level and a #
@@ -32,6 +35,11 @@
 # - The case has no zero-sequence data, so the positive-sequence data stand in #
 #   at the triplen harmonics, see `zero_sequence_standins!` in                 #
 #   examples/common.jl.                                                        #
+# - The reference buses, i.e., those of the generators, are clean buses in the #
+#   power flows and the hosting capacity: their harmonic voltage is zero,      #
+#   eqs. (4) and (5) of the paper. The impedance keeps the generators.         #
+# - HHC: only the individual harmonic voltage limits are enforced, and every   #
+#   current is injected in phase, `GlobalAngle`, as in § III-A.3 and § II-C.   #
 # - The line charging of every branch is set to zero.                          #
 # - IEEE 519 and IEC 61000: the spectrum of every load is the current          #
 #   allocated to it, relative to its fundamental current.                      #
@@ -144,9 +152,16 @@ function solve_case(case)
     iec   = Dict(b => Dict(h => (case["bus"][b]["baseKV"] <= 69.0 ? 0.03 : 0.015) * share[b] /
                                 zb[b][h - 1] / i_load[b] for h in Hh) for b in loaded)
 
-    hpf(spectrum) = solve_hpf(harmonic_data(with_spectrum(case, spectrum); harmonics = H), solver_nlp)
+    # the voltages with the reference buses held at zero at the harmonics
+    held = deepcopy(case)
+    foreach(b -> b["type"] == 3 && (b["type"] = 4), held["bus"])
+    hpf(spectrum) = solve_hpf(harmonic_data(with_spectrum(held, spectrum); harmonics = H), solver_nlp)
     res_ieee, res_iec = hpf(ieee), hpf(iec)
-    res_hhc = solve_hhc(data, solver_soc, fp; principle = AbsoluteEquality())
+    data = harmonic_data(held; harmonics = H)
+    filter!(lim -> lim isa HarmonicPowerModels.VoltageIHDLimit, limits(data))
+    unit = sources_by_node(data)
+    res_hhc = solve_hhc(data, solver_soc, fundamental_point(data, solver_nlp); principle = AbsoluteEquality(),
+                        angle_reference = GlobalAngle())
     for (name, res) in (("IEEE 519", res_ieee), ("IEC 61000", res_iec), ("HHC", res_hhc))
         @printf("  %-10s %s\n", name, res["termination_status"])
     end
@@ -159,7 +174,7 @@ function solve_case(case)
     return (; zb, current, voltage)
 end
 
-foreach(br -> br["b"] = 0.0, case["branch"])
+foreach(br -> br["b"] = br["b0"] = 0.0, case["branch"])
 
 println("case A, overhead line network")
 res = solve_case(case)
@@ -168,28 +183,30 @@ res = solve_case(case)
 # Figures                                                                      #
 ################################################################################
 
-output  = mkpath(joinpath(@__DIR__, "output"))
-methods = ["IEEE 519" "IEC 61000" "HHC"]
-style   = (fontfamily = "Computer Modern", yaxis = :log10, yminorgrid = true,
-           xlabel = "harmonic \$h\$ [-]", linewidth = 3)
-wide    = (xlim = (0, 51), legend = :outerright, size = (1200, 266), markersize = 2,
-           left_margin = 10Plots.mm, bottom_margin = 10Plots.mm)
+output_rows(quantity) = ((h, (@sprintf("%.6e", quantity[b][m][k]) for b in (17, 4) for m in 1:3)...) for (k, h) in enumerate(Hh))
+METHODS = ("IEEE 519-2022", "IEC 61000-3-6:2008", "optimization approach")
+header  = ["h"; [m * level for level in (", bus 17 [pu]", ", bus 4 [pu]") for m in METHODS]]
+write_csv(@__DIR__, "fig_2.csv", header, output_rows(res.current))
+write_csv(@__DIR__, "fig_3.csv", header, output_rows(res.voltage))
 
-for (level, b) in (("hv", 4), ("mv", 17))
-    plt = plot(Hh, res.current[b]; label = methods, marker = :square,
-               ylabel = "current \$|I^{ihd}_{h}|\$ [pu]", ylim = (1e-5, 1e-1), style..., wide...)
-    savefig(plt, joinpath(output, "ihd_ind_$(level).pdf"))
-
-    lim = case["bus"][b]["baseKV"] <= 69.0 ? 0.03 : 0.015
-    plt = plot([0, 50], [lim, lim]; color = :black, label = "harmonic voltage limit", style..., wide...)
-    plot!(plt, Hh, res.voltage[b]; label = methods, marker = :square,
-          ylabel = "voltage \$|U^{ihd}_{h}|\$ [pu]", ylim = (1e-5, 1e0))
-    savefig(plt, joinpath(output, "v_ind_$(level).pdf"))
+# the three methods by color, the medium-voltage bus 17 solid with diamonds, the high-voltage bus 4 dotted with circles
+COLORS = (:orange, :blue, :green)
+LEVELS = ((17, "MV", (linestyle = :solid, marker = :diamond)), (4, "HV", (linestyle = :dot, marker = :circle)))
+style  = (; PAPER..., yscale = :log10, yminorgrid = true, xlims = (0, 51), xticks = 0:10:50, xlabel = "harmonic order \$h\$ [-]",
+          legend = :outerright, size = (1000, 260), bottom_margin = 7Plots.mm, left_margin = 7Plots.mm, markersize = 3)
+curves!(plt, quantity) = for (b, level, look) in LEVELS, (m, method) in enumerate(METHODS)
+    plot!(plt, Hh, quantity[b][m]; color = COLORS[m], label = "$method, $level", look...)
 end
 
-plt = plot(Hh, [res.zb[4], res.zb[17]]; label = ["HV node" "MV node"], linestyle = [:solid :dot],
-           color = RGB(0, 102/255, 51/255), ylabel = "impedance \$Z_{h}\$ [pu]",
-           ylim = (1e-2, 1e1), legend = :bottomright, style...)
-savefig(plt, joinpath(output, "zh_ind.pdf"))
+plt = plot(; style..., ylabel = "\$I^{\\mathrm{ihd}}_{u,h}\$ [pu]", ylims = (1e-4, 1.2e-2), yticks = decades(-4:-2))
+curves!(plt, res.current)
+write_figure(@__DIR__, "fig_2.pdf", plt)
 
-println("figures written to ", output)
+plt = plot(; style..., ylabel = "\$U^{\\mathrm{ihd}}_{i,h}\$ [pu]", ylims = (8e-4, 1e-1), yticks = decades(-3:-1))
+for (lim, level, linestyle) in ((0.03, "MV", :solid), (0.015, "HV", :dash))
+    plot!(plt, [0, 50], [lim, lim]; color = :black, linewidth = 2, linestyle, label = "limit, $level")
+end
+curves!(plt, res.voltage)
+write_figure(@__DIR__, "fig_3.pdf", plt)
+
+println("figures written to output/")

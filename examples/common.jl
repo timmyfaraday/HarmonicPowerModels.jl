@@ -15,13 +15,42 @@
 #          the dispatch, windings and nominal lines of the rhhc studies        #
 #          the log of the rhhc studies without the LineCableModels warning on  #
 #          merged metals                                                       #
+#          the tables and figures written to output/, and the network at any   #
+#          real harmonic order for the impedance scans and resonances          #
 ################################################################################
 
+ENV["GKSwstype"] = get(ENV, "GKSwstype", "100")     # figures go to a file, not to a window
+
 using HarmonicPowerModels
-using Printf, TOML
+using Plots, Printf, TOML
 
 const Distributions = HarmonicPowerModels.Distributions
 const Random        = HarmonicPowerModels.Random
+
+# TABLES AND FIGURES ###########################################################
+"the file `name` in the folder `output` beside the script in the folder `dir`"
+output_file(dir, name) = joinpath(mkpath(joinpath(dir, "output")), name)
+
+"write the `rows` under the `header` to the comma-separated file `name`, see `output_file`"
+function write_csv(dir, name, header, rows)
+    field(x) = (s = string(x); any(in(",\"\n"), s) ? "\"" * replace(s, "\"" => "\"\"") * "\"" : s)
+    open(output_file(dir, name), "w") do io
+        println(io, join(field.(header), ","))
+        foreach(row -> println(io, join(field.(row), ",")), rows)
+    end
+    return nothing
+end
+
+"write the figure `plt` to the file `name`, see `output_file`"
+write_figure(dir, name, plt) = (savefig(plt, output_file(dir, name)); nothing)
+
+"the style every figure shares, that of the papers: a white ground, thin black lines and a light grid"
+PAPER = (fontfamily = "Computer Modern", framestyle = :box, grid = true, gridalpha = 0.15, linewidth = 1.2,
+         markersize = 3.5, markerstrokewidth = 0.8, titlefontsize = 10, guidefontsize = 10, tickfontsize = 8,
+         legendfontsize = 8, foreground_color_legend = nothing, background_color_legend = :white)
+
+"the ticks of a logarithmic axis at the powers of ten `exponents`"
+decades(exponents) = (10.0 .^ exponents, ["\$10^{$n}\$" for n in exponents])
 
 """
     zero_sequence_standins!(case)
@@ -150,6 +179,9 @@ end
 "the summation law of IEC 61000-3-6: (Σ m_j^α)^(1/α)"
 summation_law(m, α) = sum(m .^ α)^(1 / α)
 
+"the indicative summation exponent of IEC 61000-3-6 at the order `h` (from the 5th)"
+iec_exponent(h) = h <= 10 ? 1.4 : 2.0
+
 """
     reduced_hosting(st, kinds; prob = 0.95, samples = 20_000, eval_I = nothing,
                     angle_reference = LocalAngle())
@@ -161,6 +193,8 @@ unit contributions `c_iuh = Z_h,i,node(u) e^(jφ_uh)` aggregated by
 
 - `:arith`, arithmetic summation `Σ_u |c_iuh|`, i.e., no recombination,
 - `:det`, the mean angle `|Σ_u c_iuh|` at `E[φ]`,
+- `:iec`, the summation law of IEC 61000-3-6 at its indicative exponents, see
+  `iec_exponent`,
 - `:q95`, the `prob` quantile of `|Σ_u c_iuh|` over `samples` Monte Carlo
   draws of the angles of the converter types `kinds[u]` (seed 1).
 
@@ -191,6 +225,7 @@ function reduced_hosting(st, kinds::AbstractDict; prob = 0.95, samples = 20_000,
         buses = [(L = sqrt(r.rhs), z = r.response[c]) for r in ihd if r.key[2] == h && r.rhs > 0]
         host(A) = minimum(b.L / A(b.z) for b in buses)
         r = Dict(:arith => host(z -> sum(abs.(z))),
+                 :iec   => host(z -> summation_law(abs.(z), iec_exponent(h))),
                  :det   => host(z -> abs(sum(z .* cis.(φE)))),
                  :q95   => host(z -> Distributions.quantile([abs(sum(z .* cis.(w))) for w in W], prob)))
         if eval_I !== nothing
@@ -272,6 +307,89 @@ function nominal_fundamental!(case, lines)
         row["r"], row["x"], _, row["b"] = line_parameters(model, row, 1, PositiveSequence())
     end
     return case
+end
+
+# THE NETWORK AT A REAL HARMONIC ORDER #########################################
+# The order a case is posed at to stand for another one, a positive or negative
+# sequence order: the scans below are of the positive-sequence network.
+const STAND_IN = 5
+
+"the line model `m` with its fundamental at the order `k` of the old one"
+at_order(m::PerLengthLine, k) = PerLengthLine(m.zy, m.length, m.z_base; f1 = k * m.f1)
+
+"""
+    at_order(case, h)
+
+`case` with its fundamental moved to `h / STAND_IN`, i.e., every resistance times
+the square root and every reactance and susceptance times this factor, such that
+its harmonic order `STAND_IN` is the real order `h` of `case`.
+"""
+function at_order(case::Dict{String,Any}, h::Real)
+    case = deepcopy(case)
+    k    = h / STAND_IN
+    for row in case["branch"]
+        row["r"], row["x"], row["b"] = row["r"] * sqrt(k), row["x"] * k, row["b"] * k
+    end
+    for row in case["gen_sc"]
+        row["rsc"], row["xsc"] = row["rsc"] * sqrt(k), row["xsc"] * k
+    end
+    foreach(row -> row["Bs"] *= (row["Bs"] >= 0 ? k : 1 / k), case["bus"])       # a capacitor or a reactor
+    return case
+end
+
+"""
+    impedance_matrix(case, fp, h; line_models) -> Matrix{ComplexF64}
+
+The positive-sequence impedance matrix [pu] of `case` at the real order `h` over
+its buses, in case order: the [`transfer_impedances`](@ref) of a harmonic source
+at every bus. `fp` is its operating point, which only sets the problem up, and
+`line_models` the line models of its branches.
+"""
+function impedance_matrix(case, fp, h::Real; line_models = Dict{Int,AbstractLineModel}())
+    at = at_order(case, h)
+    haskey(at, "bus_harmonics") || (at["bus_harmonics"] = [Dict{String,Any}() for _ in at["bus"]])
+    for (b, r) in zip(at["bus"], at["bus_harmonics"])
+        b["Pd"] == 0 && b["Qd"] == 0 && (b["Pd"] = 1e-6)        # a source needs a load
+        r["source"] = 1
+    end
+    models = Dict{Int,AbstractLineModel}(b => at_order(m, h / STAND_IN) for (b, m) in line_models)
+    data   = harmonic_data(at; harmonics = [1, STAND_IN], line_models = models)
+    tz     = transfer_impedances(harmonics_only(data), fp)
+    source = sources_by_node(data)
+    buses  = [Int(b["bus_i"]) for b in case["bus"]]
+    return tz.Z[STAND_IN][[findfirst(==(i), tz.nodes) for i in buses],
+                          [findfirst(==(source[i]), tz.sources) for i in buses]]
+end
+
+"""
+    parallel_resonances(Z, hs) -> Vector{Float64}
+
+The parallel resonances between the first and the last order of the uniform grid
+`hs`, by resonance mode analysis: the local maxima of `|λ(h)|`, with `λ` an
+eigenvalue of the impedance matrix `Z[k]` at `hs[k]`, i.e., the local minima of
+an eigenvalue of the admittance matrix, refined by a parabola through `1 / |λ|`.
+An eigenvalue is followed from order to order by its eigenvector.
+"""
+function parallel_resonances(Z, hs)
+    LA      = HarmonicPowerModels.LinearAlgebra
+    modes   = [LA.eigen(z) for z in Z]
+    overlap = (t, s) -> abs(LA.dot(t, s)) / (LA.norm(t) * LA.norm(s))
+    found   = Float64[]
+    tracks  = [[j] for j in eachindex(modes[1].values)]
+    for k in 2:length(hs)
+        free = collect(eachindex(modes[k].values))
+        for t in tracks
+            last_mode = modes[k-1].vectors[:, t[end]]
+            j = free[argmax([overlap(modes[k].vectors[:, i], last_mode) for i in free])]
+            push!(t, j)
+            deleteat!(free, findfirst(==(j), free))
+        end
+    end
+    for t in tracks, k in 2:length(hs)-1
+        a, b, c = (1 / abs(modes[i].values[t[i]]) for i in (k - 1, k, k + 1))
+        b < a && b <= c && push!(found, hs[k] + (hs[k+1] - hs[k]) * (a - c) / (2(a - 2b + c)))
+    end
+    return sort!(found)
 end
 
 """
