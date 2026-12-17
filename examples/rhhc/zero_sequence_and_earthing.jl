@@ -22,7 +22,8 @@
 # their totals per sequence, and the a posteriori check on 256 random points   #
 # of the box.                                                                  #
 #                                                                              #
-# Output: the tables, also in output/zero_sequence.csv. Paper results: the     #
+# Output: the tables, and Fig. 1 of the paper in output/fig_zero_sequence.pdf, #
+# drawn from output/fig_zero_sequence.csv. Paper results: the                  #
 # cases ieee30-zs-ynyn-solid, ieee30-zs-ynyn-resistance, ieee30-zs-dyn,        #
 # ieee30-zs-ynd and ieee30-zs-unearthed of archive/lcm (examples/rhhc-variants #
 # at tag archive/examples-v0.4).                                               #
@@ -56,7 +57,7 @@
 ################################################################################
 
 using HarmonicPowerModels, LineCableModels
-using Clarabel, Ipopt, Printf
+using Clarabel, Ipopt, Plots, Printf
 
 include(joinpath(@__DIR__, "..", "common.jl"))
 
@@ -155,11 +156,23 @@ for h in H
     @printf("%4d%s\n", h, join((@sprintf("%13.6e", r.robust[h]) for r in results)))
 end
 
-output = mkpath(joinpath(@__DIR__, "output"))
-open(joinpath(output, "zero_sequence.csv"), "w") do io
-    println(io, "h,sequence,", join(("nominal_$(r.name[2]),robust_$(r.name[2])" for r in results), ","))
-    for h in H
-        println(io, h, ",", nameof(typeof(harmonic_sequence(h))), ",",
-                join((@sprintf("%.8e,%.8e", r.nominal[h], r.robust[h]) for r in results), ","))
-    end
+write_csv(@__DIR__, "fig_zero_sequence.csv",
+          ["h"; "sequence"; [k * r.name for r in results for k in ("nominal_pu ", "robust_pu ")]],
+          ([h; nameof(typeof(harmonic_sequence(h)));
+            [@sprintf("%.8e", x[h]) for r in results for x in (r.nominal, r.robust)]] for h in H))
+
+LOOKS = [(linestyle = :solid, marker = :circle, markercolor = :white), (linestyle = :dash, marker = :square, markercolor = :black),
+         (linestyle = :dot, marker = :utriangle, markercolor = :black), (linestyle = :dashdot, marker = :diamond, markercolor = :black),
+         (linestyle = :dashdotdot, marker = :xcross, markercolor = :black)]
+plt = plot(; PAPER..., yscale = :log10, xlims = (1.5, 50.5), ylims = (3e-5, 4e-3), yticks = decades(-4:-3),
+           xticks = [2; 5:5:50], xlabel = "harmonic order \$h\$", ylabel = "hosting capacity \$I_{h}\$ [pu]",
+           legend = :outertop, legend_columns = 5, size = (640, 290), bottom_margin = 4Plots.mm, left_margin = 4Plots.mm)
+for h in H
+    harmonic_sequence(h) == ZeroSequence() &&
+        vspan!(plt, [h - 0.5, h + 0.5]; color = :gray, alpha = 0.25, linewidth = 0, label = "")
 end
+for (r, look) in zip(results, LOOKS)
+    plot!(plt, H, [r.robust[h] for h in H]; color = :black, look..., markersize = 2.5,
+          label = @sprintf("%s %.1f", r.name, 1e3sum(values(r.robust))))
+end
+write_figure(@__DIR__, "fig_zero_sequence.pdf", plt)

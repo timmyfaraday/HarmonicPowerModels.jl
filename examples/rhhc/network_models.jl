@@ -22,8 +22,14 @@
 # capacity without the sign-predicted corners, and the worst violation at the  #
 # corners of both solutions.                                                   #
 #                                                                              #
-# Output: the tables, also in output/network_models.csv and                    #
-# output/network_models_per_harmonic.csv. Paper results: the cases             #
+# Output, all in output/:                                                      #
+#   - Table II, the parameter box, in tab_parameter_box.csv,                   #
+#   - Fig. 3, the hosting capacity of the network models, in                   #
+#     fig_ieee30_physical.pdf, drawn from fig_ieee30_physical_a.csv and        #
+#     fig_ieee30_physical_b.csv, with the parallel resonances of               #
+#     fig_ieee30_physical_b_resonances.csv, see `parallel_resonances`, and     #
+#   - the iterations, times and checks in network_models.csv.                  #
+# Paper results: the cases                                                     #
 # ieee30-tom-exact, ieee30-u33-exact, ieee30-physical-exact and                #
 # ieee30-full-exact of archive/lcm (examples/rhhc-variants at tag              #
 # archive/examples-v0.4).                                                      #
@@ -54,7 +60,7 @@
 ################################################################################
 
 using HarmonicPowerModels, LineCableModels
-using Clarabel, Ipopt, Printf
+using Clarabel, Ipopt, Plots, Printf
 
 include(joinpath(@__DIR__, "..", "common.jl"))
 
@@ -117,13 +123,107 @@ function corner_violation(rs, res, corners)
     return maximum(maximum(point_violations(rs, ξ, g)[pos]) for ξ in corners)
 end
 
+"""
+    parameter_box() -> Vector{NTuple{4,String}}
+
+The rows of Table II, i.e., quantity, nominal value, interval and largest change.
+The values are those of the register. The largest change is that of a zero- or
+positive-sequence series impedance `z0`, `z1` or shunt admittance `y0`, `y1` per
+unit length of any line of the case at 50, 650 or 1250 Hz when the input alone
+moves to an end of its interval.
+"""
+function parameter_box()
+    record(file) = TOML.parsefile(joinpath(REGISTER, file))
+    fam      = Dict(f => record("families/$f.toml") for f in ("U33", "ACSR", "O132", "EARTH"))
+    layouts  = Dict(r["line"] => r["formation"] for r in source["branch_line"])
+    products = filter(startswith("U33"), sort(collect(keys(layouts))))
+    codes    = sort(filter(!startswith("U33"), collect(keys(layouts))))
+    specs    = Dict(p => record("specs/$p.toml") for p in keys(layouts))
+    tower    = record("formations/O132-D.toml")
+    at(f, input, e; scale = 1) = scale * fam[f][input][e]["value"]
+    of(input, e; scale = 1)    = [scale * specs[p][input][e]["value"] for p in products]
+    num(x)      = (s = @sprintf("%.6g", x); replace(s, r"^-" => "−"))
+    span(xs, f) = string(Printf.format(Printf.Format(f), minimum(xs)), "–", Printf.format(Printf.Format(f), maximum(xs)))
+    range(f, input; scale = 1, unit) = string(num(at(f, input, "lower"; scale)), " to ", num(at(f, input, "upper"; scale)), " ", unit)
+
+    # the largest change per input
+    lines = register_lines(REGISTER, windings!(deepcopy(source), WINDINGS), source["branch_line"], FULL)
+    box, p0 = lines.box, nominal_point(lines.box)
+    one_per_circuit = [first(Int(r["branch"]) for r in source["branch_line"] if r["line"] == l) for l in keys(layouts)]
+    values_at(p) = (m = lines.lines(p);
+                    Dict((b, f, q, s) => getproperty(m[b].zy(f, s == 0 ? ZeroSequence() : PositiveSequence()), q)
+                         for b in one_per_circuit, f in (50.0, 650.0, 1250.0), q in (:z, :y), s in (0, 1)))
+    ref    = values_at(p0)
+    change = Dict{Symbol,Tuple{Float64,String}}()
+    for (i, name) in enumerate(box.names)
+        change[name] = (0.0, "")
+        for e in (box.lower[i], box.upper[i])
+            new  = values_at(merge(p0, NamedTuple{(name,)}((e,))))
+            best = maximum((abs(new[k] / ref[k] - 1), string(k[3], k[4])) for k in keys(ref))
+            change[name] = max(change[name], best)
+        end
+    end
+    shown = [:R20_U33, :d_c_U33, :t_ins_U33, :eps_U33, :Rscreen_U33, :t_jkt_U33, :theta_U33, :theta_ACSR,
+             :ambient_O132, :mu_steel_O132, :rho_EARTH]
+    pct(name) = ((x, q) = change[name]; string(x > 0.2 ? @sprintf("%.0f", 100x) : @sprintf("%.1f", 100x), " % ", q))
+    rest      = maximum(first(change[n]) for n in box.names if !(n in shown))
+
+    heights, xs = tower["phase_height"]["value"], tower["phase_x"]["value"]
+    number(l)   = count(r -> startswith(r["line"], "U33") == l, source["branch_line"])
+    rel(input, e) = 100 * maximum(abs, of(input, e) ./ of(input, "nominal") .- 1)
+    return [
+        ("cables, 33 kV, $(number(true)) links in touching trefoil, screens bonded at both ends", "", "", ""),
+        ("center depth", num(at("U33", "depth", "nominal")) * " m", "–", "–"),
+        ("aluminum conductor cross section", span([parse(Int, p[5:end]) for p in products], "%d") * " mm²", "by link", "–"),
+        ("conductor DC resistance at 20 °C", span(of("R20", "nominal"; scale = 1e3), "%.4f") * " Ω/km",
+         @sprintf("−%.0f %% to nominal", rel("R20", "lower")), pct(:R20_U33)),
+        ("conductor diameter", span(of("d_c", "nominal"; scale = 1e3), "%.1f") * " mm",
+         @sprintf("nominal to +%.1f mm", 1e3maximum(of("d_c", "upper") .- of("d_c", "nominal"))), pct(:d_c_U33)),
+        ("XLPE insulation thickness", @sprintf("%.1f mm", at("U33", "t_ins", "nominal"; scale = 1e3)),
+         range("U33", "t_ins"; scale = 1e3, unit = "mm"), pct(:t_ins_U33)),
+        ("XLPE relative permittivity", num(at("U33", "eps", "nominal")), strip(range("U33", "eps"; unit = "")), pct(:eps_U33)),
+        ("screen DC resistance at 20 °C, copper wires of $(num(at("U33", "d_wire", "nominal"; scale = 1e3))) mm",
+         num(at("U33", "Rscreen", "nominal"; scale = 1e3)) * " Ω/km", range("U33", "Rscreen"; scale = 1e3, unit = "Ω/km"),
+         pct(:Rscreen_U33)),
+        ("jacket thickness", span(of("t_jkt", "nominal"; scale = 1e3), "%.2f") * " mm",
+         @sprintf("nominal to +%.0f %%", rel("t_jkt", "upper")), pct(:t_jkt_U33)),
+        ("conductor temperature", num(at("U33", "theta", "nominal")) * " °C", range("U33", "theta"; unit = "°C"), pct(:theta_U33)),
+        ("overhead lines, 132 kV, $(number(false)) single-circuit lines in delta, span $(num(at("O132", "span", "nominal"))) m", "", "", ""),
+        ("ACSR phase conductors", join(codes, ", "), "by line", "–"),
+        ("phase positions (x, y) at the tower", "(±$(num(xs[3])), $(num(heights[1]))), ($(num(xs[2])), $(num(heights[2]))) m", "–", "–"),
+        ("earth wire, steel wires of $(num(at("O132", "diameter", "nominal"; scale = 1e3))) mm, position",
+         "($(num(tower["shield_x"]["value"])), $(num(tower["shield_height"]["value"]))) m", "–", "–"),
+        ("reference sag at 20 °C, phases and earth wire",
+         "$(num(at("O132", "phase_sag", "nominal"))) and $(num(at("O132", "shield_sag", "nominal"))) m", "–", "–"),
+        ("phase temperature", num(at("ACSR", "theta", "nominal")) * " °C", range("ACSR", "theta"; unit = "°C"), pct(:theta_ACSR)),
+        ("ambient and earth-wire temperature", num(at("O132", "ambient", "nominal")) * " °C", range("O132", "ambient"; unit = "°C"),
+         pct(:ambient_O132)),
+        ("earth-wire steel relative permeability", num(at("O132", "mu_steel", "nominal")), strip(range("O132", "mu_steel"; unit = "")),
+         pct(:mu_steel_O132)),
+        ("earth, homogeneous", "", "", ""),
+        ("resistivity, logarithmic scale", num(at("EARTH", "rho", "nominal")) * " Ω·m", range("EARTH", "rho"; unit = "Ω·m"), pct(:rho_EARTH)),
+        ("relative permittivity", num(at("EARTH", "eps", "nominal")), "–", "–"),
+        ("$(length(FULL) - length(shown)) further inputs: semiconducting screens, wire diameters, lay ratios, metal resistivities, phase steel permeability",
+         "", "", @sprintf("≤ %.2f %%", 100rest))]
+end
+
+"the parallel resonances of the study `st` at its nominal parameters, as harmonic orders up to 26"
+function nominal_resonances(st)
+    hs     = 1.0:0.02:26.0
+    models = st.lines.lines(nominal_point(st.lines.box))
+    return parallel_resonances([impedance_matrix(st.case, st.fp, h; line_models = models) for h in hs], hs)
+end
+
 rows, per_h = Any[], Any[]
+resonances  = Dict{String,Vector{Float64}}()
 for (name, lines_of, names) in MODELS
     st  = study(lines_of, names)
     nom = nominal_capacity(st.data, st.fp, angles, st.lines, conic; moments, bound)
     rs  = RobustSetup(st.data, st.fp, angles, st.lines; moments, bound)
     t   = @elapsed rob = solve_rhhc(rs, conic; posterior = 1024)
     push!(rows, (name, "with corners", nom["upper_bound"], rob, t))
+    # (iv) has the nominal parameters, and so the resonances, of (iii)
+    resonances[name] = name == "(iv)" ? resonances["(iii)"] : nominal_resonances(st)
     for h in H
         push!(per_h, (name, h, magnitudes(rob)[h] / nom["master_solution"]["i_unit_magn"][h]))
     end
@@ -150,19 +250,52 @@ for (name, _, _) in MODELS
     @printf("%-6s%s\n", name, join((@sprintf("%7.3f", r) for (m, h, r) in per_h if m == name)))
 end
 
-output = mkpath(joinpath(@__DIR__, "output"))
-open(joinpath(output, "network_models.csv"), "w") do io
-    println(io, "model,dictionary,nominal,robust,iterations,time_s,posterior_worst,violated_fraction,signed_off")
-    for (name, dict, nom, rob, t) in rows
-        pr = rob["posterior"]
-        println(io, join((name, dict, @sprintf("%.8e", nom), @sprintf("%.8e", rob["lower_bound"]), rob["iterations"],
-                          @sprintf("%.1f", t), @sprintf("%.4e", pr.max_violation), pr.violated_fraction,
-                          rob["signed_off"]), ","))
-    end
+write_csv(@__DIR__, "network_models.csv",
+          ("model", "dictionary", "nominal_pu", "robust_pu", "iterations", "time_s", "posterior_worst",
+           "violated_fraction", "signed_off"),
+          ((name, dict, @sprintf("%.8e", nom), @sprintf("%.8e", rob["lower_bound"]), rob["iterations"],
+            @sprintf("%.1f", t), @sprintf("%.4e", rob["posterior"].max_violation), rob["posterior"].violated_fraction,
+            rob["signed_off"]) for (name, dict, nom, rob, t) in rows))
+
+# TABLE II #####################################################################
+box_rows = parameter_box()
+println("\nTable II: cables, overhead lines and earth")
+@printf("%-62s %-28s %-22s %s\n", "quantity", "nominal", "interval", "largest change")
+foreach(r -> @printf("%-62s %-28s %-22s %s\n", r...), box_rows)
+write_csv(@__DIR__, "tab_parameter_box.csv", ("quantity", "nominal", "interval", "largest change"), box_rows)
+
+# FIG. 3 #######################################################################
+names4 = first.(MODELS)
+totals = [only((nom, rob["lower_bound"]) for (m, dict, nom, rob, _) in rows if m == name && dict == "with corners")
+          for name in names4]
+println("\nparallel resonances at the nominal parameters, harmonic orders")
+foreach(name -> println(name, " ", join((@sprintf("%.2f", h) for h in resonances[name]), ", ")), names4)
+write_csv(@__DIR__, "fig_ieee30_physical_a.csv", ("model", "nominal_pu", "robust_pu", "ratio"),
+          ((name, @sprintf("%.6f", n), @sprintf("%.6f", r), @sprintf("%.4f", r / n)) for (name, (n, r)) in zip(names4, totals)))
+write_csv(@__DIR__, "fig_ieee30_physical_b.csv", ("model", "h", "robust_to_nominal"),
+          ((name, h, @sprintf("%.6f", r)) for (name, h, r) in per_h))
+write_csv(@__DIR__, "fig_ieee30_physical_b_resonances.csv", ("model", "h"),
+          ((name, @sprintf("%.3f", h)) for name in names4 for h in resonances[name]))
+
+pa = plot(; PAPER..., xticks = (1:4, names4), xlims = (0.4, 4.6), ylims = (0, 0.165), xlabel = "network model",
+          ylabel = "\$\\sum_{h} I_{h}\$ [pu]", title = "(a) total", legend = :topright, legend_columns = 2)
+for (k, (label, fill, dx)) in enumerate((("nominal", :white, -0.18), ("robust", :gray70, 0.18)))
+    bar!(pa, (1:4) .+ dx, getindex.(totals, k); bar_width = 0.32, color = fill, linecolor = :black, linewidth = 0.8, label)
 end
-open(joinpath(output, "network_models_per_harmonic.csv"), "w") do io
-    println(io, "model,h,robust_to_nominal")
-    for (name, h, r) in per_h
-        println(io, join((name, h, @sprintf("%.6f", r)), ","))
-    end
+for (x, (n, r)) in enumerate(totals)
+    annotate!(pa, x + 0.18, r + 0.006, text(@sprintf("%.2f", r / n), 7, "Computer Modern"))
 end
+LOOKS = [(linestyle = :solid, marker = :circle, markercolor = :white), (linestyle = :dash, marker = :square, markercolor = :black),
+         (linestyle = :dot, marker = :utriangle, markercolor = :black), (linestyle = :dashdot, marker = :diamond, markercolor = :black)]
+pb = plot([4, 26], [1, 1]; PAPER..., color = :gray70, label = "", xlims = (4, 26), ylims = (0.3, 1.18), xticks = H,
+          yticks = 0.4:0.2:1.0, xlabel = "harmonic order \$h\$", ylabel = "ratio [-]", title = "(b) ratio per harmonic",
+          legend = :top, legend_columns = 4)
+for (name, look) in zip(names4, LOOKS)
+    plot!(pb, H, [r for (m, _, r) in per_h if m == name]; color = :black, label = name, look...)
+end
+# the resonances of (iii) and (iv) are the same, as their nominal parameters are
+for (name, color, y) in (("(i)", :gray55, 0.36), ("(ii)", :gray55, 0.36), ("(iii)", :black, 0.43)), h in resonances[name]
+    4 < h < 26 && plot!(pb, [h, h], [y - 0.025, y + 0.025]; color, linewidth = 1.5, label = "")
+end
+write_figure(@__DIR__, "fig_ieee30_physical.pdf",
+             plot(pa, pb; layout = (1, 2), size = (700, 290), bottom_margin = 5Plots.mm, left_margin = 4Plots.mm))

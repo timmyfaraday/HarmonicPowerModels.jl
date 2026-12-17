@@ -1,0 +1,23 @@
+quantity,nominal,interval,largest change
+"cables, 33 kV, 22 links in touching trefoil, screens bonded at both ends",,,
+center depth,0.8 m,–,–
+aluminum conductor cross section,400–800 mm²,by link,–
+conductor DC resistance at 20 °C,0.0367–0.0778 Ω/km,−8 % to nominal,4.4 % z1
+conductor diameter,23.0–34.2 mm,nominal to +0.4 mm,1.3 % y1
+XLPE insulation thickness,8.0 mm,7.6 to 8.4 mm,4.4 % y0
+XLPE relative permittivity,2.4,2.1 to 2.5,12.5 % y1
+"screen DC resistance at 20 °C, copper wires of 1.35 mm",0.263 Ω/km,0.251 to 0.263 Ω/km,3.8 % z0
+jacket thickness,2.85–3.30 mm,nominal to +35 %,2.0 % z1
+conductor temperature,20 °C,10 to 90 °C,26 % z0
+"overhead lines, 132 kV, 12 single-circuit lines in delta, span 300 m",,,
+ACSR phase conductors,"Bear, Goat, Lion, Panther",by line,–
+"phase positions (x, y) at the tower","(±2.5, 18), (0, 22.33) m",–,–
+"earth wire, steel wires of 3.15 mm, position","(0, 29) m",–,–
+"reference sag at 20 °C, phases and earth wire",6 and 5.4 m,–,–
+phase temperature,20 °C,−5 to 75 °C,6.9 % z1
+ambient and earth-wire temperature,20 °C,−5 to 45 °C,3.2 % z1
+earth-wire steel relative permeability,100,50 to 300,3.1 % z0
+"earth, homogeneous",,,
+"resistivity, logarithmic scale",100 Ω·m,10 to 1000 Ω·m,14.6 % z0
+relative permittivity,10,–,–
+"12 further inputs: semiconducting screens, wire diameters, lay ratios, metal resistivities, phase steel permeability",,,≤ 0.65 %

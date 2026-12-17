@@ -14,11 +14,11 @@
 #   (a) the series resistance and reactance of the exact π-section over the    #
 #       full route, i.e., z l sinh(γl)/(γl), of a 500 mm² cable (branch 17)    #
 #       and a Lion line (branch 1) at the nominal point,                       #
-#       physical relative to the rule, from h = 1 to 25 in steps of 0.25, and  #
+#       physical relative to the rule, from h = 1 to 25 in steps of 0.05, and  #
 #       the zero-sequence resistance at h = 15 relative to h = 1,              #
-#   (b) the driving-point impedance at bus 3, physical and scaled, at the      #
-#       orders from 2 to 26 without the triplen ones, which need the           #
-#       zero-sequence data the scaled lines lack,                              #
+#   (b) the driving-point impedance at bus 3 of the positive-sequence network, #
+#       physical and scaled, from h = 2 to 26 in steps of 0.05, see            #
+#       `impedance_matrix`,                                                    #
 #   (c) the nominal hosting capacity of the scaled model and the violation of  #
 #       its allocation on the physical model at the nominal point, and         #
 #   (d) the robust hosting capacity over the R, L and C factor intervals of    #
@@ -26,10 +26,11 @@
 #       frequency response of LineCableModels, each checked on the physical    #
 #       model at 1024 random points of its box, against the physical robust    #
 #       hosting capacity.                                                      #
-# The paper scans (a) and (b) on a finer grid of orders.                       #
 #                                                                              #
-# Output: the tables, also in output/scaling_branch.csv, output/scaling_z.csv  #
-# and output/scaling.csv. Paper results: the cases ieee30-full-exact,          #
+# Output: the tables, and Fig. 4 of the paper in output/fig_scaling.pdf, drawn #
+# from output/fig_scaling_a.csv and output/fig_scaling_b.csv; (c) and (d),     #
+# text in the paper, in output/scaling.csv.                                    #
+# Paper results: the cases ieee30-full-exact,                                  #
 # ieee30-full-exact-scaled and ieee30-full-exact-factor and findings.jl of     #
 # archive/lcm (examples/rhhc-variants at tag archive/examples-v0.4).           #
 #                                                                              #
@@ -59,7 +60,7 @@
 ################################################################################
 
 using HarmonicPowerModels, LineCableModels
-using Clarabel, Ipopt, Printf
+using Clarabel, Ipopt, Plots, Printf
 
 include(joinpath(@__DIR__, "..", "common.jl"))
 
@@ -138,7 +139,7 @@ function series(b, h, seq)
     return zy.z * m.length * sinh(gl) / gl
 end
 branch_rows = Any[]
-for h in 1.0:0.25:25.0
+for h in 1.0:0.05:25.0
     ratios = map((17, 1)) do b
         z1, zh = series(b, 1.0, PositiveSequence()), series(b, h, PositiveSequence())
         (real(zh) / (real(z1) * sqrt(h)), imag(zh) / (imag(z1) * h))
@@ -147,12 +148,9 @@ for h in 1.0:0.25:25.0
 end
 r0(b, h) = real(series(b, h, ZeroSequence()))
 
-# (b) the driving-point impedance at bus 3
-SCAN    = [h for h in 2:26 if harmonic_sequence(h) != ZeroSequence()]
-scan(m) = (d = source_study(st.case, N; harmonics = [1; SCAN], line_models = m).data;
-           tz = transfer_impedances(harmonics_only(d), fp);
-           (r, s) = (findfirst(==(3), tz.nodes), findfirst(==(sources_by_node(d)[3]), tz.sources));
-           Dict(h => abs(tz.Z[h][r, s]) for h in SCAN))
+# (b) the driving-point impedance at bus 3 of the positive-sequence network
+SCAN    = 2.0:0.05:26.0
+scan(m) = [abs(impedance_matrix(st.case, fp, h; line_models = m)[3, 3]) for h in SCAN]
 z_phys, z_scaled = scan(nominal_models), scan(Dict{Int,AbstractLineModel}())
 
 # (c) and (d) the hosting capacity
@@ -179,8 +177,8 @@ end
 
 println("\n(b) driving-point impedance at bus 3 [pu]")
 @printf("%4s %12s %12s\n", "h", "physical", "scaled")
-for h in SCAN
-    @printf("%4d %12.6e %12.6e\n", h, z_phys[h], z_scaled[h])
+for (h, zp, zs) in zip(SCAN, z_phys, z_scaled)
+    isinteger(h) && @printf("%4.0f %12.6e %12.6e\n", h, zp, zs)
 end
 
 println("\n(c) nominal hosting capacity")
@@ -197,22 +195,29 @@ for (name, r, c) in (("factors, scaled", rob_s, check_s), ("factors, LCM respons
             r["signed_off"] ? "signed off" : "NOT signed off")
 end
 
-output = mkpath(joinpath(@__DIR__, "output"))
-open(joinpath(output, "scaling_branch.csv"), "w") do io
-    println(io, "h,Rc,Xc,Rl,Xl")
-    foreach(row -> println(io, join((@sprintf("%.2f", row[1]), (@sprintf("%.6f", x) for x in row[2:end])...), ",")), branch_rows)
+write_csv(@__DIR__, "fig_scaling_a.csv", ("h", "R_cable", "X_cable", "R_line", "X_line"),
+          ((@sprintf("%.2f", row[1]), (@sprintf("%.6f", x) for x in row[2:end])...) for row in branch_rows))
+write_csv(@__DIR__, "fig_scaling_b.csv", ("h", "physical_pu", "scaled_pu"),
+          ((@sprintf("%.2f", h), @sprintf("%.6e", zp), @sprintf("%.6e", zs)) for (h, zp, zs) in zip(SCAN, z_phys, z_scaled)))
+write_csv(@__DIR__, "scaling.csv", ("quantity", "value"),
+          ((q, @sprintf("%.8e", v)) for (q, v) in
+           (("nominal_physical", nom_l["upper_bound"]), ("nominal_scaled", nom_s["upper_bound"]),
+            ("scaled_violation_on_physical", viol_s), ("robust_physical", rob_l["lower_bound"]),
+            ("robust_factors_scaled", rob_s["lower_bound"]), ("robust_factors_lcm", rob_f["lower_bound"]),
+            ("factors_scaled_violated_fraction", check_s.violated_fraction),
+            ("factors_lcm_violated_fraction", check_f.violated_fraction),
+            ("zero_sequence_R15_to_R1_cable", r0(17, 15) / r0(17, 1)),
+            ("zero_sequence_R15_to_R1_line", r0(1, 15) / r0(1, 1)))))
+
+style = (; PAPER..., xlabel = "harmonic order \$h\$", legend = :outertop, legend_columns = 2)
+pa = plot([1, 25], [1, 1]; style..., color = :gray70, label = "", xlims = (1, 25), ylims = (0.2, 1.5),
+          xticks = [1; 5:5:25], ylabel = "ratio [-]", title = "(a) physical relative to the rule")
+for (k, label, look) in ((2, "R cable", :solid), (3, "X cable", :dash), (4, "R line", :dot), (5, "X line", :dashdot))
+    plot!(pa, first.(branch_rows), getindex.(branch_rows, k); color = :black, linestyle = look, label)
 end
-open(joinpath(output, "scaling_z.csv"), "w") do io
-    println(io, "h,phys,scaled")
-    foreach(h -> println(io, join((h, @sprintf("%.6e", z_phys[h]), @sprintf("%.6e", z_scaled[h])), ",")), SCAN)
-end
-open(joinpath(output, "scaling.csv"), "w") do io
-    println(io, "quantity,value")
-    for (q, v) in (("nominal_physical", nom_l["upper_bound"]), ("nominal_scaled", nom_s["upper_bound"]),
-                   ("scaled_violation_on_physical", viol_s), ("robust_physical", rob_l["lower_bound"]),
-                   ("robust_factors_scaled", rob_s["lower_bound"]), ("robust_factors_lcm", rob_f["lower_bound"]),
-                   ("factors_scaled_violated_fraction", check_s.violated_fraction),
-                   ("factors_lcm_violated_fraction", check_f.violated_fraction))
-        println(io, q, ",", @sprintf("%.8e", v))
-    end
-end
+pb = plot([23, 23], [0.05, 30]; style..., color = :gray70, label = "", yscale = :log10, xlims = (2, 26), ylims = (0.05, 30),
+          yticks = decades(-1:1), xticks = 5:5:25, ylabel = "\$|Z_{h,33}|\$ [pu]", title = "(b) impedance at bus 3")
+plot!(pb, SCAN, z_phys; color = :black, label = "physical")
+plot!(pb, SCAN, z_scaled; color = :black, linestyle = :dash, label = "scaled")
+write_figure(@__DIR__, "fig_scaling.pdf",
+             plot(pa, pb; layout = (1, 2), size = (700, 310), bottom_margin = 5Plots.mm, left_margin = 4Plots.mm))
