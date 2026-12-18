@@ -34,7 +34,7 @@
 # amaurigmartins/HarmonicPowerModels.jl, branch feat/lcm-archive               #
 # (examples/rhhc-variants at tag archive/examples-v0.4).                       #
 #                                                                              #
-# DIFFERENCES FROM THE PAPER, both small:                                      #
+# DIFFERENCES FROM THE PAPER:                                                  #
 # - Table II: the last column names the sequence parameter that changes most.  #
 #   For the conductor diameter and the insulation of the cables, y0 and y1     #
 #   change by the same share, as every screen is earthed, so both are given.   #
@@ -42,6 +42,12 @@
 # - Corners: model (iv) has 259 sign-predicted corners, where the paper says   #
 #   191. Most of the change comes from the version of LineCableModels: the     #
 #   code of v0.3.0 finds 270 with the current one.                             #
+# - Solution without the corners: it takes some 20 iterations, where the paper #
+#   says five, and violates a limit by about 1 % at a corner, where the paper  #
+#   says 0.16 %. The corners save over two thirds of the time, where the paper #
+#   says 30 %. The number of iterations is sensitive: a relative change of     #
+#   2e-6 in the nominal hosting capacity moves it from 24 to 21. The message   #
+#   of the paper, that random points miss the violation, holds.                #
 #                                                                              #
 # Run time: 10 minutes with `julia -t 10` on an Apple M5, of which 6 for the   #
 # solution without the corners.                                                #
