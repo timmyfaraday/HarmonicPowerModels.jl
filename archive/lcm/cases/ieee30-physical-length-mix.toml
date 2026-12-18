@@ -1,2 +1,0 @@
-base = "ieee30-physical-length"
-population = {value = "mix", origin = "examples/shhc/paper_mix_ab.jl"}

@@ -1,3 +1,0 @@
-family = "O132"
-count = {value = 7, register = "O132.gw"}
-R20 = {value = 0.00355, register = "O132.gw.R20"}
