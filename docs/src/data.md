@@ -82,7 +82,7 @@ for every branch or `line_models[e]` for branch `e`:
 
 | Model | π-section at order `h` |
 |:------|:-----------------------|
-| [`LumpedLine`](@ref) | `r √h + j x h`, shunt `j b h` (the default) |
+| [`LumpedLine`](@ref) | `r √h + j x h`, shunt `g + j b h`, with `g` the optional column `g` of the branch (the default) |
 | [`ExactPiLine`](@ref) | the exact π-equivalent of the same per-unit totals |
 | [`PerLengthLine`](@ref) | the exact π-equivalent of data per metre at `h f1`, e.g., from LineCableModels.jl |
 | [`ScaledLine`](@ref) | another model with factors on `r`, `x`, `g` and `b` |

@@ -43,16 +43,18 @@ function line_parameters end
     LumpedLine()
 
 The lumped scaling of the fundamental π-section: the resistance grows with `√h`
-for the skin effect, the reactance and the susceptance with `h`. In the zero
-sequence the columns `r0`, `x0` and `b0` of the branch row take the place of
-`r`, `x` and `b`, and missing zero-sequence data are an error (D3). A branch
-with `x0 = Inf` carries no zero-sequence current.
+for the skin effect, the reactance and the susceptance with `h`, and the shunt
+conductance stays that of the column `g` of the branch row, zero where it has
+none. In the zero sequence the columns `r0`, `x0`, `g0` and `b0` of the branch
+row take the place of `r`, `x`, `g` and `b`, and missing zero-sequence data
+other than `g0` are an error (D3). A branch with `x0 = Inf` carries no
+zero-sequence current.
 """
 struct LumpedLine <: AbstractLineModel end
 
 function line_parameters(::LumpedLine, row::Dict{String,Any}, h::Integer, seq::AbstractSequence)
     r, x, b = _sequence_data(row, seq)
-    return (r * sqrt(h), x * h, 0.0, b * h)
+    return (r * sqrt(h), x * h, _shunt_conductance(row, seq), b * h)
 end
 
 """
@@ -67,7 +69,7 @@ struct ExactPiLine <: AbstractLineModel end
 
 function line_parameters(::ExactPiLine, row::Dict{String,Any}, h::Integer, seq::AbstractSequence)
     r, x, b = _sequence_data(row, seq)
-    z, y = _exact_pi(complex(r * sqrt(h), x * h), complex(0.0, b * h))
+    z, y = _exact_pi(complex(r * sqrt(h), x * h), complex(_shunt_conductance(row, seq), b * h))
     return (real(z), imag(z), real(y), imag(y))
 end
 
@@ -156,6 +158,11 @@ function _sequence_data(row::Dict{String,Any}, ::ZeroSequence)
                             "for a branch that carries no zero-sequence current"))
     return (Float64(row["r0"]), Float64(row["x0"]), Float64(row["b0"]))
 end
+
+"the fundamental shunt conductance of a branch row in the given sequence, zero where the row has none"
+_shunt_conductance(row::Dict{String,Any}, ::Union{PositiveSequence,NegativeSequence}) =
+    Float64(get(row, "g", 0.0))
+_shunt_conductance(row::Dict{String,Any}, ::ZeroSequence) = Float64(get(row, "g0", 0.0))
 
 "whether a branch row carries no zero-sequence current"
 _zero_sequence_open(row::Dict{String,Any}) = isinf(Float64(get(row, "x0", 0.0)))

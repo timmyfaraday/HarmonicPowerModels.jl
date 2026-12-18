@@ -298,13 +298,12 @@ end
     nominal_fundamental!(case, lines)
 
 Write the positive-sequence π-section of the [`UncertainLines`](@ref) `lines`
-at the nominal point and the fundamental into the branch rows of `case`, its
-series conductance aside, as a branch row has none.
+at the nominal point and the fundamental into the branch rows of `case`.
 """
 function nominal_fundamental!(case, lines)
     for (b, model) in lines.lines(nominal_point(lines.box))
         row = case["branch"][b]
-        row["r"], row["x"], _, row["b"] = line_parameters(model, row, 1, PositiveSequence())
+        row["r"], row["x"], row["g"], row["b"] = line_parameters(model, row, 1, PositiveSequence())
     end
     return case
 end

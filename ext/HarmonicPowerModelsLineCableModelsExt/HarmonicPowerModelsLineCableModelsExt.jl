@@ -7,8 +7,8 @@ and the lines of a register of cables and overhead lines, see `register_lines`.
 """
 module HarmonicPowerModelsLineCableModelsExt
 
-import HarmonicPowerModels: UncertainLines, PerLengthLine, ParameterBox, nominal_point, latent,
-                            AbstractSequence, ZeroSequence, PositiveSequence, NegativeSequence
+import HarmonicPowerModels: UncertainLines, PerLengthLine, ParameterBox, nominal_point,
+                            ZeroSequence, PositiveSequence, NegativeSequence
 import LineCableModels: compute, validate, AbstractFormulation
 
 include("sequence.jl")

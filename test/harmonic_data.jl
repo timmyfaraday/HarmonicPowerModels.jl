@@ -87,6 +87,10 @@ same_ratio(a, tr, ti) = isapprox(cis(a), complex(tr, ti); atol = 1e-12)
         row = Dict{String,Any}("fbus" => 1, "tbus" => 2, "r" => 0.01, "x" => 0.1, "b" => 0.2)
         @test all(line_parameters(LumpedLine(), row, 5, PositiveSequence()) .≈ (0.01 * sqrt(5), 0.5, 0.0, 1.0))
         @test_throws ArgumentError line_parameters(LumpedLine(), row, 3, ZeroSequence())
+        # the shunt conductance of the row stays at every order
+        @test line_parameters(LumpedLine(), merge(row, Dict("g" => 1e-4)), 5, PositiveSequence())[3] == 1e-4
+        @test line_parameters(ScaledLine(LumpedLine(); g = 2.0), merge(row, Dict("g" => 1e-4)), 5,
+                              PositiveSequence())[3] == 2e-4
         # the exact π-section tends to the lumped one for a short line
         r, x, g, b = line_parameters(ExactPiLine(), row, 1, PositiveSequence())
         @test isapprox(r, 0.01; rtol = 1e-2) && isapprox(x, 0.1; rtol = 1e-2) && isapprox(b, 0.2; rtol = 1e-2)
