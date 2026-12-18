@@ -23,10 +23,11 @@
 # of the box.                                                                  #
 #                                                                              #
 # Output: the tables, and Fig. 1 of the paper in output/fig_zero_sequence.pdf, #
-# drawn from output/fig_zero_sequence.csv. Paper results: the                  #
-# cases ieee30-zs-ynyn-solid, ieee30-zs-ynyn-resistance, ieee30-zs-dyn,        #
-# ieee30-zs-ynd and ieee30-zs-unearthed of archive/lcm (examples/rhhc-variants #
-# at tag archive/examples-v0.4).                                               #
+# drawn from output/fig_zero_sequence.csv. Paper results: the cases            #
+# ieee30-zs-ynyn-solid, ieee30-zs-ynyn-resistance, ieee30-zs-dyn,              #
+# ieee30-zs-ynd and ieee30-zs-unearthed of archive/lcm in the fork             #
+# amaurigmartins/HarmonicPowerModels.jl, branch feat/lcm-archive               #
+# (examples/rhhc-variants at tag archive/examples-v0.4).                       #
 #                                                                              #
 # Run time: 17 minutes with `julia -t 10` on an Apple M5.                      #
 #                                                                              #

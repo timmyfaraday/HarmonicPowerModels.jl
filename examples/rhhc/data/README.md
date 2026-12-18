@@ -10,6 +10,11 @@
 - `register/`: the line and cable register read by `register_lines`, see the
   LineCableModels page of the documentation. Its files cite their sources by
   the `origin` or the `register` id of every value. The register ids are rows
-  of `archive/lcm/data/register/inputs.csv`, which holds the sources and the
-  basis of every interval, and `derive.py` there the arithmetic of every
-  derived value.
+  of `register/inputs.csv`, which holds the sources and the basis of every
+  interval, see `register/README.md`, and `register/derive.py` the arithmetic
+  of every derived value.
+
+The full set of cases and studies of the paper's development, `archive/lcm`, is
+kept by Amauri Martins on the branch
+[`feat/lcm-archive`](https://github.com/amaurigmartins/HarmonicPowerModels.jl/tree/feat/lcm-archive)
+of his fork.

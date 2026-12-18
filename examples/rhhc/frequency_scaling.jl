@@ -30,9 +30,10 @@
 # Output: the tables, and Fig. 4 of the paper in output/fig_scaling.pdf, drawn #
 # from output/fig_scaling_a.csv and output/fig_scaling_b.csv; (c) and (d),     #
 # text in the paper, in output/scaling.csv.                                    #
-# Paper results: the cases ieee30-full-exact,                                  #
-# ieee30-full-exact-scaled and ieee30-full-exact-factor and findings.jl of     #
-# archive/lcm (examples/rhhc-variants at tag archive/examples-v0.4).           #
+# Paper results: the cases ieee30-full-exact, ieee30-full-exact-scaled and     #
+# ieee30-full-exact-factor and findings.jl of archive/lcm in the fork          #
+# amaurigmartins/HarmonicPowerModels.jl, branch feat/lcm-archive               #
+# (examples/rhhc-variants at tag archive/examples-v0.4).                       #
 #                                                                              #
 # Run time: 3 minutes with `julia -t 10` on an Apple M5.                       #
 #                                                                              #
@@ -50,7 +51,7 @@
 # The factor intervals of `FACTORS` are the hull of the positive-sequence      #
 # ratios of R, L and C to their nominal values over the box and the            #
 # frequencies of the case, per family, from                                    #
-# archive/lcm/data/surrogate/ieee30-full-exact.toml (archive/lcm/reduce.jl).   #
+# data/surrogate/ieee30-full-exact.toml of that archive (its reduce.jl).       #
 ################################################################################
 # Authors: Tom Van Acker                                                       #
 ################################################################################

@@ -29,10 +29,10 @@
 #     fig_ieee30_physical_b.csv, with the parallel resonances of               #
 #     fig_ieee30_physical_b_resonances.csv, see `parallel_resonances`, and     #
 #   - the iterations, times and checks in network_models.csv.                  #
-# Paper results: the cases                                                     #
-# ieee30-tom-exact, ieee30-u33-exact, ieee30-physical-exact and                #
-# ieee30-full-exact of archive/lcm (examples/rhhc-variants at tag              #
-# archive/examples-v0.4).                                                      #
+# Paper results: the cases ieee30-tom-exact, ieee30-u33-exact,                 #
+# ieee30-physical-exact and ieee30-full-exact of archive/lcm in the fork       #
+# amaurigmartins/HarmonicPowerModels.jl, branch feat/lcm-archive               #
+# (examples/rhhc-variants at tag archive/examples-v0.4).                       #
 #                                                                              #
 # DIFFERENCES FROM THE PAPER, both small:                                      #
 # - Table II: the last column names the sequence parameter that changes most.  #

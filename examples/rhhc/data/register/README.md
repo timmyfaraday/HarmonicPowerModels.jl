@@ -2,7 +2,7 @@
 
 This register lists the physical inputs of the IEEE 30-bus cables and overhead lines. Each
 input has a nominal value with its source and an interval with its basis. The studies of
-`examples/rhhc-variants/` cite its rows by their `id`. An audit checked the register against
+`examples/rhhc/` cite its rows by their `id`. An audit checked the register against
 licensed copies of the standards it cites. A value enters a spec only after the register holds
 it.
 
@@ -12,7 +12,7 @@ it.
 | `derive.py` | the arithmetic behind every derived value, in the Python standard library |
 | `derived.json` | the output of `derive.py` |
 
-Run `python3 -I examples/rhhc-variants/data/register/derive.py` from the repository root to
+Run `python3 -I examples/rhhc/data/register/derive.py` from the repository root to
 reproduce `derived.json`.
 
 ## Columns
@@ -111,7 +111,7 @@ table of the manufacturer, not the selection.
 ## Hello-world assignments
 
 Branches 2 and 3 use U33-630 in touching trefoil. Branch 4 uses Goat on O33-H.
-The routes come from `examples/rhhc/data/hello_world.m:38-40`.
+The routes come from `archive/lcm/networks/hello_world.m:38-40` of the archive, see `../README.md`.
 
 | Branch | Buses | Spec | Formation | Length m |
 | --- | --- | --- | --- | --- |
