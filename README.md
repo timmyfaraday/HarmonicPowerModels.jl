@@ -31,7 +31,7 @@ Test that the package works by running
 
 ## Examples
 
-The numerical illustrations and case studies of the papers written as part of the package development can be found in the `examples`-folder. They run on the current version. The scripts at tag `v0.3.0` reproduce the results of the papers.
+The numerical illustrations and case studies of the papers written as part of the package development can be found in the `examples`-folder. They run on the current version.
 
 ## Contributing
 
