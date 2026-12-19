@@ -1,45 +1,63 @@
-# HarmonicPowerModels.jl Documentation
+# HarmonicPowerModels.jl
 
-```@meta
-CurrentModule = HarmonicPowerModels
-```
+HarmonicPowerModels.jl (HPM) models steady-state power systems with power
+harmonics in Julia and JuMP. It solves four kinds of problem over one network
+that is posed over its harmonic orders:
 
-HarmonicPowerModels.jl is an extension package of PowerModels.jl for Steady-State 
-Power System Optimization with Power Harmonics. 
+- the harmonic power flow and the harmonic optimal power flow, see
+  [Power flow and optimal power flow](@ref);
+- the deterministic harmonic hosting capacity, see
+  [Hosting capacity](@ref);
+- the stochastic harmonic hosting capacity, under uncertain harmonic current
+  angles, see [Stochastic hosting capacity](@ref);
+- the robust harmonic hosting capacity, under uncertain line and cable data as
+  well, see [Robust hosting capacity](@ref).
 
-## Core Problem Specification
-- Balanced Harmonic Power Flow (hpf)
-  - IVR (`IVRPowerModel`)
-- Balanced Harmonic Optimal Power Flow (hopf)
-  - IVR (`IVRPowerModel`)
-- Balanced Harmonic Hosting Capacity (hhc)
-  - Deterministic NLP (`dHHC_NLP <: IVRPowerModel`)
-  - Deterministic SOC (`dHHC_SOC <: IVRPowerModel`)
+Version 0.4.0 is a rebuild of the package on the design of
+NetworkModelBuilder.jl: one model per component per problem and formulation,
+the harmonics as a dimension of the network data, typed choices instead of
+option dictionaries, and a docstring on every function. The results of the
+papers are reproduced by the examples at tag
+[v0.3.0](https://github.com/timmyfaraday/HarmonicPowerModels.jl/tree/v0.3.0),
+see [Examples](@ref).
 
 ## Installation
 
-The package requires `Julia 1.9` or newer. The latest stable release of `HarmonicPowerModels` can be installed using the Julia package manager with
-
 ```julia
-] add HarmonicPowerModels
+using Pkg
+Pkg.add("HarmonicPowerModels")
 ```
 
-At least one solver is required for running HarmonicPowerModels.  The open-source solver Ipopt is recommended, as it is fast, scaleable and can be used to solve a wide variety of the problems provided in HarmonicPowerModels. The Ipopt solver can be installed via the package manager with
+HPM has no solver as a dependency. The examples and the tests use Ipopt for the
+nonlinear programs and Clarabel for the cone programs:
 
 ```julia
-] add Ipopt
+Pkg.add(["Ipopt", "Clarabel"])
 ```
 
-Test that the package works by running
+## Quick start
+
+Read a Matpower case with harmonic data, pose it over the orders 1, 5, 7, 11
+and 13, solve the fundamental, and compute the hosting capacity of its harmonic
+sources under the absolute equality principle:
 
 ```julia
-] test HarmonicPowerModels
+using HarmonicPowerModels, Ipopt
+
+file = joinpath(pkgdir(HarmonicPowerModels), "test", "data", "hpm", "industrial_network_hhc.m")
+data = harmonic_data(read_case(file); harmonics = [1, 5, 7, 11, 13])
+
+ipopt = HarmonicPowerModels.JuMP.optimizer_with_attributes(Ipopt.Optimizer, "print_level" => 0)
+fp    = fundamental_point(data, ipopt)
+res   = solve_hhc(data, ipopt, fp; principle = AbsoluteEquality())
+res["termination_status"]
 ```
 
-## Acknowledgements
-The primary developer is Tom Van Acker, BASF Antwerp, ([@timmyfaraday](https://github.com/timmyfaraday)), with support from the following contributors: 
-  - Hakan Ergun, KU Leuven, ([@hakanergun](https://github.com/hakanergun)), and
-  - Frederik Geth, GridQube, ([@frederikgeth](https://github.com/frederikgeth)).
+Every function that solves returns a `Dict` with the `"termination_status"`,
+the `"objective"` and, under `"solution"`, the values per network index `"nw"`,
+each with its harmonic order `"h"`.
 
-## License
-This code is provided under a BSD 3-Clause License.
+## Citing
+
+If you use HPM in your work, please cite the paper of the problem you solve,
+listed in the `examples` folder of the repository.

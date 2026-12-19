@@ -1,0 +1,3 @@
+unit,bus,p_max_mw,q_max_mvar,i_rated_a
+external system (gen.),1,Inf,Inf,Inf
+filter,6,0.7170690343335151,0.7170690343335151,600.0

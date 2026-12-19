@@ -1,34 +1,9 @@
-"""
-    AbstractSequence
-
-Represent a sequence of HPM's protocol, as defined by `harmonic_sequence` in
-HPM's `src/core/data.jl`.
-"""
-abstract type AbstractSequence end
-
-"""
-    ZeroSequence
-
-Represent the zero sequence of HPM's `harmonic_sequence` (`src/core/data.jl`),
-for harmonic orders divisible by three.
-"""
-struct ZeroSequence <: AbstractSequence end
-
-"""
-    PositiveSequence
-
-Represent the positive sequence of HPM's `harmonic_sequence` (`src/core/data.jl`),
-for harmonic orders congruent to one modulo three.
-"""
-struct PositiveSequence <: AbstractSequence end
-
-"""
-    NegativeSequence
-
-Represent the negative sequence of HPM's `harmonic_sequence` (`src/core/data.jl`),
-for harmonic orders congruent to two modulo three.
-"""
-struct NegativeSequence <: AbstractSequence end
+################################################################################
+# HarmonicPowerModelsLineCableModelsExt                                        #
+################################################################################
+# Changelog:                                                                   #
+# v0.4.0 - the sequence types are HarmonicPowerModels' own                     #
+################################################################################
 
 """
     Fortescue

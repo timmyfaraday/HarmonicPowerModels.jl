@@ -1,7 +1,14 @@
 name: CI
+# Branch pushes are covered by their pull request, so push runs are limited to
+# main and tags. This halves the number of jobs per commit, which matters for
+# the macOS arm64 runners: GitHub cancels a queued job after about 15 minutes
+# when no runner picks it up ("not acquired by Runner of type hosted").
 on:
-  - push
-  - pull_request
+  push:
+    branches: [main]
+    tags: ['*']
+  pull_request:
+  workflow_dispatch:
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
@@ -10,6 +17,7 @@ jobs:
     if: "!contains(github.event.head_commit.message, 'skip ci')"
     name: Julia ${{ matrix.version }} - ${{ matrix.os }} - ${{ github.event_name }}
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
@@ -20,6 +28,10 @@ jobs:
           - ubuntu-latest
           - macOS-latest
           - windows-latest
+        # Julia nightly is advisory only, skip it on the scarce macOS runners.
+        exclude:
+          - version: 'nightly'
+            os: macOS-latest
     steps:
       - uses: actions/checkout@v4
       - uses: julia-actions/setup-julia@v2

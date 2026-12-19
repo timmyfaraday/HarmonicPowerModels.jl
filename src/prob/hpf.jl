@@ -1,107 +1,50 @@
 ################################################################################
 # HarmonicPowerModels.jl                                                       #
-# Extension package of PowerModels.jl for Steady-State Power System            #
-# Optimization with Power Harmonics.                                           #
+# Steady-state power system optimization with power harmonics.                 #
 # See http://github.com/timmyfaraday/HarmonicPowerModels.jl                    #
 ################################################################################
-# Authors: Tom Van Acker, Frederik Geth                                        #
+# Authors: Tom Van Acker                                                       #
 ################################################################################
 # Changelog:                                                                   #
-# v0.2.0 - reviewed TVA                                                        #
-# v0.2.1 - reviewed TVA                                                        #
-# v0.3.0 - reviewed TVA                                                        #
+# v0.4.0 - the harmonic power flow on the load flow builder                    #
+# v0.4.0 - the voltage-dependent magnetising current                           #
 ################################################################################
 
-""
-function solve_hpf(hdata, model_type::Type, optimizer; kwargs...)
-    return _PMs.solve_model(hdata, model_type, optimizer, build_hpf; 
-                                ref_extensions=[ref_add_filter!,
-                                                ref_add_xfmr!, ref_add_zero_sequence!], 
-                                solution_processors=[_HPM.sol_data_model!], 
-                                multinetwork=true, kwargs...)
+export solve_hpf
+
+################################################################################
+# Harmonic power flow                                                          #
+################################################################################
+
+"""
+    build_model!(nm::NetworkModel{<:HarmonicPowerFlowProblem,<:IVRFormulation})
+
+Build a harmonic power flow: the load flow of `src/prob/lf.jl` over every index
+of the `:harmonic` dimension, and the voltage-dependent magnetising current of
+the transformer cores where the data asks for it, see
+[`fnct_excitation`](@ref). At a harmonic the generators are out of service,
+their subtransient shunts and the harmonic sources in service, and a clean bus
+is a reference node at zero volt, all of which is data. The spectrum of the
+sources is their only equation, see `fnct_unit_coupling(nm, HarmonicSource)`.
+"""
+function build_model!(nm::NetworkModel{P,F}) where {P<:HarmonicPowerFlowProblem,F<:IVRFormulation}
+    _build_load_flow!(nm)
+    fnct_excitation(nm)
+
+    return nm
 end
 
-""
-function build_hpf(pm::_PMs.AbstractIVRModel)
+register_model!(HarmonicPowerFlowProblem, HarmonicIVRFormulation)
 
-    # variables
-    for n in _PMs.nw_ids(pm)
-        ## voltage variables
-        variable_bus_voltage(pm, nw=n, bounded=false)
-        variable_xfmr_voltage(pm, nw=n, bounded=false)
-        
-        ## edge current variables
-        variable_branch_current(pm, nw=n, bounded=false)
-        variable_xfmr_current(pm, nw=n, bounded=false)
+"""
+    solve_hpf(data, optimizer; kwargs...)
 
-        ## unit current variables
-        variable_filter_current(pm, nw=n, bounded=false)
-        variable_gen_current(pm, nw=n, bounded=false)
-        variable_load_current(pm, nw=n, bounded=false)        
-    end 
-
-    # objective
-    objective_power_flow(pm)
-
-    # constraint
-    ## overall or fundamental constraints
-    ### filter
-    for f in ids(pm, :filter)
-        constraint_active_filter(pm, f, nw=fundamental(pm))
-    end
-    ### generator — power flow setpoints: the slack fixes its voltage (above),
-    ### a PV generator its voltage magnitude and active power. Generator P/Q
-    ### limits are not enforced: they would over-determine the square power-flow
-    ### system, which Ipopt cannot solve with inequality constraints present.
-    for g in ids(pm, :gen)
-        constraint_gen_pv_setpoint(pm, g, nw=fundamental(pm), active_bounds=false)
-    end
-
-    ## harmonic constraints
-    for n in _PMs.nw_ids(pm)
-        ### reference / clean buses — the fundamental slack fixes a voltage; at
-        ### the harmonics only clean buses are forced to V=0 (ideal ground), all
-        ### other buses are grounded through the generator subtransient impedance
-        ### and the line/bus shunts.
-        if n == fundamental(pm)
-            for i in _PMs.ids(pm, :ref_buses, nw=n)
-                constraint_voltage_ref_bus(pm, i, nw=n)
-            end
-        else
-            for i in _PMs.ids(pm, :bus, nw=n)
-                constraint_voltage_clean_bus(pm, i, nw=n)
-            end
-        end
-
-        ### node
-        for i in _PMs.ids(pm, :bus, nw=n)
-            constraint_current_balance(pm, i, nw=n)
-        end
-
-        ### branch
-        for b in _PMs.ids(pm, :branch, nw=n)
-            constraint_branch(pm, b, nw=n)
-        end
-
-        ### generator — harmonic subtransient-impedance shunt to ground
-        for g in _PMs.ids(pm, :gen, nw=n)
-            constraint_gen_current(pm, g, nw=n)
-        end
-
-        ### xfmr 
-        for x in _PMs.ids(pm, :xfmr, nw=n)
-            constraint_xfmr_core_magnetization(pm, x, nw=n)
-            constraint_xfmr_core_voltage_drop(pm, x, nw=n)
-            constraint_xfmr_core_voltage_phase_shift(pm, x, nw=n)
-            constraint_xfmr_core_current_balance(pm, x, nw=n)
-            
-            constraint_xfmr_winding_config(pm, x, nw=n)
-            constraint_xfmr_winding_current_balance(pm, x, nw=n)
-        end
-
-        ### harmonic unit
-        for l in _PMs.ids(pm, :load, nw=n)
-            constraint_load_power(pm, l, nw=n)
-        end
-    end
-end
+Solve a [`HarmonicPowerFlowProblem`](@ref) in the
+[`HarmonicIVRFormulation`](@ref). `data` is a [`NetworkData`](@ref) over the
+`:harmonic` dimension, e.g., from [`harmonic_data`](@ref). Keyword arguments go
+to [`solve_model`](@ref). Every network index of the result holds its order
+under `"h"`.
+"""
+solve_hpf(data::NetworkData, optimizer; kwargs...) =
+    solve_model(data, HarmonicPowerFlowProblem, HarmonicIVRFormulation, optimizer;
+                solution_processors = [_harmonic_orders!], kwargs...)

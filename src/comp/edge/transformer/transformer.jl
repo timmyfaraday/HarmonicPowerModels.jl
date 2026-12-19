@@ -1,0 +1,519 @@
+################################################################################
+# HarmonicPowerModels.jl                                                       #
+# Steady-state power system optimization with power harmonics.                 #
+# See http://github.com/timmyfaraday/HarmonicPowerModels.jl                    #
+################################################################################
+# Authors: Tom Van Acker                                                       #
+################################################################################
+# Copied from NetworkModelBuilder.jl 3520cef (its v0.17.0):                    #
+#   src/comp/edge/transformer/transformer.jl                                   #
+################################################################################
+# Changelog:                                                                   #
+# v0.4.0 - copied from NetworkModelBuilder.jl 3520cef                          #
+# v0.4.0 - redispatch and rolling horizon cut                                  #
+# v0.4.0 - linearized formulation cut                                          #
+# v0.4.0 - unused formulation tags and stepped taps cut                        #
+################################################################################
+
+export AbstractTransformer, Transformer, TapMode, FIXED, CONTINUOUS
+export tap_ratio
+
+################################################################################
+# Transformer — data                                                           #
+################################################################################
+
+"""
+    AbstractTransformer <: AbstractEdge
+
+An edge that transforms electrical power between its nodes, i.e., an edge with a
+turns ratio at each terminal. [`Transformer`](@ref) is the one concrete type; the
+abstract type is where an extension that adds a transformer of its own hangs.
+"""
+abstract type AbstractTransformer <: AbstractEdge end
+
+"""
+    TapMode
+
+Whether the ratio of a winding can be moved, and how: `FIXED` holds it at the
+setpoint the data gives, and `CONTINUOUS` lets a dispatch problem choose it
+between two limits.
+
+A `Bool` is accepted where a `TapMode` is: `false` is `FIXED` and `true` is
+`CONTINUOUS`.
+"""
+@enum TapMode FIXED CONTINUOUS
+
+"""
+    Transformer <: AbstractTransformer
+
+A transformer with two or more windings, as a T-model: every winding has an ideal
+ratio at its terminal and a series impedance, and the windings meet at a star
+point that carries the magnetising branch.
+
+The star point is not a node. It has no identifier in `I`, no balance among the
+node constraints, and appears in neither `ids(net, Node)` nor the node part of a
+solution; it is a pair of variables belonging to the edge. The magnetising branch
+is therefore part of this component, since nothing outside it could be hung from
+the star point.
+
+A π-equivalent, which is what a Matpower branch with a ratio is, is the same
+model with no magnetising branch, the impedance on the first winding and a shunt
+on each: the star point then lies on the series path, and where the impedance is
+split between the windings does not matter.
+
+The ratio of a winding is `T = t_magn · exp(j·t_angl)`. Whether it is data or a decision
+is a property of the winding: `oltc` says whether the magnitude `t_magn` can be moved,
+as an on-load tap changer does, and `pst` whether the angle `t_angl` can, as a phase
+shifter does. A dispatch problem chooses a ratio that can move, between its
+limits; a power flow, which chooses nothing, holds it at the setpoint.
+
+# Fields
+Every field with an entry per winding is indexed by terminal position.
+- `id`, `name`: the identifier and a human readable label.
+- `terminals`: the nodes the windings connect to, two or more.
+- `r`, `x`: the series resistance and reactance of each winding [pu], referred to
+  the star point.
+- `g_shnt`, `b_shnt`: the shunt admittance behind each ratio [pu], zero by default, the
+  whole of it at the terminal side of the winding. On a [`Branch`](@ref) the same
+  names are the shunt of a section, half of it at each end.
+- `g_mgnt`, `b_mgnt`: the magnetising admittance at the star point [pu].
+- `t_magn`, `t_angl`: the magnitude [pu] and the angle [rad] of the ratio of each
+  winding, or the setpoint of it where it can move.
+- `oltc`, `pst`: per winding, a [`TapMode`](@ref) or a `Bool`, `FIXED` by default.
+- `t_magn_min`, `t_magn_max`: the limits of the magnitude where `oltc` is `CONTINUOUS`,
+  `0.9` and `1.1` by default.
+- `t_angl_min`, `t_angl_max`: the limits of the angle where `pst` is `CONTINUOUS`, `±π/12`
+  by default.
+- `s_max`: the apparent power rating at each terminal [pu], positive, `Inf` when unlimited.
+  A transformer that cannot carry is out of service, which `status` says.
+- `v_angl_min`, `v_angl_max`: the limits on the voltage angle difference between the two
+  terminals of a two-winding transformer [rad]. A transformer with more windings
+  has none.
+- `status`: whether the transformer is in service.
+- `ext`: free-form storage.
+
+A transformer with two windings accepts a scalar where a field takes an entry per
+winding: it stands for the first winding, and the second is neutral — a ratio of
+one, no shift, no impedance, no shunt — except for `s_max`, which applies to
+both terminals. With more windings every such field is a vector.
+
+A winding that is both `oltc` and `pst` moves its magnitude and its angle at once,
+which in the current based formulation puts the ratio in a ring between `t_magn_min`
+and `t_magn_max`, cut to the angles between `t_angl_min` and `t_angl_max`.
+
+# Examples
+```julia
+julia> Transformer(; id = 1, terminals = [2, 7], r = 0.001, x = 0.1, t_magn = 1.05)
+
+julia> Transformer(; id = 2, terminals = [3, 4], r = 0.0, x = 0.1, pst = true,
+                     t_angl_min = -0.3, t_angl_max = 0.3)
+
+julia> Transformer(; id = 3, terminals = [1, 5, 6], r = [0.01, 0.02, 0.03],
+                     x = [0.1, 0.2, 0.3], g_mgnt = 0.001, b_mgnt = -0.01)
+```
+"""
+Base.@kwdef struct Transformer <: AbstractTransformer
+    id         ::Int
+    name       ::String                           = ""
+    terminals  ::Vector{Int}
+    r          ::NetworkQuantity{Vector{Float64}}
+    x          ::NetworkQuantity{Vector{Float64}}
+    g_shnt     ::NetworkQuantity{Vector{Float64}} = 0.0
+    b_shnt     ::NetworkQuantity{Vector{Float64}} = 0.0
+    g_mgnt     ::NetworkQuantity{Float64}         = 0.0
+    b_mgnt     ::NetworkQuantity{Float64}         = 0.0
+    t_magn     ::NetworkQuantity{Vector{Float64}} = 1.0
+    t_angl     ::NetworkQuantity{Vector{Float64}} = 0.0
+    oltc       ::Vector{TapMode}                  = FIXED
+    pst        ::Vector{TapMode}                  = FIXED
+    t_magn_min ::NetworkQuantity{Vector{Float64}} = 0.9
+    t_magn_max ::NetworkQuantity{Vector{Float64}} = 1.1
+    t_angl_min ::NetworkQuantity{Vector{Float64}} = -pi / 12
+    t_angl_max ::NetworkQuantity{Vector{Float64}} =  pi / 12
+    s_max      ::NetworkQuantity{Vector{Float64}} = Inf
+    v_angl_min ::NetworkQuantity{Float64}         = -pi / 3
+    v_angl_max ::NetworkQuantity{Float64}         =  pi / 3
+    status     ::NetworkQuantity{Bool}            = true
+    ext        ::Dict{Symbol,Any}                 = Dict{Symbol,Any}()
+
+    function Transformer(id, name, terminals, r, x, g_shnt, b_shnt, g_mgnt, b_mgnt, t_magn, t_angl,
+                         oltc, pst, t_magn_min, t_magn_max, t_angl_min, t_angl_max, s_max,
+                         v_angl_min, v_angl_max, status, ext)
+        n = length(terminals)
+        n >= 2 ||
+            throw(ArgumentError("transformer $id has $n terminals, a transformer has at least two"))
+
+        per(x, neutral, field; every = false) =
+            _per_terminal(x, n, neutral, "transformer", "winding", id, field; every)
+
+        r           = per(r,           0.0,      :r)
+        x           = per(x,           0.0,      :x)
+        g_shnt      = per(g_shnt,      0.0,      :g_shnt)
+        b_shnt      = per(b_shnt,      0.0,      :b_shnt)
+        t_magn      = per(t_magn,      1.0,      :t_magn)
+        t_angl      = per(t_angl,      0.0,      :t_angl)
+        t_magn_min  = per(t_magn_min,  0.9,      :t_magn_min)
+        t_magn_max  = per(t_magn_max,  1.1,      :t_magn_max)
+        t_angl_min  = per(t_angl_min,  -pi / 12, :t_angl_min)
+        t_angl_max  = per(t_angl_max,   pi / 12, :t_angl_max)
+        s_max       = per(s_max,       Inf,      :s_max; every = true)
+        oltc  = _tap_modes(oltc, n, id, :oltc)
+        pst   = _tap_modes(pst,  n, id, :pst)
+
+        _check_transformer(id, t_magn, t_magn_min, t_magn_max, t_angl_min, t_angl_max, s_max,
+                           v_angl_min, v_angl_max)
+
+        return new(id, name, terminals, r, x, g_shnt, b_shnt, g_mgnt, b_mgnt, t_magn, t_angl, oltc, pst,
+                   t_magn_min, t_magn_max, t_angl_min, t_angl_max, s_max, v_angl_min, v_angl_max,
+                   status, ext)
+    end
+end
+
+_per_terminal_data(::Type{Transformer}) = true
+
+"a `Bool` or a `TapMode` as a `TapMode`"
+_tap_mode(m::TapMode) = m
+_tap_mode(b::Bool) = b ? CONTINUOUS : FIXED
+
+"`x` as one `TapMode` per winding, a scalar standing for the first winding of two"
+function _tap_modes(x, n::Int, id, field::Symbol)
+    if x isa AbstractVector
+        length(x) == n ||
+            throw(ArgumentError("transformer $id has $n terminals but `$field` has $(length(x)) entries"))
+        return TapMode[_tap_mode(m) for m in x]
+    end
+
+    m = _tap_mode(x)
+    n == 2 && return TapMode[m, FIXED]
+    m === FIXED && return fill(FIXED, n)
+
+    throw(ArgumentError("transformer $id has $n terminals, so `$field` takes one entry per " *
+                        "terminal; a scalar stands for the first winding of a two-winding " *
+                        "transformer only"))
+end
+
+"an error if the ratio, rating and angle bounds of transformer `id` are inconsistent"
+function _check_transformer(id, t_magn, t_magn_min, t_magn_max, t_angl_min, t_angl_max, s_max,
+                            v_angl_min, v_angl_max)
+    all_nw(w -> all(>(0), w), t_magn) ||
+        throw(ArgumentError("transformer $id has a non-positive tap magnitude"))
+    all_nw(w -> all(>(0), w), t_magn_min) ||
+        throw(ArgumentError("transformer $id has a non-positive t_magn_min"))
+    all_nw((lo, hi) -> all(lo .<= hi), t_magn_min, t_magn_max) ||
+        throw(ArgumentError("transformer $id has t_magn_min above t_magn_max"))
+    all_nw((lo, hi) -> all(lo .<= hi), t_angl_min, t_angl_max) ||
+        throw(ArgumentError("transformer $id has t_angl_min above t_angl_max"))
+    all_nw(w -> all(a -> -pi / 2 < a < pi / 2, w), t_angl_min) &&
+        all_nw(w -> all(a -> -pi / 2 < a < pi / 2, w), t_angl_max) ||
+        throw(ArgumentError("transformer $id has a ratio angle limit outside (-π/2, π/2)"))
+    all_nw(w -> all(>(0), w), s_max) ||
+        throw(ArgumentError("transformer $id has a rating `s_max` that is not positive; a transformer that cannot carry is out of service, which `status` says"))
+    all_nw(<=, v_angl_min, v_angl_max) ||
+        throw(ArgumentError("transformer $id has v_angl_min above v_angl_max"))
+
+    return nothing
+end
+
+register_edge_type!(Transformer)
+
+"a transformer writes a rating where a terminal's `s_max` is finite, and angle limits where they bind"
+structure_gates(::Transformer) = (:s_max, :v_angl_min, :v_angl_max)
+
+"whether the problem chooses the ratio magnitude of winding `k`"
+_moves_magnitude(::NetworkModel{P}, tf::Transformer, k::Int) where {P<:AbstractProblemType} =
+    _decides(P) && tf.oltc[k] === CONTINUOUS
+
+"whether the problem chooses the ratio angle of winding `k`"
+_moves_angle(::NetworkModel{P}, tf::Transformer, k::Int) where {P<:AbstractProblemType} =
+    _decides(P) && tf.pst[k] === CONTINUOUS
+
+"whether the problem chooses the ratio of winding `k` at all"
+_moves(nm::NetworkModel, tf::Transformer, k::Int) =
+    _moves_magnitude(nm, tf, k) || _moves_angle(nm, tf, k)
+
+"""
+    tap_ratio(nm, tf, e, k; nw)
+
+The real and imaginary part of the ratio `T = t_magn · exp(j·t_angl)` of winding `k` of
+transformer `e`.
+
+Two numbers where the winding holds its ratio, which is the case for a `FIXED`
+one and for any winding in a power flow. A winding the problem chooses the ratio
+of returns what that ratio is made of: variables for the angle, an expression in
+the magnitude variable, or an expression in the binaries of its positions.
+"""
+function tap_ratio end
+
+tap_ratio(::NetworkModel, tf::Transformer, ::Int, k::Int; nw::Int) =
+    (tf.t_magn[k] * cos(tf.t_angl[k]), tf.t_magn[k] * sin(tf.t_angl[k]))
+
+################################################################################
+# Transformer — variables                                                      #
+################################################################################
+
+"""
+    variable_edge(nm, Transformer; nw)
+
+The complex voltage of the star point of every in-service transformer, `:v_star_real` and
+`:v_star_imag`, and for every winding whose ratio the problem chooses, the voltage behind
+it, and the ratio itself: `:t_magn` where only the magnitude moves, `:t_real` and `:t_imag` where
+the angle does, with or without the magnitude. A variable of a winding is keyed by
+its [`Arc`](@ref).
+
+Only the angle is kept as a real and an imaginary part, so that the equations stay
+polynomial: it enters through `tr² + ti² = tm²`, or a ring between `tm_min²` and
+`tm_max²` where the magnitude moves too, and a pair of bounds on `ti/tr`, in
+place of a sine and a cosine of a variable. The start of a voltage behind a ratio
+is the node's own, referred through it.
+"""
+function variable_edge(nm::NetworkModel{P,F}, ::Type{Transformer}; nw::Int = nw_id_default(nm)
+                      ) where {P<:AbstractProblemType,F<:IVRFormulation}
+    variable_container!(nm, :v_star_real, :v_star_imag; nw)
+
+    for e in ids(nm, Transformer; nw)
+        tf = edge(nm, e; nw)::Transformer
+
+        vs0 = _referred_start(tf, 1)
+        variable!(nm, :v_star_real, e; nw, start = vs0[1])
+        variable!(nm, :v_star_imag, e; nw, start = vs0[2])
+
+        for (k, a) in enumerate(edge_arcs(nm, e; nw))
+            _moves(nm, tf, k) || continue
+            _variable_winding!(nm, tf, a, k; nw)
+        end
+    end
+
+    return nothing
+end
+
+"the voltage of a node at one per unit and no angle, as seen behind the ratio of winding `k`"
+function _referred_start(tf::Transformer, k::Int)
+    tr, ti = tf.t_magn[k] * cos(tf.t_angl[k]), tf.t_magn[k] * sin(tf.t_angl[k])
+
+    return tr / (tr^2 + ti^2), -ti / (tr^2 + ti^2)
+end
+
+"the variables of winding `k`, whose ratio the problem chooses"
+function _variable_winding!(nm::NetworkModel, tf::Transformer, a::Arc, k::Int; nw::Int)
+    t_magn, t_angl = tf.t_magn[k], tf.t_angl[k]
+
+    vtr0, vti0 = _referred_start(tf, k)
+    variable!(nm, :v_wind_real, a; nw, start = vtr0)
+    variable!(nm, :v_wind_imag, a; nw, start = vti0)
+
+    if _moves_angle(nm, tf, k)
+        lo, hi   = tf.t_angl_min[k], tf.t_angl_max[k]
+        mlo, mhi = _moves_magnitude(nm, tf, k) ? (tf.t_magn_min[k], tf.t_magn_max[k]) : (t_magn, t_magn)
+        ms       = clamp(t_magn, mlo, mhi)
+
+        variable!(nm, :t_real, a; nw, start = ms * cos(t_angl),
+                  lower = mlo * cos(max(abs(lo), abs(hi))), upper = mhi)
+        variable!(nm, :t_imag, a; nw, start = ms * sin(t_angl),
+                  lower = min(mlo * sin(lo), mhi * sin(lo)),
+                  upper = max(mlo * sin(hi), mhi * sin(hi)))
+    else
+        variable!(nm, :t_magn, a; nw,
+                  start = clamp(t_magn, tf.t_magn_min[k], tf.t_magn_max[k]),
+                  lower = tf.t_magn_min[k], upper = tf.t_magn_max[k])
+    end
+
+    return nothing
+end
+
+function tap_ratio(nm::NetworkModel{P,F}, tf::Transformer, e::Int, k::Int; nw::Int
+                  ) where {P<:AbstractProblemType,F<:IVRFormulation}
+    _moves(nm, tf, k) || return (tf.t_magn[k] * cos(tf.t_angl[k]), tf.t_magn[k] * sin(tf.t_angl[k]))
+
+    a = edge_arcs(nm, e; nw)[k]
+    _moves_angle(nm, tf, k) && return (var(nm, :t_real, a; nw), var(nm, :t_imag, a; nw))
+
+    t_magn = var(nm, :t_magn, a; nw)
+
+    return (JuMP.@expression(nm.model, cos(tf.t_angl[k]) * t_magn),
+            JuMP.@expression(nm.model, sin(tf.t_angl[k]) * t_magn))
+end
+
+################################################################################
+# Transformer — constraints                                                    #
+################################################################################
+
+"""
+    fnct_edge(nm, Transformer; nw)
+
+The physics of every in-service transformer: the ideal ratio of each winding, the
+drop from each winding to the star point, and the current balance there.
+
+For winding `k` at node `i_k`, with ratio `T_k`, write the voltage behind the
+ratio and the current referred through it as
+
+```math
+v_{i_k} = T_{k} \\, v^{\\text{t}}_{k}, \\qquad i^{\\text{t}}_{k} = \\overline{T_{k}} \\, i_{a_k},
+```
+
+which conserves complex power across the ideal part. Where the ratio is held this
+is substituted away and `v^{\\text{t}}_{k}` is an expression in the node voltage,
+or the node voltage itself where the ratio is one; where the problem chooses it,
+`v^{\\text{t}}_{k}` is a variable of the winding. What is left is the star, with
+`z_k` the impedance and `y^{\\text{sh}}_{k}` the shunt of winding `k`,
+
+```math
+v^{\\text{t}}_{k} - v^{\\text{s}}_{e} = z_{k} \\left( i^{\\text{t}}_{k} -
+y^{\\text{sh}}_{k} v^{\\text{t}}_{k} \\right),
+\\qquad
+\\sum_{k} \\left( i^{\\text{t}}_{k} - y^{\\text{sh}}_{k} v^{\\text{t}}_{k} \\right)
+= y^{\\text{m}}_{e} \\, v^{\\text{s}}_{e}.
+```
+"""
+function fnct_edge(nm::NetworkModel{P,F}, ::Type{Transformer}; nw::Int = nw_id_default(nm)
+                        ) where {P<:AbstractProblemType,F<:IVRFormulation}
+    v_star_real, v_star_imag = var(nm, :v_star_real; nw), var(nm, :v_star_imag; nw)
+
+    winding = get!(() -> Dict{Int,Any}(), con(nm; nw), :cstr_tf_winding)
+    star    = get!(() -> Dict{Int,Any}(), con(nm; nw), :cstr_tf_star_balance)
+
+    for e in ids(nm, Transformer; nw)
+        tf  = edge(nm, e; nw)::Transformer
+        i_ser_real = Any[]
+        i_ser_imag = Any[]
+
+        winding[e] = map(enumerate(edge_arcs(nm, e; nw))) do (k, a)
+            v_wind_real, v_wind_imag, i_wind_real, i_wind_imag = _behind_ratio!(nm, tf, e, k, a; nw)
+
+            # what leaves the winding's own shunt reaches the star point
+            gsh, bsh = tf.g_shnt[k], tf.b_shnt[k]
+            if iszero(gsh) && iszero(bsh)
+                push!(i_ser_real, i_wind_real)
+                push!(i_ser_imag, i_wind_imag)
+            else
+                push!(i_ser_real, JuMP.@expression(nm.model, i_wind_real - (gsh * v_wind_real - bsh * v_wind_imag)))
+                push!(i_ser_imag, JuMP.@expression(nm.model, i_wind_imag - (gsh * v_wind_imag + bsh * v_wind_real)))
+            end
+
+            zr, zx = tf.r[k], tf.x[k]
+            (constrain!(nm, :cstr_tf_winding, (a, :real), JuMP.@build_constraint(
+                 v_wind_real - v_star_real[e] == zr * i_ser_real[k] - zx * i_ser_imag[k]); nw),
+             constrain!(nm, :cstr_tf_winding, (a, :imag), JuMP.@build_constraint(
+                 v_wind_imag - v_star_imag[e] == zr * i_ser_imag[k] + zx * i_ser_real[k]); nw))
+        end
+
+        star[e] = (
+            constrain!(nm, :cstr_tf_star_balance, (e, :real), JuMP.@build_constraint(
+                sum(i_ser_real) == tf.g_mgnt * v_star_real[e] - tf.b_mgnt * v_star_imag[e]); nw),
+            constrain!(nm, :cstr_tf_star_balance, (e, :imag), JuMP.@build_constraint(
+                sum(i_ser_imag) == tf.g_mgnt * v_star_imag[e] + tf.b_mgnt * v_star_real[e]); nw))
+    end
+
+    return nothing
+end
+
+"""
+    _behind_ratio!(nm, tf, e, k, a; nw)
+
+The voltage and the current of arc `a`, winding `k`, behind its ratio, as
+`(v_wind_real, v_wind_imag, i_wind_real, i_wind_imag)`, writing the rows of the ideal ratio where the problem
+chooses it.
+"""
+function _behind_ratio!(nm::NetworkModel, tf::Transformer, e::Int, k::Int, a::Arc; nw::Int)
+    v_real, v_imag           = var(nm, :v_real;      nw), var(nm, :v_imag;      nw)
+    i_term_real, i_term_imag = var(nm, :i_term_real; nw), var(nm, :i_term_imag; nw)
+    i                        = a.node
+
+    if _moves(nm, tf, k)
+        tr, ti                   = tap_ratio(nm, tf, e, k; nw)
+        v_wind_real, v_wind_imag = var(nm, :v_wind_real, a; nw), var(nm, :v_wind_imag, a; nw)
+
+        constrain!(nm, :cstr_tf_ratio, (a, :real),
+                   JuMP.@build_constraint(v_real[i] == tr * v_wind_real - ti * v_wind_imag); nw)
+        constrain!(nm, :cstr_tf_ratio, (a, :imag),
+                   JuMP.@build_constraint(v_imag[i] == tr * v_wind_imag + ti * v_wind_real); nw)
+
+        return (v_wind_real, v_wind_imag,
+                JuMP.@expression(nm.model, tr * i_term_real[a] + ti * i_term_imag[a]),
+                JuMP.@expression(nm.model, tr * i_term_imag[a] - ti * i_term_real[a]))
+    end
+
+    t_magn, t_angl = tf.t_magn[k], tf.t_angl[k]
+    t_magn == 1 && t_angl == 0 && return (v_real[i], v_imag[i], i_term_real[a], i_term_imag[a])
+
+    tr, ti = t_magn * cos(t_angl), t_magn * sin(t_angl)
+
+    return (JuMP.@expression(nm.model, (tr * v_real[i] + ti * v_imag[i]) / t_magn^2),
+            JuMP.@expression(nm.model, (tr * v_imag[i] - ti * v_real[i]) / t_magn^2),
+            JuMP.@expression(nm.model, tr * i_term_real[a] + ti * i_term_imag[a]),
+            JuMP.@expression(nm.model, tr * i_term_imag[a] - ti * i_term_real[a]))
+end
+
+"""
+    fnct_edge_limit(nm, Transformer; nw)
+
+The limits of every in-service transformer: the apparent power rating at each
+terminal; the limits on the voltage angle difference across a
+two-winding one; and, for a winding whose angle the problem chooses, that the
+ratio keeps its magnitude, `tr² + ti² = tm²`, and its angle stays between
+`t_angl_min` and `t_angl_max`. Where the magnitude is chosen too, the ratio stays in the
+ring `tm_min² ≤ tr² + ti² ≤ tm_max²` instead.
+"""
+function fnct_edge_limit(nm::NetworkModel{P,F}, ::Type{Transformer}; nw::Int = nw_id_default(nm)
+                               ) where {P<:AbstractDispatchProblem,F<:IVRFormulation}
+    rating = get!(() -> Dict{Int,Any}(), con(nm; nw), :cstr_edge_rating)
+    angle  = get!(() -> Dict{Int,Any}(), con(nm; nw), :cstr_edge_angle_difference)
+    tap    = get!(() -> Dict{Arc,Any}(), con(nm; nw), :cstr_tf_tap_setting)
+
+    for e in ids(nm, Transformer; nw)
+        tf = edge(nm, e; nw)::Transformer
+        A  = edge_arcs(nm, e; nw)
+
+        rating[e] = fnct_edge_rating!(nm, e, tf.s_max; nw)
+        length(A) == 2 &&
+            (angle[e] = fnct_edge_angle_difference!(nm, A[1], A[2], tf.v_angl_min, tf.v_angl_max; nw))
+
+        for (k, a) in enumerate(A)
+            _moves_angle(nm, tf, k) || continue
+            t_real, t_imag = var(nm, :t_real, a; nw), var(nm, :t_imag, a; nw)
+
+            magnitude = if _moves_magnitude(nm, tf, k)
+                (constrain!(nm, :cstr_tf_tap_setting, (a, :magn, :max),
+                            JuMP.@build_constraint(t_real^2 + t_imag^2 <= tf.t_magn_max[k]^2); nw),
+                 constrain!(nm, :cstr_tf_tap_setting, (a, :magn, :min),
+                            JuMP.@build_constraint(t_real^2 + t_imag^2 >= tf.t_magn_min[k]^2); nw))
+            else
+                (constrain!(nm, :cstr_tf_tap_setting, (a, :magn, :set),
+                            JuMP.@build_constraint(t_real^2 + t_imag^2 == tf.t_magn[k]^2); nw),)
+            end
+
+            tap[a] = (magnitude...,
+                constrain!(nm, :cstr_tf_tap_setting, (a, :angl, :max),
+                           JuMP.@build_constraint(t_imag <= tan(tf.t_angl_max[k]) * t_real); nw),
+                constrain!(nm, :cstr_tf_tap_setting, (a, :angl, :min),
+                           JuMP.@build_constraint(t_imag >= tan(tf.t_angl_min[k]) * t_real); nw))
+        end
+    end
+
+    return nothing
+end
+
+################################################################################
+# Transformer — solution                                                       #
+################################################################################
+
+"""
+    solution_edge!(entry, nm, Transformer, e, nw)
+
+Add the tap setting of every winding to the entry of its terminal, under `tap`: the
+magnitude `"t_magn"` and the angle `"t_angl"` of the ratio, and `"t_real"` and `"t_imag"` in the current
+based formulation. For a winding that holds its ratio this reports back what was
+given; for one the problem chose it is what the optimizer chose.
+"""
+function solution_edge!(entry::Dict{String,Any}, nm::NetworkModel{P,F}, ::Type{Transformer},
+                        e::Int, nw::Int) where {P<:AbstractProblemType,F<:IVRFormulation}
+    tf = edge(nm, e; nw)::Transformer
+
+    for (k, a) in enumerate(edge_arcs(nm, e; nw))
+        tr, ti = map(_value, tap_ratio(nm, tf, e, k; nw))
+        tap    = Dict{String,Any}("t_real" => tr, "t_imag" => ti, "t_magn" => hypot(tr, ti), "t_angl" => atan(ti, tr))
+
+        entry["terminal"]["$(a.terminal)"]["tap"] = tap
+    end
+
+    return nothing
+end

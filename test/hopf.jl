@@ -1,120 +1,46 @@
 ################################################################################
 # HarmonicPowerModels.jl                                                       #
-# Extension package of PowerModels.jl for Steady-State Power System            #
-# Optimization with Power Harmonics.                                           #
+# Steady-state power system optimization with power harmonics.                 #
 # See http://github.com/timmyfaraday/HarmonicPowerModels.jl                    #
 ################################################################################
-# Authors: Tom Van Acker, Frederik Geth                                        #
+# Authors: Tom Van Acker                                                       #
 ################################################################################
 # Changelog:                                                                   #
-# v0.2.0 - reviewed TVA                                                        #
+# v0.4.0 - the harmonic optimal power flow against v0.3.0                      #
 ################################################################################
 
-"""
-Example considering harmonic optimal power flow for a two-bus example.
-    This example extends the PF example. 
-"""
+# The industrial case of the harmonic optimal power flow paper, without
+# transformer magnetisation, minimizing the voltage distortion of bus 6 as
+# v0.3.0 `solve_hopf` with `bus_id = 6` does. The active filter cancels the
+# distortion, so the objective is zero in both versions. The reactive power of
+# the filter at the fundamental does not enter the objective and is not
+# determined, so the fundamental voltages are equal to v0.3.0 only up to that
+# freedom, about 1e-4 pu.
 
-@testset "Harmonic Optimal Power Flow" begin
+"v0.3.0: the fundamental voltage of bus 6"
+const INDUSTRIAL_V6_V030 = complex(0.3801682940743759, -0.892268888602351)
 
-    @testset "Two-Bus Example" begin
-        # read-in data
-        path = joinpath(HPM.BASE_DIR,"test/data/matpower/two_bus_example_hpf.m")
-        data = HPM.parse_file(path)
-        # no zero-sequence line or generator data: the IV models use the positive-sequence data at the triplen harmonics
-        data["zero_sequence_fallback"] = true
+@testset "harmonic optimal power flow" begin
 
-        # set the formulation
-        form = PMs.IVRPowerModel
+    @testset "industrial case against v0.3.0" begin
+        H      = [1, 3, 5, 7, 9, 13]
+        c      = zero_sequence_standins!(read_case(hpm_case("industrial_network_hopf")))
+        data   = quiet(() -> harmonic_data(c; harmonics = H))
+        result = solve_hopf(data, OPTIMIZER; objective = VoltageDistortion([6]))
+        @test result["termination_status"] == JuMP.LOCALLY_SOLVED
+        @test result["objective"] ≈ 0.0 atol = 1e-10
 
-        # define the set of considered harmonics
-        H=[1, 3]
-
-        # build the harmonic data
-        hdata = HPM.replicate(data, H=H)
-
-        # solve HOPF problem
-        results_hopf = HPM.solve_hopf(hdata, form, solver_nlp)
-
-        @test results_hopf["termination_status"] == LOCALLY_SOLVED
-        @test isapprox(results_hopf["objective"], 0; atol = 1e0)
-        @test isapprox(results_hopf["solution"]["nw"]["1"]["bus"]["2"]["vr"],  0.96628746; atol = 1e-3)
-        @test isapprox(results_hopf["solution"]["nw"]["1"]["bus"]["2"]["vi"], -0.02400000; atol = 1e-3)
-        @test isapprox(results_hopf["solution"]["nw"]["3"]["bus"]["2"]["vr"], -0.01608323; atol = 1e-3)
-        @test isapprox(results_hopf["solution"]["nw"]["3"]["bus"]["2"]["vi"], -0.01660243; atol = 1e-3)
+        v(n, i) = (s = nw_solution(result, n)["node"]["$i"]; complex(s["v_real"], s["v_imag"]))
+        @test v(1, 0) ≈ 1.0 atol = 1e-6
+        @test v(1, 6) ≈ INDUSTRIAL_V6_V030 atol = 1e-3
+        @test all(n -> abs(v(n, 6)) <= 1e-6, 2:length(H))
     end
 
-    @testset "Industrial Example" begin
-        # read-in data
-        path = joinpath(HPM.BASE_DIR,"test/data/matpower/industrial_network_hopf.m")
-        data = HPM.parse_file(path)
-        # no zero-sequence line or generator data: the IV models use the positive-sequence data at the triplen harmonics
-        data["zero_sequence_fallback"] = true
-
-        # set the formulation
-        form = PMs.IVRPowerModel
-
-        # define the set of considered harmonics
-        H=[1, 3, 5, 7, 9, 13]
-
-        # build xfmr magnetization data
-        B⁺  = [0.144, 0.200, 0.260, 0.328, 0.400, 0.504, 0.600, 0.695, 1.528, 1.716, 1.776, 1.816, 1.828, 1.832, 1.845, 1.856, 1.860]
-        H⁺  = [3.000, 4.000, 5.000, 6.000, 7.000, 8.000, 9.000, 10.00, 20.00, 30.00, 40.00, 50.00, 60.00, 70.00, 80.00, 90.00, 100.0]
-        Bᵗ  = vcat(reverse(-B⁺),0.0,B⁺)
-        Hᵗ  = vcat(reverse(-H⁺),0.0,H⁺) 
-        BH_powercore_h100_23 = Dierckx.Spline1D(Bᵗ, Hᵗ; k=3, bc="nearest")
-        magn = Dict("Hᴱ"    => [1, 5], 
-                    "Hᴵ"    => [1, 3, 5, 7, 9, 13],
-                    "Emax"  => 1.1,
-                    "IDH"   => [1.0, 0.06],
-                    "pcs"   => [5, 5],
-                    "xfmr"  => Dict(1 => Dict(  "l"     => 11.4,
-                                                "A"     => 0.5,
-                                                "N"     => 500,
-                                                "BH"    => BH_powercore_h100_23,
-                                                "Vbase" => 150000),
-                                    2 => Dict(  "l"     => 8.0,
-                                                "A"     => 0.2,
-                                                "N"     => 300,
-                                                "BH"    => BH_powercore_h100_23,
-                                                "Vbase" => 36000),
-                                    3 => Dict(  "l"     => 3.1,
-                                                "A"     => 0.07,
-                                                "N"     => 240,
-                                                "BH"    => BH_powercore_h100_23,
-                                                "Vbase" => 10000),
-                                    4 => Dict(  "l"     => 1.0,
-                                                "A"     => 0.001,
-                                                "N"     => 240,
-                                                "BH"    => BH_powercore_h100_23,
-                                                "Vbase" => 690)
-                                    )
-                    )
-
-        # solve HOPF problem w/o xfmr magnitization
-        hdata_wo = HPM.replicate(data, H=H, bus_id=6)
-        results_wo = HPM.solve_hopf(hdata_wo, PMs.IVRPowerModel, solver_nlp)
-
-        # solve HOPF problem w. xfmr magnitization
-        hdata_w = HPM.replicate(data, H=H, xfmr_magn=magn, bus_id=6)
-        results_w = HPM.solve_hopf(hdata_w, PMs.IVRPowerModel, solver_nlp)
-
-        @testset "HOPF w/o Xfmr Magnitization" begin
-            # solved to optimality
-            @test results_wo["termination_status"] == LOCALLY_SOLVED
-            # objective value
-            @test results_wo["objective"] ≈ 0.0
-        end
-
-        @testset "HOPF w. Xfmr Magnitization" begin
-            # solved: a feasibility problem (zero objective), on which Ipopt stops at its
-            # acceptable tolerance on some platforms (Linux CI)
-            @test results_w["termination_status"] in (LOCALLY_SOLVED, ALMOST_LOCALLY_SOLVED)
-            # objective value: zero up to Ipopt's tolerance, which leaves about
-            # 3e-6 on macOS (aarch64) since the magnetising current is in the
-            # phase base
-            @test isapprox(results_w["objective"], 0.0, atol=1e-5)
-        end
+    @testset "the generation cost is the default objective" begin
+        c      = zero_sequence_standins!(read_case(hpm_case("industrial_network_hopf")))
+        data   = quiet(() -> harmonic_data(c; harmonics = [1, 5, 7]))
+        nm     = instantiate_model(data, HarmonicOptimalPowerFlowProblem, HarmonicIVRFormulation)
+        @test _HPM.harmonic_objective(nm) isa GenerationCost
+        @test JuMP.objective_sense(nm.model) == JuMP.MIN_SENSE
     end
-
 end

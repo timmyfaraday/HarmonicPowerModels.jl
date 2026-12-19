@@ -1,0 +1,11 @@
+quantity,value
+nominal_physical,9.92500567e-02
+nominal_scaled,7.86240649e-02
+scaled_violation_on_physical,9.00116232e+00
+robust_physical,7.69072050e-02
+robust_factors_scaled,4.82407429e-02
+robust_factors_lcm,7.25687928e-02
+factors_scaled_violated_fraction,1.00000000e+00
+factors_lcm_violated_fraction,0.00000000e+00
+zero_sequence_R15_to_R1_cable,1.23314245e+00
+zero_sequence_R15_to_R1_line,6.02760229e+00

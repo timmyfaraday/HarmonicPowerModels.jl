@@ -1,0 +1,6 @@
+case,N,method A,method B,obj. [1e-3 pu],rel. diff.
+point mass,4,deterministic,cone,70.439,-1.7e-09
+point mass,4,deterministic,quadratic,70.439,2.5e-05
+empirical,4,cone,quadratic,65.561,-3.1e-08
+reduction,21,deterministic,"reduced, mean",4.019,-7.1e-09
+reduction,21,cone,"reduced, 95 %",4.039,2.6e-04

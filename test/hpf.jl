@@ -1,53 +1,53 @@
 ################################################################################
 # HarmonicPowerModels.jl                                                       #
-# Extension package of PowerModels.jl for Steady-State Power System            #
-# Optimization with Power Harmonics.                                           #
+# Steady-state power system optimization with power harmonics.                 #
 # See http://github.com/timmyfaraday/HarmonicPowerModels.jl                    #
 ################################################################################
-# Authors: Tom Van Acker, Frederik Geth                                        #
+# Authors: Tom Van Acker                                                       #
 ################################################################################
 # Changelog:                                                                   #
-# v0.2.0 - reviewed TVA                                                        #
+# v0.4.0 - the harmonic power flow against v0.3.0                              #
 ################################################################################
 
-@testset "Harmonic Power Flow" begin
+# The reference values are the solution of v0.3.0 `solve_hpf` on the same case,
+# with `zero_sequence_fallback = true`, i.e., the stand-ins written here. The
+# model is the same, so the values are pinned to the solver tolerance.
 
-    @testset "Two-Bus Example" begin
-        # Example considering a harmonic power flow for a two-bus example 
-        # network taken from:
-        # > Harmonic Optimal Power Flow with Transformer Excitation by F. Geth 
-        #   and T. Van Acker, pg. 7, § IV.A.
+"v0.3.0: the voltage of bus 2 at h = 1 and h = 3, and the load current at h = 1 it withdraws"
+const TWO_BUS_V030 = (v1 = complex(0.9662874649827079, -0.023999999999999997),
+                      v3 = complex(-0.01608322729890827, -0.016602431299264645),
+                      i1 = complex(4.085626750864607, -2.1712535017292147))
 
-        # read-in data
-        path = joinpath(HPM.BASE_DIR,"test/data/matpower/two_bus_example_hpf.m")
-        data = HPM.parse_file(path)
-        # no zero-sequence line or generator data: the IV models use the positive-sequence data at the triplen harmonics
-        data["zero_sequence_fallback"] = true
+@testset "harmonic power flow" begin
 
-        # set the formulation
-        form = PMs.IVRPowerModel
+    @testset "two-bus case against v0.3.0" begin
+        c      = zero_sequence_standins!(read_case(hpm_case("two_bus_example_hpf")))
+        data   = quiet(() -> harmonic_data(c; harmonics = [1, 3]))
+        result = solve_hpf(data, OPTIMIZER)
+        @test result["termination_status"] == JuMP.LOCALLY_SOLVED
+        @test result["objective"] ≈ 0.0 atol = 1e-8
 
-        # define the set of considered harmonics
-        H=[1, 3]
+        v(n, i) = (s = nw_solution(result, n)["node"]["$i"]; complex(s["v_real"], s["v_imag"]))
+        i(n, u) = (s = nw_solution(result, n)["unit"]["$u"]; complex(s["i_unit_real"], s["i_unit_imag"]))
 
-        # build the harmonic data
-        hdata = HPM.replicate(data, H=H)
+        @test v(1, 1) ≈ 1.0 atol = 1e-8
+        @test v(2, 1) ≈ 0.0 atol = 1e-8
+        @test v(1, 2) ≈ TWO_BUS_V030.v1 atol = 1e-7
+        @test v(2, 2) ≈ TWO_BUS_V030.v3 atol = 1e-7
 
-        # power flow
-        results_pf = PowerModels.solve_pf_iv(data, form, solver_nlp)
-        @test results_pf["termination_status"] == LOCALLY_SOLVED
-        @test isapprox(results_pf["objective"], 0; atol = 1e0)
-        @test isapprox(results_pf["solution"]["bus"]["2"]["vr"],  0.96628746; atol = 1e-3)
-        @test isapprox(results_pf["solution"]["bus"]["2"]["vi"], -0.02400000; atol = 1e-3)
-        
-        results_hpf = HPM.solve_hpf(hdata, form, solver_nlp)
+        ld = only(units_where(data, FixedLoad, _ -> true)).id
+        hs = only(units_where(data, HarmonicSource, _ -> true)).id
+        @test -i(1, ld) ≈ TWO_BUS_V030.i1 atol = 1e-6
+        # the spectrum, 0.2 at h = 3, in phase with the fundamental current
+        @test i(2, hs) ≈ 0.2 * i(1, ld) atol = 1e-8
 
-        @test results_hpf["termination_status"] == LOCALLY_SOLVED
-        @test isapprox(results_hpf["objective"], 0; atol = 1e0)
-        @test isapprox(results_hpf["solution"]["nw"]["1"]["bus"]["2"]["vr"],  0.96628746; atol = 1e-3)
-        @test isapprox(results_hpf["solution"]["nw"]["1"]["bus"]["2"]["vi"], -0.02400000; atol = 1e-3)
-        @test isapprox(results_hpf["solution"]["nw"]["3"]["bus"]["2"]["vr"], -0.01608323; atol = 1e-3)
-        @test isapprox(results_hpf["solution"]["nw"]["3"]["bus"]["2"]["vi"], -0.01660243; atol = 1e-3)
-
+        # the harmonic voltage is the transfer impedance times the injection
+        fp = fundamental_point(data, OPTIMIZER)
+        tz = transfer_impedances(harmonics_only(data), fp)
+        @test tz.sources == [hs]
+        z  = tz.Z[3][findfirst(==(2), tz.nodes), 1]
+        @test v(2, 2) ≈ z * i(2, hs) atol = 1e-7
+        @test real(z) > 0
+        @test tz.Z[3][findfirst(==(1), tz.nodes), 1] == 0          # the clean bus
     end
 end

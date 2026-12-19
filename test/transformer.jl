@@ -1,0 +1,311 @@
+################################################################################
+# HarmonicPowerModels.jl                                                       #
+# Steady-state power system optimization with power harmonics.                 #
+# See http://github.com/timmyfaraday/HarmonicPowerModels.jl                    #
+################################################################################
+# Authors: Tom Van Acker                                                       #
+################################################################################
+# Copied from NetworkModelBuilder.jl 3520cef (its v0.17.0):                    #
+#   test/transformer.jl                                                        #
+################################################################################
+# Changelog:                                                                   #
+# v0.4.0 - copied from NetworkModelBuilder.jl 3520cef                          #
+# v0.4.0 - redispatch and rolling horizon cut                                  #
+# v0.4.0 - linearized formulation cut                                          #
+# v0.4.0 - unused formulation tags and stepped taps cut                        #
+################################################################################
+
+# What a transformer does, written so that it does not depend on how one is
+# built. The helpers below are the only place in this file that names a type; the
+# assertions say what the device does, with numbers taken from the code as it
+# stood when this file was written. A change to how a transformer is built
+# changes a helper and nothing else.
+#
+# Objectives, taps and angles are as they were before the three transformer types
+# became one. The current-based sizes are 2 variables and 2 constraints smaller per
+# transformer whose ratio is held, because a ratio that is data is folded into the
+# winding and not given variables (case5 has two transformers); a phase shifter in
+# a redispatch has no price and so no `taup`, `tadn` and their two constraints.
+
+"a transformer whose ratio is data"
+fixed(; kw...) = Transformer(; kw...)
+
+"a transformer whose angle is a decision between `t_angl_min` and `t_angl_max`"
+pst(; t_angl_min, t_angl_max, kw...) = Transformer(; pst = true, t_angl_min, t_angl_max, kw...)
+
+"a transformer whose magnitude is a decision between `t_magn_min` and `t_magn_max`"
+oltc(; t_magn_min, t_magn_max, kw...) = Transformer(; oltc = true, t_magn_min, t_magn_max, kw...)
+
+"a transformer whose magnitude and angle are both decisions"
+both(; kw...) = Transformer(; oltc = true, pst = true, kw...)
+
+"a transformer with three or more windings, `r`, `x`, ... holding one entry per terminal"
+star(; kw...) = Transformer(; kw...)
+
+"the tap of edge `e` in a result at network index `n`"
+tap_of(result, e, n = 1) = nw_solution(result, n)["edge"]["$e"]["terminal"]["1"]["tap"]
+
+"the taps of the windings of edge `e` in a result at network index `n`, in terminal order"
+taps_of(result, e, n = 1) =
+    [t["tap"] for (_, t) in sort!(collect(nw_solution(result, n)["edge"]["$e"]["terminal"]);
+                                  by = kv -> parse(Int, first(kv)))]
+
+"the number of variables and of constraints that are not variable bounds"
+size_of(nm) = (JuMP.num_variables(nm.model),
+               JuMP.num_constraints(nm.model; count_variable_in_set_constraints = false))
+
+"the model of problem `P` in formulation `F` over `data`, and its solution"
+function solved(data, ::Type{P}, ::Type{F}) where {P,F}
+    nm = instantiate_model(data, P, F)
+
+    return nm, quiet(() -> optimize_model!(nm, OPTIMIZER))
+end
+
+"case5 with branch 5, the one with a turns ratio, rebuilt by `make`"
+function case5_with(make; extra...)
+    data = quiet(() -> parse_file(case("case5")))
+    net  = network(data)
+    tf   = edge(net, 5)
+    E    = Dict{Int,AbstractEdge}(net.edge)
+
+    E[5] = make(; id = tf.id, name = tf.name, terminals = tf.terminals, r = tf.r, x = tf.x,
+                g_shnt = tf.g_shnt, b_shnt = tf.b_shnt, t_magn = tf.t_magn, t_angl = tf.t_angl, s_max = tf.s_max,
+                v_angl_min = tf.v_angl_min, v_angl_max = tf.v_angl_max, status = tf.status, extra...)
+
+    return NetworkData(Network(net.node, E, net.unit); name = "case5", s_base_mva = s_base_mva(data))
+end
+
+"one reference node feeding two loads through a transformer with three windings, the loads' voltage capped at `v_magn_max`"
+function winding_network(; v_magn_max = 1.1, kw...)
+    I = Dict{Int,AbstractNode}(1 => Node(; id = 1, type = REF, v_magn_set = 1.02),
+                               2 => Node(; id = 2, v_magn_max), 3 => Node(; id = 3, v_magn_max))
+    E = Dict{Int,AbstractEdge}(
+        1 => star(; id = 1, terminals = [1, 2, 3], r = [0.010, 0.020, 0.030],
+                  x = [0.100, 0.200, 0.300], kw...))
+    U = Dict{Int,AbstractUnit}(
+        1 => Generator(; id = 1, node = 1, p_max = 5.0, q_min = -5.0, q_max = 5.0,
+                       c = [0.0, 10.0]),
+        2 => FixedLoad(; id = 2, node = 2, p_set = 0.40, q_set = 0.15),
+        3 => FixedLoad(; id = 3, node = 3, p_set = 0.25, q_set = 0.10))
+
+    return NetworkData(Network(I, E, U); name = "windings")
+end
+
+"the optimal power flow of case5 with branch 5 as `make`, against what it gave"
+function check_case5(make, F; extra = (;), objective, tm, ta, sz)
+    nm, result = solved(case5_with(make; extra...), OptimalPowerFlowProblem, F)
+    tap        = tap_of(result, 5)
+
+    @test result["termination_status"] == JuMP.LOCALLY_SOLVED
+    @test result["objective"] ≈ objective rtol = 1e-7
+    @test tap["t_magn"] ≈ tm atol = 1e-6
+    @test tap["t_angl"] ≈ ta atol = 1e-6
+    @test size_of(nm) == sz
+
+    return nothing
+end
+
+"""
+The load flow and the optimal power flow of the three-winding network against
+what they gave. `v_magn` and `q_unit` are only there where the formulation has them.
+"""
+function check_windings(F, extra; va, p, objective, lf_size, opf_size, vm = nothing, q = nothing)
+    data = winding_network(; extra...)
+
+    lf, result = solved(data, LoadFlowProblem, F)
+    sol        = nw_solution(result)
+    @test result["termination_status"] == JuMP.LOCALLY_SOLVED
+    @test sol["node"]["2"]["v_angl"] ≈ va[1] atol = 1e-6
+    @test sol["node"]["3"]["v_angl"] ≈ va[2] atol = 1e-6
+    @test sol["unit"]["1"]["p_unit"] ≈ p atol = 1e-6
+    if vm !== nothing
+        @test sol["node"]["2"]["v_magn"] ≈ vm[1] atol = 1e-6
+        @test sol["node"]["3"]["v_magn"] ≈ vm[2] atol = 1e-6
+        @test sol["unit"]["1"]["q_unit"] ≈ q atol = 1e-6
+    end
+    @test size_of(lf) == lf_size
+
+    opf, result = solved(data, OptimalPowerFlowProblem, F)
+    @test result["termination_status"] == JuMP.LOCALLY_SOLVED
+    @test result["objective"] ≈ objective rtol = 1e-7
+    @test size_of(opf) == opf_size
+
+    return nothing
+end
+
+@testset "transformers" begin
+
+    @testset "case5, optimal power flow: what a control buys" begin
+        pst_range  = (t_angl_min = -0.2, t_angl_max = 0.2)
+        oltc_range = (t_magn_min = 0.9, t_magn_max = 1.1)
+
+        @testset "fixed, current-based" begin
+            check_case5(fixed, IVRFormulation; objective = 18269.10277920319,
+                        tm = 1.05, ta = deg2rad(1.0), sz = (78, 108))
+        end
+        @testset "phase shifter, current-based" begin
+            check_case5(pst, IVRFormulation; extra = pst_range, objective = 15361.63977117874,
+                        tm = 1.05, ta = -0.1437787322995556, sz = (82, 113))
+        end
+        @testset "tap changer, current-based" begin
+            check_case5(oltc, IVRFormulation; extra = oltc_range, objective = 18175.84597840520,
+                        tm = 0.9195861572681617, ta = deg2rad(1.0), sz = (81, 110))
+        end
+    end
+
+    @testset "case5, both controls on one winding" begin
+        range = (t_magn_min = 0.9, t_magn_max = 1.1, t_angl_min = -0.2, t_angl_max = 0.2)
+
+        # together they do better than either alone, 15361.6 and 18175.8
+        @testset "current-based: a ring of ratios" begin
+            check_case5(both, IVRFormulation; extra = range, objective = 15344.22651230504,
+                        tm = 1.0219854701926994, ta = -0.138662043125777, sz = (82, 114))
+        end
+        @testset "held at what it chose, the winding gives the same optimum" begin
+            check_case5(fixed, IVRFormulation;
+                        extra = (t_magn = [1.0219854701926994, 1.0], t_angl = [-0.138662043125777, 0.0]),
+                        objective = 15344.22651230504,
+                        tm = 1.0219854701926994, ta = -0.138662043125777, sz = (78, 108))
+        end
+    end
+
+    @testset "three windings, load flow and optimal power flow" begin
+        # the second network gives every winding a ratio and a rating, and the
+        # star point a magnetising branch
+        ratios = (t_magn = [1.0, 0.95, 1.05], t_angl = [0.0, 0.02, -0.01], g_mgnt = 0.002, b_mgnt = -0.01,
+                  s_max = [3.0, 1.0, 1.0])
+
+        @testset "plain, current-based" begin
+            check_windings(IVRFormulation, (;); va = (-0.1468713374927703, -0.14130337788297284),
+                           vm = (0.9348310737873904, 0.9358532410998236),
+                           p = 0.6622053866092757, q = 0.3720538660927581,
+                           lf_size = (22, 22), objective = 6.601790739872742, opf_size = (22, 28))
+        end
+        @testset "ratios and magnetising, current-based" begin
+            check_windings(IVRFormulation, ratios; va = (-0.12723016145875204, -0.1516489913608215),
+                           vm = (0.8870174021272711, 0.9814634990542811),
+                           p = 0.6642380022581644, q = 0.3828174463537286,
+                           lf_size = (22, 22), objective = 6.625487508859268, opf_size = (22, 31))
+        end
+    end
+
+    @testset "controls on the windings of a transformer with three" begin
+        # the loads' voltage is capped, so what a ratio buys is a source that can
+        # stay high; it takes both windings to do it, as both loads are at the cap
+        opf(; kw...) = solved(winding_network(; v_magn_max = 1.02, kw...),
+                              OptimalPowerFlowProblem, IVRFormulation)
+        angle = (t_angl_min = [0.0, -0.2, -0.2], t_angl_max = [0.0, 0.2, 0.2])
+
+        _, plain = opf()
+        @test plain["objective"] ≈ 6.602714947516425 rtol = 1e-7
+
+        @testset "magnitudes" begin
+            nm, result = opf(; oltc = [false, true, true])
+            taps = taps_of(result, 1)
+
+            @test result["objective"] ≈ 6.601790739817746 rtol = 1e-7
+            @test size_of(nm) == (28, 32)
+            @test taps[1]["t_magn"] == 1.0
+            @test all(0.9 - 1e-6 <= t["t_magn"] < 1.0 for t in taps[2:3])
+
+            # a ratio on one winding does not relieve the cap at the other
+            _, one = opf(; oltc = [false, true, false])
+            @test one["objective"] ≈ plain["objective"] rtol = 1e-9
+
+            # held at the ratios it chose, the transformer gives the same optimum
+            _, held = opf(; t_magn = [t["t_magn"] for t in taps])
+            @test held["objective"] ≈ result["objective"] rtol = 1e-7
+        end
+
+        @testset "angles" begin
+            # in a radial network an angle has nothing to relieve
+            nm, result = opf(; pst = [false, true, true], angle...)
+            @test result["objective"] ≈ plain["objective"] rtol = 1e-9
+            @test size_of(nm) == (30, 38)
+        end
+
+        @testset "magnitudes and angles" begin
+            nm, result = opf(; oltc = [false, true, true], pst = [false, true, true], angle...)
+            taps = taps_of(result, 1)
+
+            @test result["objective"] ≈ 6.601790739817746 rtol = 1e-7
+            @test size_of(nm) == (30, 40)
+            @test all(0.9 - 1e-6 <= t["t_magn"] <= 1.1 + 1e-6 for t in taps)
+            @test all(-0.2 - 1e-6 <= t["t_angl"] <= 0.2 + 1e-6 for t in taps)
+
+            _, held = opf(; t_magn = [t["t_magn"] for t in taps], t_angl = [t["t_angl"] for t in taps])
+            @test held["objective"] ≈ result["objective"] rtol = 1e-7
+        end
+    end
+
+    @testset "a phase shifter that is one winding of three" begin
+        # the same device as the two-winding one, with a third winding that ends on a
+        # node of its own and so carries nothing
+        for (F, sz) in ((IVRFormulation, (42, 55)),)
+            _, two      = solved(meshed_network(), OptimalPowerFlowProblem, F)
+            nm, three   = solved(meshed_network(; star = true), OptimalPowerFlowProblem, F)
+            _, stranded = solved(meshed_network(; shift = false, star = true),
+                                 OptimalPowerFlowProblem, F)
+            taps = taps_of(three, 2)
+
+            @test three["objective"] ≈ two["objective"] rtol = 1e-6
+            @test stranded["objective"] > three["objective"] + 1.0
+            @test size_of(nm) == sz
+
+            # any angle that brings the corridor under its rating costs the same, so
+            # it is the rating and the direction that are determined
+            corridor = nw_solution(three)["edge"]["1"]["terminal"]["1"]
+            @test hypot(corridor["p_term"], get(corridor, "q_term", 0.0)) <= 0.5 + 1e-6
+            @test -0.3 - 1e-6 <= taps[1]["t_angl"] < -1e-3
+            @test taps[2]["t_angl"] == 0.0 && taps[3]["t_angl"] == 0.0
+        end
+    end
+
+    @testset "a lossy two-winding transformer is rated at each terminal" begin
+        # the same load behind a transformer with a resistance, so that what leaves one terminal is not what arrives at the other
+        network(rate_a) = NetworkData(Network(
+            Dict{Int,AbstractNode}(1 => Node(; id = 1, type = REF, v_magn_set = 1.0), 2 => Node(; id = 2)),
+            Dict{Int,AbstractEdge}(1 => fixed(; id = 1, terminals = [1, 2], r = 0.05, x = 0.1, s_max = rate_a)),
+            Dict{Int,AbstractUnit}(
+                1 => Generator(; id = 1, node = 1, p_max = 5.0, q_min = -5.0, q_max = 5.0, c = [0.0, 10.0]),
+                2 => Generator(; id = 2, node = 2, p_max = 5.0, q_min = -5.0, q_max = 5.0, c = [0.0, 100.0]),
+                3 => FixedLoad(; id = 3, node = 2, p_set = 0.7)));
+            name = "lossy", s_base_mva = 100.0)
+
+        apparent(result, k) = (t = nw_solution(result)["edge"]["1"]["terminal"]["$k"];
+                               hypot(t["p_term"], get(t, "q_term", 0.0)))
+        opf(rate_a, F) = quiet(() -> solve_opf(network(rate_a), F, OPTIMIZER))
+
+        # the current based model has losses, so each terminal has its own limit
+        sending, receiving = opf([0.5, 0.8], IVRFormulation), opf([0.8, 0.5], IVRFormulation)
+        @test apparent(sending, 1) ≈ 0.5 atol = 1e-6
+        @test apparent(sending, 2) < 0.5 - 1e-3
+        @test apparent(receiving, 2) ≈ 0.5 atol = 1e-6
+        @test apparent(receiving, 1) > 0.5 + 1e-3
+
+        # a rating at the end that sends is what the losses make dearer: the load gets less of the cheap unit
+        @test sending["objective"] > receiving["objective"] + 0.1
+        @test sending["objective"] ≈ opf(0.5, IVRFormulation)["objective"] atol = 1e-6
+
+        # the values v0.12.9 gave for the same networks, which this has to keep giving
+        @test sending["objective"]   ≈ 26.033056982 atol = 1e-6
+        @test receiving["objective"] ≈ 25.108008178 atol = 1e-6
+    end
+
+    @testset "what it refuses" begin
+        two = (id = 1, terminals = [1, 2], r = 0.0, x = 0.1)
+
+        @test_throws ArgumentError Transformer(; id = 1, terminals = [1], r = 0.0, x = 0.1)
+        @test_throws ArgumentError Transformer(; two..., t_magn = 0.0)
+        @test_throws ArgumentError Transformer(; two..., oltc = true, t_magn_min = 1.1, t_magn_max = 0.9)
+        @test_throws ArgumentError Transformer(; two..., pst = true, t_angl_min = 0.2, t_angl_max = -0.2)
+        @test_throws ArgumentError Transformer(; two..., pst = true, t_angl_min = -2.0, t_angl_max = 2.0)
+        @test_throws ArgumentError Transformer(; two..., v_angl_min = 1.0, v_angl_max = -1.0)
+
+        # a vector has to say something about every winding, and a scalar only
+        # stands for the first winding of two
+        @test_throws ArgumentError Transformer(; two..., t_magn = [1.0, 1.0, 1.0])
+        @test_throws ArgumentError Transformer(; id = 1, terminals = [1, 2, 3],
+                                                 r = [0.01, 0.02, 0.03], x = 0.1)
+    end
+end

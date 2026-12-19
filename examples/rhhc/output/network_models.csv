@@ -1,0 +1,6 @@
+model,dictionary,nominal_pu,robust_pu,iterations,time_s,posterior_worst,violated_fraction,signed_off
+(i),with corners,1.33009819e-01,1.14541095e-01,3,4.6,-1.2404e-03,0.0,true
+(ii),with corners,1.28167172e-01,1.03763758e-01,3,10.9,-4.0747e-03,0.0,true
+(iii),with corners,9.92500567e-02,7.97372679e-02,2,42.6,-2.2197e-03,0.0,true
+(iv),with corners,9.92500567e-02,7.69072050e-02,3,116.4,-3.1914e-02,0.0,true
+(iv),without corners,9.92500567e-02,7.69616849e-02,21,501.3,-3.1492e-02,0.0,true

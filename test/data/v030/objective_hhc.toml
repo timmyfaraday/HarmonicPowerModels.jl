@@ -1,0 +1,567 @@
+[[network]]
+h = 1
+sequence = "positive"
+shunt = []
+xfmr = []
+
+    [[network.branch]]
+    b_fr = 0.0
+    b_to = 0.0
+    index = 1
+    r = 0.0
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 0.05
+    [[network.branch]]
+    b_fr = 0.0
+    b_to = 0.0
+    index = 2
+    r = 0.0
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 0.025
+
+    [[network.gen]]
+    bsc = 0.0
+    bus = 0
+    gsc = 0.0
+    index = 1
+
+    [[network.load]]
+    bus = 1
+    index = 1
+    multiplier = 1.0
+    ref_angle = 0.0
+    [[network.load]]
+    bus = 2
+    index = 2
+    multiplier = 1.0
+    ref_angle = 0.0
+[[network]]
+h = 2
+sequence = "negative"
+shunt = []
+xfmr = []
+
+    [[network.branch]]
+    b_fr = 0.0
+    b_to = 0.0
+    index = 1
+    r = 0.0
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 0.1
+    [[network.branch]]
+    b_fr = 0.0
+    b_to = 0.0
+    index = 2
+    r = 0.0
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 0.05
+
+    [[network.gen]]
+    bsc = 0.0
+    bus = 0
+    gsc = 0.0
+    index = 1
+
+    [[network.load]]
+    bus = 1
+    index = 1
+    multiplier = 1.0
+    ref_angle = 0.0
+    [[network.load]]
+    bus = 2
+    index = 2
+    multiplier = 1.0
+    ref_angle = 0.0
+[[network]]
+h = 3
+sequence = "zero"
+shunt = []
+xfmr = []
+
+    [[network.branch]]
+    b_fr = 0.0
+    b_to = 0.0
+    index = 1
+    r = 0.0
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 0.15000000000000002
+    [[network.branch]]
+    b_fr = 0.0
+    b_to = 0.0
+    index = 2
+    r = 0.0
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 0.07500000000000001
+
+    [[network.gen]]
+    bsc = 0.0
+    bus = 0
+    gsc = 0.0
+    index = 1
+
+    [[network.load]]
+    bus = 1
+    index = 1
+    multiplier = 1.0
+    ref_angle = 0.0
+    [[network.load]]
+    bus = 2
+    index = 2
+    multiplier = 1.0
+    ref_angle = 0.0
+
+    [network.zero_sequence_view]
+    shunt = []
+    xfmr = []
+
+        [[network.zero_sequence_view.branch]]
+        b_fr = 0.0
+        b_to = 0.0
+        index = 1
+        r = 0.0
+        shift = 0.0
+        status = 1
+        tap = 1.0
+        x = 0.15000000000000002
+        [[network.zero_sequence_view.branch]]
+        b_fr = 0.0
+        b_to = 0.0
+        index = 2
+        r = 0.0
+        shift = 0.0
+        status = 1
+        tap = 1.0
+        x = 0.07500000000000001
+
+        [[network.zero_sequence_view.gen]]
+        bsc = 0.0
+        bus = 0
+        gsc = 0.0
+        index = 1
+[[network]]
+h = 4
+sequence = "positive"
+shunt = []
+xfmr = []
+
+    [[network.branch]]
+    b_fr = 0.0
+    b_to = 0.0
+    index = 1
+    r = 0.0
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 0.2
+    [[network.branch]]
+    b_fr = 0.0
+    b_to = 0.0
+    index = 2
+    r = 0.0
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 0.1
+
+    [[network.gen]]
+    bsc = 0.0
+    bus = 0
+    gsc = 0.0
+    index = 1
+
+    [[network.load]]
+    bus = 1
+    index = 1
+    multiplier = 1.0
+    ref_angle = 0.0
+    [[network.load]]
+    bus = 2
+    index = 2
+    multiplier = 1.0
+    ref_angle = 0.0
+[[network]]
+h = 5
+sequence = "negative"
+shunt = []
+xfmr = []
+
+    [[network.branch]]
+    b_fr = 0.0
+    b_to = 0.0
+    index = 1
+    r = 0.0
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 0.25
+    [[network.branch]]
+    b_fr = 0.0
+    b_to = 0.0
+    index = 2
+    r = 0.0
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 0.125
+
+    [[network.gen]]
+    bsc = 0.0
+    bus = 0
+    gsc = 0.0
+    index = 1
+
+    [[network.load]]
+    bus = 1
+    index = 1
+    multiplier = 1.0
+    ref_angle = 0.0
+    [[network.load]]
+    bus = 2
+    index = 2
+    multiplier = 1.0
+    ref_angle = 0.0
+[[network]]
+h = 6
+sequence = "zero"
+shunt = []
+xfmr = []
+
+    [[network.branch]]
+    b_fr = 0.0
+    b_to = 0.0
+    index = 1
+    r = 0.0
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 0.30000000000000004
+    [[network.branch]]
+    b_fr = 0.0
+    b_to = 0.0
+    index = 2
+    r = 0.0
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 0.15000000000000002
+
+    [[network.gen]]
+    bsc = 0.0
+    bus = 0
+    gsc = 0.0
+    index = 1
+
+    [[network.load]]
+    bus = 1
+    index = 1
+    multiplier = 1.0
+    ref_angle = 0.0
+    [[network.load]]
+    bus = 2
+    index = 2
+    multiplier = 1.0
+    ref_angle = 0.0
+
+    [network.zero_sequence_view]
+    shunt = []
+    xfmr = []
+
+        [[network.zero_sequence_view.branch]]
+        b_fr = 0.0
+        b_to = 0.0
+        index = 1
+        r = 0.0
+        shift = 0.0
+        status = 1
+        tap = 1.0
+        x = 0.30000000000000004
+        [[network.zero_sequence_view.branch]]
+        b_fr = 0.0
+        b_to = 0.0
+        index = 2
+        r = 0.0
+        shift = 0.0
+        status = 1
+        tap = 1.0
+        x = 0.15000000000000002
+
+        [[network.zero_sequence_view.gen]]
+        bsc = 0.0
+        bus = 0
+        gsc = 0.0
+        index = 1
+[[network]]
+h = 7
+sequence = "positive"
+shunt = []
+xfmr = []
+
+    [[network.branch]]
+    b_fr = 0.0
+    b_to = 0.0
+    index = 1
+    r = 0.0
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 0.35000000000000003
+    [[network.branch]]
+    b_fr = 0.0
+    b_to = 0.0
+    index = 2
+    r = 0.0
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 0.17500000000000002
+
+    [[network.gen]]
+    bsc = 0.0
+    bus = 0
+    gsc = 0.0
+    index = 1
+
+    [[network.load]]
+    bus = 1
+    index = 1
+    multiplier = 1.0
+    ref_angle = 0.0
+    [[network.load]]
+    bus = 2
+    index = 2
+    multiplier = 1.0
+    ref_angle = 0.0
+[[network]]
+h = 9
+sequence = "zero"
+shunt = []
+xfmr = []
+
+    [[network.branch]]
+    b_fr = 0.0
+    b_to = 0.0
+    index = 1
+    r = 0.0
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 0.45
+    [[network.branch]]
+    b_fr = 0.0
+    b_to = 0.0
+    index = 2
+    r = 0.0
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 0.225
+
+    [[network.gen]]
+    bsc = 0.0
+    bus = 0
+    gsc = 0.0
+    index = 1
+
+    [[network.load]]
+    bus = 1
+    index = 1
+    multiplier = 1.0
+    ref_angle = 0.0
+    [[network.load]]
+    bus = 2
+    index = 2
+    multiplier = 1.0
+    ref_angle = 0.0
+
+    [network.zero_sequence_view]
+    shunt = []
+    xfmr = []
+
+        [[network.zero_sequence_view.branch]]
+        b_fr = 0.0
+        b_to = 0.0
+        index = 1
+        r = 0.0
+        shift = 0.0
+        status = 1
+        tap = 1.0
+        x = 0.45
+        [[network.zero_sequence_view.branch]]
+        b_fr = 0.0
+        b_to = 0.0
+        index = 2
+        r = 0.0
+        shift = 0.0
+        status = 1
+        tap = 1.0
+        x = 0.225
+
+        [[network.zero_sequence_view.gen]]
+        bsc = 0.0
+        bus = 0
+        gsc = 0.0
+        index = 1
+[[network]]
+h = 11
+sequence = "negative"
+shunt = []
+xfmr = []
+
+    [[network.branch]]
+    b_fr = 0.0
+    b_to = 0.0
+    index = 1
+    r = 0.0
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 0.55
+    [[network.branch]]
+    b_fr = 0.0
+    b_to = 0.0
+    index = 2
+    r = 0.0
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 0.275
+
+    [[network.gen]]
+    bsc = 0.0
+    bus = 0
+    gsc = 0.0
+    index = 1
+
+    [[network.load]]
+    bus = 1
+    index = 1
+    multiplier = 1.0
+    ref_angle = 0.0
+    [[network.load]]
+    bus = 2
+    index = 2
+    multiplier = 1.0
+    ref_angle = 0.0
+[[network]]
+h = 13
+sequence = "positive"
+shunt = []
+xfmr = []
+
+    [[network.branch]]
+    b_fr = 0.0
+    b_to = 0.0
+    index = 1
+    r = 0.0
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 0.65
+    [[network.branch]]
+    b_fr = 0.0
+    b_to = 0.0
+    index = 2
+    r = 0.0
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 0.325
+
+    [[network.gen]]
+    bsc = 0.0
+    bus = 0
+    gsc = 0.0
+    index = 1
+
+    [[network.load]]
+    bus = 1
+    index = 1
+    multiplier = 1.0
+    ref_angle = 0.0
+    [[network.load]]
+    bus = 2
+    index = 2
+    multiplier = 1.0
+    ref_angle = 0.0
+[[network]]
+h = 15
+sequence = "zero"
+shunt = []
+xfmr = []
+
+    [[network.branch]]
+    b_fr = 0.0
+    b_to = 0.0
+    index = 1
+    r = 0.0
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 0.75
+    [[network.branch]]
+    b_fr = 0.0
+    b_to = 0.0
+    index = 2
+    r = 0.0
+    shift = 0.0
+    status = 1
+    tap = 1.0
+    x = 0.375
+
+    [[network.gen]]
+    bsc = 0.0
+    bus = 0
+    gsc = 0.0
+    index = 1
+
+    [[network.load]]
+    bus = 1
+    index = 1
+    multiplier = 1.0
+    ref_angle = 0.0
+    [[network.load]]
+    bus = 2
+    index = 2
+    multiplier = 1.0
+    ref_angle = 0.0
+
+    [network.zero_sequence_view]
+    shunt = []
+    xfmr = []
+
+        [[network.zero_sequence_view.branch]]
+        b_fr = 0.0
+        b_to = 0.0
+        index = 1
+        r = 0.0
+        shift = 0.0
+        status = 1
+        tap = 1.0
+        x = 0.75
+        [[network.zero_sequence_view.branch]]
+        b_fr = 0.0
+        b_to = 0.0
+        index = 2
+        r = 0.0
+        shift = 0.0
+        status = 1
+        tap = 1.0
+        x = 0.375
+
+        [[network.zero_sequence_view.gen]]
+        bsc = 0.0
+        bus = 0
+        gsc = 0.0
+        index = 1

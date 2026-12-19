@@ -1,117 +1,111 @@
 ################################################################################
 # HarmonicPowerModels.jl                                                       #
-# Extension package of PowerModels.jl for Steady-State Power System            #
-# Optimization with Power Harmonics.                                           #
+# Steady-state power system optimization with power harmonics.                 #
 # See http://github.com/timmyfaraday/HarmonicPowerModels.jl                    #
 ################################################################################
-# Authors: Tom Van Acker, Frederik Geth                                        #
+# Authors: Tom Van Acker                                                       #
 ################################################################################
 # Changelog:                                                                   #
-# v0.2.0 - reviewed TVA                                                        #
-# v0.2.1 - reviewed TVA                                                        #
+# v0.4.0 - the harmonic optimal power flow on the optimal power flow builder   #
+# v0.4.0 - the voltage-dependent magnetising current                           #
 ################################################################################
 
-""
-function solve_hopf(hdata, model_type::Type, optimizer; kwargs...)
-    return _PMs.solve_model(hdata, model_type, optimizer, build_hopf; 
-                                ref_extensions=[ref_add_filter!,
-                                                ref_add_xfmr!, ref_add_zero_sequence!], 
-                                solution_processors=[_HPM.sol_data_model!], 
-                                multinetwork=true, kwargs...)
+export AbstractHarmonicObjective, GenerationCost, VoltageDistortion
+export solve_hopf
+
+################################################################################
+# Harmonic optimal power flow — objectives                                     #
+################################################################################
+
+"""
+    AbstractHarmonicObjective
+
+What a [`HarmonicOptimalPowerFlowProblem`](@ref) minimizes, given to
+[`solve_hopf`](@ref) as `objective`.
+"""
+abstract type AbstractHarmonicObjective end
+
+"""
+    GenerationCost()
+
+The total generation cost at the fundamental, as in an
+[`OptimalPowerFlowProblem`](@ref).
+"""
+struct GenerationCost <: AbstractHarmonicObjective end
+
+"""
+    VoltageDistortion(nodes)
+
+The sum of the squared harmonic voltages of `nodes`, i.e., their voltage
+distortion, over every index that is not the fundamental,
+
+```math
+\\sum_{i \\in \\text{nodes}} \\sum_{n \\neq n_{1}} |v_{i,n}|^{2}.
+```
+"""
+struct VoltageDistortion <: AbstractHarmonicObjective
+    nodes::Vector{Int}
 end
 
-""
-function build_hopf(pm::_PMs.AbstractIVRModel)
-    # variables
-    for n in _PMs.nw_ids(pm)
-        ## voltage variables
-        variable_bus_voltage(pm, nw=n, bounded=false)
-        variable_xfmr_voltage(pm, nw=n, bounded=false)
-        
-        ## edge current variables 
-        variable_branch_current(pm, nw=n, bounded=false)
-        variable_xfmr_current(pm, nw=n, bounded=false)
+"the objective a harmonic optimal power flow was given, the generation cost by default"
+harmonic_objective(nm::NetworkModel)::AbstractHarmonicObjective =
+    get(nm.ext, :objective, GenerationCost())
 
-        ## unit current variables
-        variable_filter_current(pm, nw=n, bounded=false)
-        variable_gen_current(pm, nw=n, bounded=false) 
-        variable_load_current(pm, nw=n, bounded=false)
-    end 
+"""
+    objective(nm::NetworkModel{<:HarmonicOptimalPowerFlowProblem})
 
-    # objective
-    objective_voltage_distortion_minimization(pm)
+Minimize the [`AbstractHarmonicObjective`](@ref) the model was given.
+"""
+objective(nm::NetworkModel{P,F}) where {P<:HarmonicOptimalPowerFlowProblem,F} =
+    objective!(nm, harmonic_objective(nm))
 
-    # constraint
-    ## overall or fundamental constraints
-    ### node
-    for i in ids(pm, :bus)
-        constraint_voltage_rms_limit(pm, i)
-        constraint_voltage_thd_limit(pm, i)
-    end
-    ### branch 
-    for b in ids(pm, :branch)
-        constraint_current_rms_limit(pm, b)
-    end
-    ### filter
-    for f in ids(pm, :filter)
-        constraint_active_filter_current(pm, f)
-    end
-    ### generator
-    for g in ids(pm, :gen)
-        _PMs.constraint_gen_active_bounds(pm, g, nw=fundamental(pm))
-        _PMs.constraint_gen_reactive_bounds(pm, g, nw=fundamental(pm))
-    end
-    ### xfmr 
-    for x in ids(pm, :xfmr)
-        constraint_xfmr_current_rms_limit(pm, x)
-    end
+"set the objective `obj` on `nm`"
+function objective! end
 
-    ## harmonic constraints
-    for n in _PMs.nw_ids(pm)
-        ### reference / clean buses — the fundamental slack fixes a voltage; at
-        ### the harmonics only clean buses are forced to V=0 (ideal ground), all
-        ### other buses are grounded through the generator subtransient impedance
-        ### and the line/bus shunts.
-        if n == fundamental(pm)
-            for i in _PMs.ids(pm, :ref_buses, nw=n)
-                constraint_voltage_ref_bus(pm, i, nw=n)
-            end
-        else
-            for i in _PMs.ids(pm, :bus, nw=n)
-                constraint_voltage_clean_bus(pm, i, nw=n)
-            end
-        end
+objective!(nm::NetworkModel, ::GenerationCost) = objective_generation_cost(nm)
 
-        ### node
-        for i in _PMs.ids(pm, :bus, nw=n)
-            constraint_current_balance(pm, i, nw=n)
-            constraint_voltage_ihd_limit(pm, i, nw=n)
-        end
+function objective!(nm::NetworkModel, obj::VoltageDistortion)
+    distortion = sum((v for n in nw_ids(nm) if !is_fundamental(nm, n)
+                        for i in obj.nodes for v in (_voltage_sq(nm, i, n),) if v !== nothing); init = 0.0)
 
-        ### branch
-        for b in _PMs.ids(pm, :branch, nw=n)
-            constraint_branch(pm, b, nw=n)
-        end
-
-        ### generator — harmonic subtransient-impedance shunt to ground
-        for g in _PMs.ids(pm, :gen, nw=n)
-            constraint_gen_current(pm, g, nw=n)
-        end
-
-        ### harmonic load
-        for l in _PMs.ids(pm, :load, nw=n)
-            constraint_load_power(pm, l, nw=n)
-        end
-    
-        ### xfmr
-        for x in _PMs.ids(pm, :xfmr, nw=n)
-            constraint_xfmr_core_magnetization(pm, x, nw=n)
-            constraint_xfmr_core_voltage_drop(pm, x, nw=n)
-            constraint_xfmr_core_voltage_phase_shift(pm, x, nw=n)
-            constraint_xfmr_core_current_balance(pm, x, nw=n)
-            
-            constraint_xfmr_winding_config(pm, x, nw=n)
-            constraint_xfmr_winding_current_balance(pm, x, nw=n)
-        end     
-    end
+    return JuMP.@objective(nm.model, Min, distortion)
 end
+
+################################################################################
+# Harmonic optimal power flow — builder                                        #
+################################################################################
+
+"""
+    build_model!(nm::NetworkModel{<:HarmonicOptimalPowerFlowProblem,<:IVRFormulation})
+
+Build a harmonic optimal power flow: the optimal power flow of
+`src/prob/opf.jl` over every index of the `:harmonic` dimension, whose
+harmonic behaviour is data, plus the limits over the harmonics, see
+[`fnct_limit`](@ref), the voltage-dependent magnetising current of the
+transformer cores where the data asks for it, see [`fnct_excitation`](@ref),
+and the objective given to [`solve_hopf`](@ref).
+"""
+function build_model!(nm::NetworkModel{P,F}) where {P<:HarmonicOptimalPowerFlowProblem,F<:IVRFormulation}
+    _build_optimal_power_flow!(nm)
+    fnct_limit(nm)
+    fnct_excitation(nm)
+
+    return nm
+end
+
+register_model!(HarmonicOptimalPowerFlowProblem, HarmonicIVRFormulation)
+
+"""
+    solve_hopf(data, optimizer; objective = GenerationCost(), kwargs...)
+
+Solve a [`HarmonicOptimalPowerFlowProblem`](@ref) in the
+[`HarmonicIVRFormulation`](@ref), minimizing `objective`, an
+[`AbstractHarmonicObjective`](@ref). Other keyword arguments go to
+[`solve_model`](@ref). Every network index of the result holds its order under
+`"h"`.
+"""
+solve_hopf(data::NetworkData, optimizer;
+           objective::AbstractHarmonicObjective = GenerationCost(), kwargs...) =
+    solve_model(data, HarmonicOptimalPowerFlowProblem, HarmonicIVRFormulation, optimizer;
+                ext = Dict{Symbol,Any}(:objective => objective),
+                solution_processors = [_harmonic_orders!], kwargs...)

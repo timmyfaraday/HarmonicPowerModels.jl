@@ -1,0 +1,62 @@
+\documentclass[10pt,a4paper]{article}
+\usepackage[margin=2.2cm,headheight=14pt]{geometry}
+\usepackage{needspace,amsmath,booktabs,graphicx,fancyhdr,caption,enumitem,microtype,float}
+\usepackage[hidelinks]{hyperref}
+\captionsetup{font=small,labelfont=bf}
+\graphicspath{{output/}}
+\setlength{\parindent}{0pt}\setlength{\parskip}{5pt}
+\pagestyle{fancy}\fancyhf{}\fancyhead[L]{\small\textbf{DRAFT}, 19 December 2026, not yet reviewed by all authors}\fancyhead[R]{\small\thepage}
+\renewcommand{\headrulewidth}{0.3pt}
+\newcommand{\erratum}[4]{\begin{center}{\large\bfseries Erratum to ``#1''}\\[6pt]{#2}\\[3pt]{\small #3, \href{https://doi.org/#4}{doi:#4}}\end{center}\vspace{2pt}}
+\newcommand{\head}[1]{\par\needspace{5\baselineskip}\vspace{5pt}\textbf{#1}\par}
+\newcommand{\pu}{\,\text{pu}}
+\begin{document}
+\begin{center}\fbox{\parbox{0.92\textwidth}{\centering\textbf{DRAFT ERRATUM.} Not yet reviewed by all authors, and not submitted to or published by the journal. The text and numbers can still change.}}\end{center}
+\erratum{Exact Lower Bound for Equitable Harmonic Hosting Capacity}{Tom Van Acker and Hakan Ergun}{IEEE Transactions on Power Delivery, 2025}{10.1109/TPWRD.2025.3648618}
+
+The numerical results for the large-scale transmission system in Section III-B contain errors. Table V and Figs.~4 to~8 are replaced by those below. The mathematical model, the results for the industrial power system in Section III-A, and the conclusions of the paper are not affected.
+
+\head{1. Table V, instance (i): individual harmonic voltage distortion limits only}
+The published solutions were computed with insufficient numerical accuracy. Under absolute equality, the stored solution violates the circuit equations by up to $0.009\pu$, whereas the lowest harmonic voltage limit is about $0.002\pu$. With the published harmonic currents, the voltages exceed their limits at 22 of the 49 harmonics, by up to a factor of 2.7 at $h = 14$. The published value of $13.07\pu$ is therefore not a lower bound on the harmonic hosting capacity. The exact solution of the same equations is $12.75\pu$. The published solutions under the other three fairness criteria exceed the voltage limits as well, by up to 29\,\% for maximum efficiency, 39\,\% for maximin, and 38\,\% for Kalai-Smorodinsky bargaining.
+
+\head{2. Table V, instance (ii): all limits}
+The solver ended without an optimality status for both published values, and the solution behind the $3.59\pu$ under absolute equality violates the voltage limits. Solved to optimality, the harmonic hosting capacity is $12.17\pu$ under absolute equality and $602.08\pu$ under maximum efficiency. The total harmonic distortion and root-mean-square limits thus reduce the harmonic hosting capacity by 4 to 5\,\% under both criteria, and not by 73\,\% and 9\,\%. Both cases are solved in less than 20 minutes. The published computation times of 85.3 and 4.6 hours, and their explanation by a numerical degeneration of the problem, are withdrawn.
+
+The corrected results of instance (ii) rest on two settings that the paper does not state: the fundamental operating point is determined with bus voltages between $0.9$ and $1.05\pu$, so that every bus has room for harmonic voltages below the limit of $1.1\pu$, and the rating of a transformer is at least 120\,\% of its fundamental current, as one transformer is overloaded in the source data.
+
+\begin{table}[H]\centering\small
+\caption*{\textbf{Corrected Table V.} Objective value, harmonic hosting capacity $\Xi$, and computation time for the Rte 1888 bus test system.}
+\begin{tabular}{lrrrrr}\toprule
+ & \multicolumn{2}{c}{published} & \multicolumn{3}{c}{corrected}\\\cmidrule(lr){2-3}\cmidrule(lr){4-6}
+fairness criterion & objective & $\Xi$ [pu] & objective & $\Xi$ [pu] & time [s]\\\midrule
+\multicolumn{6}{l}{\textit{(i) individual harmonic distortion limits}}\\
+absolute equality & 13.07 & 13.07 & 12.75 & 12.75 & 34 \\
+maximum efficiency & 630.02 & 630.02 & 629.06 & 629.06 & 54 \\
+maximin & 0.04 & 305.91 & 0.04 & 421.73$^{\ast}$ & 45 \\
+Kalai-Smorodinsky bargaining & 0.31 & 24.61 & 0.28 & 24.54 & 47 \\
+\midrule
+\multicolumn{6}{l}{\textit{(ii) individual and total harmonic distortion, and root-mean-square limits}}\\
+absolute equality & 3.59 & 3.59 & 12.17 & 12.17 & 753 \\
+maximum efficiency & 575.70 & 575.70 & 602.08 & 602.08 & 1160 \\
+\bottomrule\end{tabular}
+
+\vspace{3pt}\parbox{0.86\textwidth}{\footnotesize $^{\ast}$\,The maximin objective only fixes the smallest current at every harmonic. Many allocations share the optimal objective value, so $\Xi$ is not unique. The last three results of instance (i) are accurate to about 0.1\,\%. The corrected results are computed with Clarabel on an Apple M5 processor. The time for Kalai-Smorodinsky bargaining includes the maximum current of every unit.}
+\end{table}
+
+\head{3. Fig. 7: harmonic impedance}
+The published curve is not the impedance of bus 127. The buses were numbered by their position in the sorted list, and the 127\textsuperscript{th} bus is bus 134, a 225\,kV bus. The curve was also computed with another network model than the results in Table V, i.e., with a short-circuit power of 2.1\,GVA for every generator and without bus shunts. The corrected figure shows bus 127, at 380\,kV, with the network model of Table V. Its peak at $h = 43$ and its dip at $h = 32$ agree with the voltages in Fig.~6.
+
+\head{4. Figs. 4, 5, 6, and 8}
+These figures show the solutions behind Table V and are replaced accordingly. The largest change is in Fig.~5a: the harmonic currents under absolute equality no longer vanish at the higher harmonics, and nearly equal those of Fig.~4a.
+
+\begin{figure}[H]\centering\includegraphics[width=\textwidth,trim=0 26 0 0,clip]{fig_4.pdf}
+\caption*{\textbf{Corrected Fig. 4.} Harmonic current of every 40\textsuperscript{th} harmonic unit, instance (i).}\end{figure}
+\begin{figure}[H]\centering\includegraphics[width=0.66\textwidth,trim=0 26 0 0,clip]{fig_5.pdf}
+\caption*{\textbf{Corrected Fig. 5.} Harmonic current of every 40\textsuperscript{th} harmonic unit, instance (ii).}\end{figure}
+\begin{figure}[H]\centering\includegraphics[width=0.72\textwidth,trim=0 45 0 0,clip]{fig_6.pdf}
+\caption*{\textbf{Corrected Fig. 6.} Harmonic voltage at the 380\,kV bus 127 under absolute equality, maximum efficiency, maximin, and Kalai-Smorodinsky bargaining, and the individual harmonic distortion limit (IEC 61000-3-6:2008).}\end{figure}
+\begin{figure}[H]\centering\includegraphics[width=0.72\textwidth]{fig_7.pdf}
+\caption*{\textbf{Corrected Fig. 7.} Harmonic impedance of the 380\,kV bus 127.}\end{figure}
+\begin{figure}[H]\centering\includegraphics[width=0.72\textwidth,trim=0 45 0 0,clip]{fig_8.pdf}
+\caption*{\textbf{Corrected Fig. 8.} Average harmonic voltage magnitude for the four fairness criteria, and the individual harmonic distortion limit (IEC 61000-3-6:2008).}\end{figure}
+\end{document}
