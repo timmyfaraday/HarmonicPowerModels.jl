@@ -5,6 +5,12 @@ on:
     tags: '*'
   pull_request:
     types: [opened, synchronize, reopened]
+  workflow_dispatch:
+# Deploying to gh-pages needs write access. The deploy uses the DOCUMENTER_KEY
+# secret (private half of the "Documenter/TagBot" deploy key) when present.
+permissions:
+  contents: write
+  statuses: write
 jobs:
   docs:
     if: "!contains(github.event.head_commit.message, 'skip ci')"

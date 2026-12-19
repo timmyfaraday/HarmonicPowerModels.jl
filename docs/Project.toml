@@ -4,3 +4,6 @@ HarmonicPowerModels = "56365af1-a032-4c1d-861b-3c9f15bdb54e"
 
 [sources]
 HarmonicPowerModels = {path = ".."}
+
+[compat]
+Documenter = "1"
