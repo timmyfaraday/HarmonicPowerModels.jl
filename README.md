@@ -45,7 +45,7 @@ Nobody pushes directly to `main`, the package owner included. Every change reach
 `main` cannot be force-pushed or deleted. GitHub does not let anyone approve their own pull request, so the owner's own pull requests are the one exception to the approval step: they still go through a pull request, but the owner can merge them without a second reviewer.
 
 ## Acknowledgements
-The primary developer is Tom Van Acker, BASF Antwerp, ([@timmyfaraday](https://github.com/timmyfaraday)), with support from the following contributors: 
+The primary developer is Tom Van Acker, Elia Transmission Belgium and KU Leuven, ([@timmyfaraday](https://github.com/timmyfaraday)), with support from the following contributors: 
   - Hakan Ergun, KU Leuven, ([@hakanergun](https://github.com/hakanergun)),
   - Amauri Martins, ([@amaurigmartins](https://github.com/amaurigmartins)), and
   - Frederik Geth, GridQube, ([@frederikgeth](https://github.com/frederikgeth)).
