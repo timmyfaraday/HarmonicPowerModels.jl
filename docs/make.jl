@@ -15,7 +15,16 @@ makedocs(
                                 "Robust"               => "robust.md"],
                  "Extensions" => ["LineCableModels" => "linecablemodels.md"],
                  "Examples" => "examples.md",
-                 "API"      => "api.md"]
+                 "API"      => ["Data"       => "api/data.md",
+                                "Components" => "api/components.md",
+                                "Problems"   => "api/problems.md",
+                                "Stochastic" => "api/stochastic.md",
+                                "Robust"     => "api/robust.md",
+                                "Internals"  => ["Data"       => "api/internals/data.md",
+                                                "Components" => "api/internals/components.md",
+                                                "Problems"   => "api/internals/problems.md",
+                                                "Stochastic" => "api/internals/stochastic.md",
+                                                "Robust"     => "api/internals/robust.md"]]]
 )
 
 deploydocs(
