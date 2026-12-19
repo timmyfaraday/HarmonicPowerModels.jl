@@ -22,6 +22,9 @@
 # - Fig. 8, the average voltage, in fig_8.pdf and fig_8.csv.                   #
 # Figs. 4 and 6 to 8 are those of instance (i).                                #
 #                                                                              #
+# A draft erratum to the paper, not yet reviewed by all authors, with the      #
+# corrected tables and figures, is in erratum_draft.pdf.                       #
+#                                                                              #
 # DIFFERENCES FROM THE PAPER. Those in Table V come from the accuracy of the   #
 # solver, not from the network model, which is the same in the set-up of the   #
 # paper.                                                                       #

@@ -31,6 +31,9 @@
 # fixed admittance, its susceptance at the fundamental over `h` at harmonic    #
 # `h`, from the same core data.                                                #
 #                                                                              #
+# A draft erratum to the paper, not yet reviewed by all authors, with the      #
+# corrected tables, is in erratum_draft.pdf.                                   #
+#                                                                              #
 # DIFFERENCES FROM THE PAPER. In Tables V and VI the paper is wrong, and the   #
 # results of this script are correct:                                          #
 # - Table V: the paper omits the scaling of the susceptance of the two         #
