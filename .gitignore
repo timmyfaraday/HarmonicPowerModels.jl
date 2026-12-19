@@ -8,3 +8,4 @@ docs/.documenter
 # Papers under review, kept locally until published
 examples/shhc/stochastic_harmonic_hosting_capacity_considering_harmonic_recombination.pdf
 examples/rhhc/robust_harmonic_hosting_capacity_considering_parameter_uncertainty.pdf
+/docs/Manifest.toml

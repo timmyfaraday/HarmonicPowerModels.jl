@@ -19,5 +19,6 @@ makedocs(
 )
 
 deploydocs(
-     repo = "github.com/timmyfaraday/HarmonicPowerModels.jl.git"
+     repo = "github.com/timmyfaraday/HarmonicPowerModels.jl.git",
+     devbranch = "main"
 )
