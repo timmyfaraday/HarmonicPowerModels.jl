@@ -4,6 +4,9 @@ name: CI
 # the macOS arm64 runners: GitHub cancels a queued job after about 15 minutes
 # when no runner picks it up ("not acquired by Runner of type hosted"). For the
 # same reason, pull requests skip macOS: it runs on main, tags and manual runs.
+# Temporary: GitHub's macOS capacity is expected back by the end of February 2027.
+# Then test pull requests on macOS again, i.e., restore the plain list
+# os: [ubuntu-latest, macOS-latest, windows-latest] in the matrix below.
 on:
   push:
     branches: [main]
