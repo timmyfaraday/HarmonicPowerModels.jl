@@ -2,7 +2,11 @@ name: CI
 # Branch pushes are covered by their pull request, so push runs are limited to
 # main and tags. This halves the number of jobs per commit, which matters for
 # the macOS arm64 runners: GitHub cancels a queued job after about 15 minutes
-# when no runner picks it up ("not acquired by Runner of type hosted").
+# when no runner picks it up ("not acquired by Runner of type hosted"). For the
+# same reason, pull requests skip macOS: it runs on main, tags and manual runs.
+# Temporary: GitHub's macOS capacity is expected back by the end of February 2027.
+# Then test pull requests on macOS again, i.e., restore the plain list
+# os: [ubuntu-latest, macOS-latest, windows-latest] in the matrix below.
 on:
   push:
     branches: [main]
@@ -24,10 +28,7 @@ jobs:
         version:
           - '1'
           - 'nightly'
-        os:
-          - ubuntu-latest
-          - macOS-latest
-          - windows-latest
+        os: ${{ fromJSON(github.event_name == 'pull_request' && '["ubuntu-latest", "windows-latest"]' || '["ubuntu-latest", "macOS-latest", "windows-latest"]') }}
         # Julia nightly is advisory only, skip it on the scarce macOS runners.
         exclude:
           - version: 'nightly'
@@ -42,9 +43,3 @@ jobs:
         continue-on-error: ${{ matrix.version == 'nightly' }}
       - uses: julia-actions/julia-runtest@v1
         continue-on-error: ${{ matrix.version == 'nightly' }}
-      - uses: julia-actions/julia-processcoverage@v1
-        continue-on-error: ${{ matrix.version == 'nightly' }}
-      - uses: codecov/codecov-action@v4
-        with:
-          files: lcov.info
-          fail_ci_if_error: false
